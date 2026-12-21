@@ -66,6 +66,16 @@ module.exports = async (check) => {
     await h.until(() => b.evaluate((v) => window.quickViews === v.q + 1, v0), 4000, "card view").catch(() => {});
     check("clicking it opens the card the board's way (its default view, where checklists are added), not the story form",
       await b.evaluate((v) => window.quickViews === v.q + 1 && window.formsOpened === v.f, v0));
+
+    // With the board's card view: it opens on its Checklist tab, with the cursor in "Add Item"
+    await b.evaluate(() => { window.cardDetailsOn = true; });
+    await b.hover(`${n2} .vtb-card-header-wrapper`);
+    await b.click(`${n2} .spm-sk-addck`);
+    await h.until(() => b.evaluate(() => document.activeElement?.classList.contains("checklist_item_name")), 4000, "add item").catch(() => {});
+    const cv = await b.evaluate(() => ({ active: document.querySelector(".vtb-card-details-modal .sn-navhub-btn.state-active")?.id, focus: document.activeElement?.getAttribute("aria-label"),
+      views: window.asideViews }));
+    check("in the card view, the side panel switches to Checklist and the cursor is in Add Item", cv.active === "checklist-view" && cv.focus === "Add Item Input" && cv.views.join() === "checklist-view", cv);
+    await b.evaluate(() => { document.querySelector(".vtb-card-details-modal")?.remove(); window.cardDetailsOn = false; });
     // ⚙ > Cards > Checklists, off: no bar, no drawer, no add icon, no checkbox row; nothing more read
     await b.evaluate((s) => document.querySelector(`${s} .spm-sk-prog`).click(), sel);
     await h.wait(200);

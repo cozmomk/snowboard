@@ -22,6 +22,14 @@ module.exports = async (check) => {
       got[id] = await keysOf(h);
     }
     check("each option sits on the tab where it shows up", JSON.stringify(got) === JSON.stringify(want), got);
+    // The ⓘ tooltips show above the settings panel, not behind it
+    await h.page.click("#sn-spm-settings .spm-tab[data-tab='cards']");
+    await h.page.hover("#sn-spm-settings .spm-info");
+    await h.until(() => h.page.evaluate(() => !!document.querySelector(".spm-note-tip")), 3000, "tip").catch(() => {});
+    const onTop = await h.page.evaluate(() => { const t = document.querySelector(".spm-note-tip"); if (!t) return { tip: false }; t.style.pointerEvents = "auto";   // (it ignores the mouse; let elementFromPoint see it)
+      const r = t.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return { tip: true, top: !!e && (e === t || t.contains(e)), at: e && (e.id || e.className) }; });
+    check("hovering ⓘ shows its tooltip above the settings panel (readable)", onTop.tip && onTop.top, onTop);
 
     await h.page.click("#sn-spm-settings .spm-tab[data-tab='cards']");
     const shape = await h.page.evaluate(() => {

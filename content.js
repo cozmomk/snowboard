@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.42.0";
+  const VERSION = "3.43.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -454,7 +454,7 @@
       .spm-cv-relhead a,.spm-cv-relnum{color:var(--spm-cv-accent, rgb(var(--spm-info)));text-decoration:none;cursor:pointer}
       .spm-cv-relhead a:hover,.spm-cv-relnum:hover{text-decoration:underline}
       .spm-cv-rellist{background:#fff;border:1px solid color-mix(in srgb, currentColor 14%, transparent);border-radius:4px;overflow:hidden}
-      .spm-cv-relrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,9em);align-items:center;gap:10px;padding:7px 12px;
+      .spm-cv-relrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,9em) 3.2em;align-items:center;gap:10px;padding:7px 12px;
         border-top:1px solid color-mix(in srgb, currentColor 9%, transparent)}
       .spm-cv-relrow:first-child{border-top:0}
       .spm-cv-relnum{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -464,6 +464,14 @@
       .spm-cv-relstate.spm-cv-reldone{background:color-mix(in srgb, currentColor 8%, transparent);color:color-mix(in srgb, currentColor 60%, transparent)}
       .spm-cv-relwho{font-size:12px;color:color-mix(in srgb, currentColor 70%, transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .spm-cv-relnone{font-style:italic;color:color-mix(in srgb, currentColor 45%, transparent)}
+      .spm-cv-relage{font-size:11.5px;color:color-mix(in srgb, currentColor 55%, transparent);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+      .spm-cv-parent{background:#fff;border:1px solid color-mix(in srgb, currentColor 14%, transparent);border-left:4px solid var(--spm-cv-accent, rgb(var(--spm-info)));
+        border-radius:4px;padding:9px 12px;margin:0 0 12px}
+      .spm-cv-parenttop{display:flex;align-items:center;gap:8px}
+      .spm-cv-parenttop .spm-cv-relage{margin-left:auto}
+      .spm-cv-parentkind{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:color-mix(in srgb, currentColor 58%, transparent)}
+      .spm-cv-parentsd{font-size:14px;font-weight:600;margin-top:3px}
+      .spm-cv-parentwho{font-size:12px;color:color-mix(in srgb, currentColor 65%, transparent);margin-top:2px}
       .spm-cv-relmsg{font-size:13px;color:color-mix(in srgb, currentColor 55%, transparent);padding:6px 0 10px}
       .spm-cv-pts{cursor:text;display:inline-flex;align-items:baseline;gap:4px;border-radius:4px;padding:0 3px;margin:0 -3px}
       .spm-cv-pts:hover{background:color-mix(in srgb, currentColor 7%, transparent)}
@@ -2097,7 +2105,7 @@
     hideNoteTip();
     document.querySelectorAll(".spm-note-tip").forEach((t) => t.remove());
     noteTipFor = anchor;
-    noteTip = mk(document, "div", "", "position:fixed;z-index:2147483646;max-width:24em;padding:6px 9px;background:#fff;color:" + C.text +
+    noteTip = mk(document, "div", "", "position:fixed;z-index:2147483647;max-width:24em;padding:6px 9px;background:#fff;color:" + C.text +
       `;border:1px solid ${C.border};border-radius:4px;box-shadow:0 2px 8px rgba(3,45,66,.2);font:12px/1.4 ${FONT};` +
       "white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none");
     noteTip.className = "spm-ui spm-note-tip";
@@ -2690,47 +2698,82 @@
   // hides with a stylesheet; it never moves or removes the board's elements.
   //  - Key facts strip under the header (⚙ Card view > Key facts strip)
   //  - Notes / Field changes above the activity (⚙ Card view > Work notes apart from field changes)
+  let wantChecklist = null;   // { num, at }: the add-checklist icon was clicked; open the card view's Checklist tab
   let cvStream = "notes";   // which part of the activity shows: notes | changes | related (this page only)
   // Related stories: the story's enhancement and epic, then up to CFG.relatedLimit other stories
   // under either, newest first (number, short description, state, assignee). Read when the tab is
   // opened, once per story until the page reloads.
-  const relatedInfo = {};   // story sys_id -> { rows, total, enh, epic } | { error } | { loading }
+  const relatedInfo = {};   // story sys_id -> { rows, total, parents, q } | { none } | { error } | { loading }
+  const PARENT_FIELDS = ["number", "short_description", "state", "assigned_to", "sys_created_on", "sys_class_name"];
   const fetchRelated = (info) => {
     const id = info.id;
     if (!/^\w+$/.test(id) || relatedInfo[id]) return;
     relatedInfo[id] = { loading: true };
-    const val = (x) => (x && typeof x === "object" ? x.value : x) || "";
-    api(`/api/now/table/${CFG.table}/${id}?sysparm_fields=enhancement,epic&sysparm_exclude_reference_link=true`)
+    const v = (r, f) => { const x = r && r[f]; return (x && typeof x === "object" ? x.value : x) || ""; };
+    const dv = (r, f) => { const x = r && r[f]; return (x && typeof x === "object" ? x.display_value : x) || ""; };
+    // the story's enhancement and epic, with their own details (dot-walked: no parent table assumed)
+    const F = ["enhancement", "epic", ...["enhancement", "epic"].flatMap((p) => PARENT_FIELDS.map((f) => `${p}.${f}`))];
+    api(`/api/now/table/${CFG.table}/${id}?sysparm_fields=${F.join(",")}&sysparm_display_value=all&sysparm_exclude_reference_link=true`)
       .then((r) => {
-        const enh = val(r && r.enhancement), epic = val(r && r.epic);
-        const parts = [/^\w+$/.test(enh) ? `enhancement=${enh}` : "", /^\w+$/.test(epic) ? `epic=${epic}` : ""].filter(Boolean);
-        if (!parts.length) { relatedInfo[id] = { rows: [], total: 0, none: true }; return; }
-        const q = `${parts.join("^OR")}^sys_id!=${id}^ORDERBYDESCsys_created_on`;
+        const parents = ["enhancement", "epic"].map((k) => ({ kind: k, id: v(r, k), number: dv(r, `${k}.number`), text: dv(r, `${k}.short_description`), state: dv(r, `${k}.state`),
+          who: dv(r, `${k}.assigned_to`), created: parseUtc(v(r, `${k}.sys_created_on`)), table: v(r, `${k}.sys_class_name`) })).filter((x) => /^\w+$/.test(x.id));
+        if (!parents.length) { relatedInfo[id] = { rows: [], total: 0, none: true, parents }; return; }
+        const q = `${parents.map((x) => `${x.kind}=${x.id}`).join("^OR")}^sys_id!=${id}^ORDERBYDESCsys_created_on`;
         return fetch(`/api/now/table/${CFG.table}?sysparm_query=${encodeURIComponent(q)}&sysparm_fields=sys_id,number,short_description,state,assigned_to,sys_created_on` +
-          `&sysparm_display_value=true&sysparm_exclude_reference_link=true&sysparm_limit=${CFG.relatedLimit}`,
+          `&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=${CFG.relatedLimit}`,
           { credentials: "same-origin", headers: { Accept: "application/json", "X-UserToken": W.g_ck || "" } })
           .then(async (res) => {
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const rows = ((await res.json()).result || []).filter((x) => /^\w+$/.test(x.sys_id || ""));
+            const rows = ((await res.json()).result || []).map((x) => ({ sys_id: v(x, "sys_id"), number: dv(x, "number"), short_description: dv(x, "short_description"),
+              state: dv(x, "state"), assigned_to: dv(x, "assigned_to"), created: parseUtc(v(x, "sys_created_on")) })).filter((x) => /^\w+$/.test(x.sys_id));
             const total = Number(res.headers.get("X-Total-Count")) || rows.length;
-            relatedInfo[id] = { rows, total, enh: !!parts.find((x) => x.startsWith("enhancement")), epic: !!parts.find((x) => x.startsWith("epic")), q };
+            relatedInfo[id] = { rows, total, parents, q };
           });
       })
       .catch((err) => { relatedInfo[id] = { error: err.message }; });
   };
-  const openStoryTab = (sysId) => { if (/^\w+$/.test(sysId)) W.open(`/nav_to.do?uri=${encodeURIComponent(`${CFG.table}.do?sys_id=${sysId}`)}`, "_blank", "noopener"); };
+  const openRecordTab = (table, sysId) => {
+    if (/^\w+$/.test(sysId) && /^\w+$/.test(table)) W.open(`/nav_to.do?uri=${encodeURIComponent(`${table}.do?sys_id=${sysId}`)}`, "_blank", "noopener");
+  };
+  const openStoryTab = (sysId) => openRecordTab(CFG.table, sysId);
+  const stateChip = (state) => {
+    const st = mk(document, "span", state || ""); st.className = "spm-cv-relstate";
+    if (/complete|closed|done|cancel/i.test(state || "")) st.classList.add("spm-cv-reldone");
+    if (!state) st.hidden = true;
+    return st;
+  };
+  const ageEl = (ms) => {
+    const a = mk(document, "span", ms ? shortAge(ms) : ""); a.className = "spm-cv-relage";
+    if (ms) { a.setAttribute("aria-label", `Opened ${fmtDay(ms)}, ${ageText(ms)} ago`); hoverTip(a, () => showListTip(a, `Opened ${fmtDay(ms)}`, [`${ageText(ms)} ago`])); a.tabIndex = -1; }
+    return a;
+  };
   const drawRelated = (panel, rel, info) => {
-    const key = !rel || rel.loading ? "loading" : rel.error ? `e|${rel.error}` : `${rel.total}|${rel.rows.map((r) => r.sys_id + r.state + r.assigned_to).join(",")}`;
+    const key = !rel || rel.loading ? "loading" : rel.error ? `e|${rel.error}` : `${rel.total}|${(rel.parents || []).map((x) => x.id + x.state).join(",")}|${rel.rows.map((r) => r.sys_id + r.state + r.assigned_to).join(",")}`;
     if (panel.dataset.key === key) return;
     panel.dataset.key = key;
-    const msg = (t) => panel.replaceChildren(Object.assign(mk(document, "div", t), { className: "spm-cv-relmsg" }));
-    if (!rel || rel.loading) return msg("Loading related stories…");
-    if (rel.error) return msg(`Couldn't read the related stories (${rel.error}).`);
-    if (rel.none) return msg("This story has no enhancement or epic, so there's nothing to relate it to.");
-    if (!rel.rows.length) return msg(`No other stories under this story's ${rel.enh && rel.epic ? "enhancement or epic" : rel.enh ? "enhancement" : "epic"}.`);
+    const msg = (t) => Object.assign(mk(document, "div", t), { className: "spm-cv-relmsg" });
+    if (!rel || rel.loading) return panel.replaceChildren(msg("Loading related stories…"));
+    if (rel.error) return panel.replaceChildren(msg(`Couldn't read the related stories (${rel.error}).`));
+    if (rel.none) return panel.replaceChildren(msg("This story has no enhancement or epic, so there's nothing to relate it to."));
+    // The enhancement (and epic) the stories share: a link to it, its short description, state,
+    // assignee and age
+    const parents = rel.parents.map((x) => {
+      const box = mk(document, "div"); box.className = "spm-cv-parent";
+      const top = mk(document, "div"); top.className = "spm-cv-parenttop";
+      const kind = mk(document, "span", x.kind === "epic" ? "Epic" : "Enhancement"); kind.className = "spm-cv-parentkind";
+      const num = mk(document, "a", `${x.number || "Open"} ↗`); num.href = "#"; num.className = "spm-cv-relnum";
+      num.setAttribute("aria-label", `Open ${x.kind} ${x.number} in a new tab`);
+      num.addEventListener("click", (e) => { e.preventDefault(); openRecordTab(x.table || (x.kind === "epic" ? "rm_epic" : "rm_enhancement"), x.id); });
+      top.append(kind, num, stateChip(x.state), ageEl(x.created));
+      const sd = mk(document, "div", x.text || ""); sd.className = "spm-cv-parentsd";
+      const who = mk(document, "div", x.who ? `Assigned to ${x.who}` : "Unassigned"); who.className = "spm-cv-parentwho" + (x.who ? "" : " spm-cv-relnone");
+      box.append(top, ...(x.text ? [sd] : []), who);
+      return box;
+    });
     const head = mk(document, "div"); head.className = "spm-cv-relhead";
-    head.append(mk(document, "span", `Under the same ${rel.enh && rel.epic ? "enhancement or epic" : rel.enh ? "enhancement" : "epic"}, newest first`),
-      mk(document, "span", rel.total > rel.rows.length ? `${rel.rows.length} of ${rel.total}` : `${rel.total}`));
+    const under = rel.parents.length > 1 ? "enhancement or epic" : rel.parents[0].kind;
+    head.append(mk(document, "span", rel.rows.length ? `Other stories under this ${under}, newest first` : `No other stories under this ${under}.`),
+      ...(rel.rows.length ? [mk(document, "span", rel.total > rel.rows.length ? `${rel.rows.length} of ${rel.total}` : `${rel.total}`)] : []));
     if (rel.total > rel.rows.length) {
       const all = mk(document, "a", "View all ↗"); all.href = "#";
       all.addEventListener("click", (e) => { e.preventDefault(); W.open(`/nav_to.do?uri=${encodeURIComponent(`${CFG.table}_list.do?sysparm_query=${rel.q}`)}`, "_blank", "noopener"); });
@@ -2743,13 +2786,11 @@
       num.setAttribute("aria-label", `Open ${r.number} in a new tab`);
       num.addEventListener("click", (e) => { e.preventDefault(); openStoryTab(r.sys_id); });
       const sd = mk(document, "span", r.short_description || ""); sd.className = "spm-cv-relsd";
-      const st = mk(document, "span", r.state || ""); st.className = "spm-cv-relstate";
-      if (/complete|closed|done|cancel/i.test(r.state || "")) st.classList.add("spm-cv-reldone");
       const who = mk(document, "span", r.assigned_to || "Unassigned"); who.className = "spm-cv-relwho" + (r.assigned_to ? "" : " spm-cv-relnone");
-      row.append(num, sd, st, who);
+      row.append(num, sd, stateChip(r.state), who, ageEl(r.created));
       list.append(row);
     }
-    panel.replaceChildren(head, list);
+    panel.replaceChildren(...parents, head, ...(rel.rows.length ? [list] : []));
   };
   const cardView = () => {
     const modal = document.querySelector(".vtb-card-details-modal.in, .vtb-card-details-modal[style*='block']");
@@ -2759,6 +2800,18 @@
     const num = link ? link.textContent.trim() : "";
     if (!NUM_RE.test(num)) { if (link) warnOnce("cv-number", "The card view's header doesn't show the story number; the key facts strip is left off"); }
     const info = NUM_RE.test(num) ? cardInfo[num] : null;
+    // Opened from a card's add-checklist icon: switch the side panel to its Checklist tab and put the
+    // cursor in "Add Item" (the board's own controls, clicked once)
+    if (wantChecklist && Date.now() - wantChecklist.at > 8000) wantChecklist = null;
+    if (wantChecklist && wantChecklist.num === num) {
+      const btn = modal.querySelector("#checklist-view, .sn-navhub-btn[aria-label='Checklist']");
+      if (btn) {
+        if (!btn.classList.contains("state-active")) btn.click();
+        const add = modal.querySelector(".aside-checklist .add-item-placeholder .checklist-item-span, .aside-checklist .add-item-placeholder");
+        if (add) { add.click(); modal.querySelector(".aside-checklist input.checklist_item_name")?.focus(); wantChecklist = null; }
+        else if (btn.classList.contains("state-active") && Date.now() - wantChecklist.at > 2500) wantChecklist = null;
+      }
+    }
     // Key facts
     const header = modal.querySelector(".modal-header");
     let facts = modal.querySelector(".spm-cv-facts");
@@ -3187,8 +3240,9 @@
         addCk.append(checklistPlusIcon());
         for (const ev of ["dblclick", "dragstart"]) addCk.addEventListener(ev, (e) => e.stopPropagation());
         hoverTip(addCk, () => showListTip(addCk, "Add a checklist", ["Opens the card"]));
-        addCk.addEventListener("click", () => hideNoteTip());   // the click goes on to the board's card click
-        addCk.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); hideNoteTip(); card.click(); } });
+        // the click goes on to the board's card click; the card view then opens on its Checklist tab
+        addCk.addEventListener("click", () => { hideNoteTip(); wantChecklist = { num, at: Date.now() }; });
+        addCk.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); hideNoteTip(); wantChecklist = { num, at: Date.now() }; card.click(); } });
         prog.append(Object.assign(mk(document, "span", "", "position:relative;display:inline-block;width:2.6em;height:.3em;border-radius:.15em;" +
           "background:color-mix(in srgb, currentColor 18%, transparent);overflow:hidden"), { className: "spm-sk-progbar" }), mk(document, "span"));
         prog.firstChild.append(mk(document, "span", "", `position:absolute;left:0;top:0;bottom:0;background:${C.copy}`));

@@ -199,9 +199,24 @@ function boardPage(db) {
       change('Kim Kay', '11-30-2026 08:00:00', [['Sprint', 'BA 2026-11-30']]) +
       change('Kim Kay', '11-02-2026 08:00:00', [['Assigned to', 'Kim Kay'], ['State', 'Ready'], ['Short description', title]]) +
       '</ul><div></div></div></div></div></div></div>' +
-      '<div class="sn-aside-wrapper" style="width:320px;border-left:1px solid #ddd"><div class="sn-navhub"><button id="checklist-view" class="btn btn-icon icon-checkbox-checked" aria-label="Checklist"></button></div></div>' +
+      '<div class="sn-aside-wrapper" style="width:320px;border-left:1px solid #ddd"><div class="sn-navhub">' +
+      '<button id="info-view" class="btn btn-icon icon-info sn-navhub-btn state-active" aria-label="Details">i</button>' +
+      '<button id="checklist-view" class="btn btn-icon icon-checkbox-checked sn-navhub-btn" aria-label="Checklist">☑</button></div><div class="aside-content"><div class="aside-info">Details</div></div></div>' +
       '</div></div></div></div>';
     document.querySelector('.sn-vtb').appendChild(d.firstChild);
+    // the side panel's tabs, as on the live board: the Checklist tab shows "Add Item", which turns
+    // into an input when clicked
+    const m = document.querySelector('.vtb-card-details-modal');
+    m.querySelectorAll('.sn-navhub-btn').forEach((b) => b.addEventListener('click', () => {
+      m.querySelectorAll('.sn-navhub-btn').forEach((x) => x.classList.toggle('state-active', x === b));
+      window.asideViews = (window.asideViews || []).concat(b.id);
+      m.querySelector('.aside-content').innerHTML = b.id === 'checklist-view' ?
+        '<div class="aside-checklist"><div class="sn-aside-body"><section class="checklist"><div class="checklist-item add-item"><div class="text-contain add-item-input-container" style="display:none">' +
+        '<input class="form-control checklist_item_name" aria-label="Add Item Input"></div><div class="text-contain add-item-placeholder"><span class="checkbox-label checklist-item-span" role="button">Add Item</span></div></div></section></div></div>' :
+        '<div class="aside-info">Details</div>';
+      const ph = m.querySelector('.add-item-placeholder');
+      if (ph) ph.addEventListener('click', () => { ph.style.display = 'none'; m.querySelector('.add-item-input-container').style.display = ''; m.querySelector('input.checklist_item_name').focus(); });
+    }));
   }
   window.openCardDetails = openCardDetails;
   document.querySelectorAll('li.vtb-card').forEach((c) => jQuery(c).on('click', () => { window.quickViews++;
@@ -300,8 +315,8 @@ function attach(page, db, log) {
       ].sort((a, b) => a.days - b.days);
       const lim = Number(u.searchParams.get("sysparm_limit")) || 10;
       return route.fulfill({ status: 200, contentType: "application/json", headers: { "X-Total-Count": String(all.length) },
-        body: JSON.stringify({ result: all.slice(0, lim).map((s) => ({ sys_id: s.n + "_id", number: s.n, short_description: s.sd, state: s.state, assigned_to: s.who,
-          sys_created_on: ago(s.days) })) }) });
+        body: JSON.stringify({ result: all.slice(0, lim).map((s) => ({ sys_id: allField(s.n + "_id"), number: allField(s.n), short_description: allField(s.sd),
+          state: allField("x", s.state), assigned_to: allField(s.who ? "U" : "", s.who), sys_created_on: allField(ago(s.days), "display " + s.days) })) }) });
     }
     if (p === "/api/now/table/rm_story" && req.method() === "GET") {
       const nums = (u.searchParams.get("sysparm_query") || "").replace("numberIN", "").split(",");
@@ -321,9 +336,13 @@ function attach(page, db, log) {
         }
         return json({});
       }
-      if ((u.searchParams.get("sysparm_fields") || "") === "enhancement,epic") {   // the Related tab: what this story belongs to
-        (log.related = log.related || []).push({ story: n });
-        return json({ enhancement: db[n].enhancement || "", epic: db[n].epic || "" });
+      if (/^enhancement,epic(,|$)/.test(u.searchParams.get("sysparm_fields") || "")) {   // the Related tab: what this story belongs to, with its details
+        (log.related = log.related || []).push({ story: n, fields: u.searchParams.get("sysparm_fields") });
+        const e = ENHANCEMENTS[db[n].enhancement];
+        return json({ enhancement: allField(db[n].enhancement || "", e ? e.number : ""), epic: allField(db[n].epic || ""),
+          "enhancement.number": allField(e ? e.number : ""), "enhancement.short_description": allField(e ? e.short_description : ""),
+          "enhancement.state": allField(e ? "2" : "", e ? "Work in Progress" : ""), "enhancement.assigned_to": allField(e ? "U3" : "", e ? "Dana Ortiz" : ""),
+          "enhancement.sys_created_on": allField(e ? ago(400) : ""), "enhancement.sys_class_name": allField(e ? "rm_enhancement" : "") });
       }
       if (/^project\./.test(u.searchParams.get("sysparm_fields") || "")) {   // the Project folder's hover, through the story's Project field
         log.projects = (log.projects || []).concat(n);

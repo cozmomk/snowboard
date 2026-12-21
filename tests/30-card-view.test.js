@@ -31,16 +31,18 @@ module.exports = async (check) => {
     const look = () => b.evaluate(() => { const s = document.querySelector(".vtb-card-details-modal .sn-stream"), vis = (e) => getComputedStyle(e).display !== "none";
       return { tabs: [...s.querySelectorAll(".spm-cv-tab")].map((t) => `${t.firstChild.textContent} ${t.querySelector(".spm-cv-count").textContent}${t.getAttribute("aria-pressed") === "true" ? "*" : ""}`),
         shown: [...s.querySelectorAll("li.h-card")].filter(vis).map((e) => e.querySelector(".sn-card-component_records") ? "change" : "note"),
-        afterInput: s.querySelector(".spm-cv-tabs")?.previousElementSibling?.className || "", inputShown: vis(s.querySelector(".record-inputs")) }; });
+        first: s.firstElementChild?.classList.contains("spm-cv-tabs"), inputShown: vis(s.querySelector(".record-inputs")) }; });
     const n = await look();
-    check("Work notes / Field changes with counts, work notes first, under the box to write in", n.tabs.join() === "Work notes 2*,Field changes 3,Related " && /record-inputs-pad/.test(n.afterInput), n);
+    check("Work notes / Field changes with counts, work notes first, above the box to write in", n.tabs.join() === "Work notes 2*,Field changes 3,Related " && n.first, n);
     check("only the work notes show; the box to write a note stays", n.shown.join() === "note,note" && n.inputShown, n);
     await b.click(".spm-cv-tab[data-k='changes']");
     await h.wait(200);
     const c = await look();
-    check("Field changes: only the changes", c.tabs.join() === "Work notes 2,Field changes 3*,Related " && c.shown.join() === "change,change,change", c);
+    check("Field changes: only the changes, and no box to write a note", c.tabs.join() === "Work notes 2,Field changes 3*,Related " && c.shown.join() === "change,change,change" && !c.inputShown, c);
     check("the board's own entries are all still there (only hidden)", await b.evaluate(() => document.querySelectorAll(".vtb-card-details-modal li.h-card").length === 5));
-    const style = await b.evaluate(() => { const t = document.querySelector(".spm-cv-tabs"), on = t.querySelector('[aria-pressed="true"]'), off = t.querySelector('[aria-pressed="false"]');
+    await b.click(".spm-cv-tab[data-k='notes']");   // (the note box shows on Work notes)
+    await h.wait(200);
+    const style = await b.evaluate(() => { const t = document.querySelector(".spm-cv-tabs"), on = t.querySelector('[aria-pressed="true"]'), off = t.querySelector('[aria-pressed="false"]');   // on: Work notes
       const box = document.querySelector(".vtb-card-details-modal .sn-stream-textarea-container, .vtb-card-details-modal #activity-stream-textarea").getBoundingClientRect(), tr = t.getBoundingClientRect();
       return { underline: getComputedStyle(on).borderBottomStyle === "solid" && getComputedStyle(on).borderBottomWidth === "2px", offLine: getComputedStyle(off).borderBottomColor,
         radius: getComputedStyle(on).borderTopLeftRadius, bg: getComputedStyle(on).backgroundColor, aligned: Math.abs(tr.left - box.left) <= 1, oneLine: Math.abs(on.getBoundingClientRect().top - off.getBoundingClientRect().top) < 1 && on.getBoundingClientRect().height < 40 }; });

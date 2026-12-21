@@ -96,10 +96,12 @@ module.exports = async (check) => {
     await b.evaluate((s) => document.querySelector(`${s} .spm-sk-prog`).click(), sel);
     await h.until(() => b.evaluate((s) => !!document.querySelector(`${s} .spm-sk-ckfoot a`), sel), 3000, "drawer");
     await b.evaluate((s) => document.querySelector(`${s} .spm-sk-ckfoot a`).click(), sel);
-    await h.until(() => b.evaluate(() => document.querySelector(".vtb-card-details-modal .sn-navhub-btn.state-active")?.id === "checklist-view"), 4000, "checklist tab").catch(() => {});
-    const ed = await b.evaluate((f) => ({ active: document.querySelector(".vtb-card-details-modal .sn-navhub-btn.state-active")?.id, forms: window.formsOpened - f,
-      adding: document.activeElement?.classList.contains("checklist_item_name") || false, drawer: !!document.querySelector(".spm-sk-ckdrawer") }), f0);
-    check("'Add, rename or reorder' opens the card view on Checklist, not the story form, and closes the drawer", ed.active === "checklist-view" && ed.forms === 0 && !ed.adding && !ed.drawer, ed);
+    await h.until(() => b.evaluate(() => !!document.querySelector(".vtb-card-details-modal .spm-uv-ckadd input")), 4000, "our checklist").catch(() => {});
+    const ed = await b.evaluate((f) => { const g = document.querySelector(".vtb-card-details-modal .spm-uv-ckadd")?.closest(".spm-uv-grp");
+      return { group: !!g && getComputedStyle(g).display !== "none", items: g ? g.querySelectorAll(".spm-sk-ckrow").length : 0, forms: window.formsOpened - f,
+        native: document.querySelector(".vtb-card-details-modal").classList.contains("spm-uv-native"), drawer: !!document.querySelector(".spm-sk-ckdrawer") }; }, f0);
+    check("'Add, rename or reorder' opens the card view with its Checklist (in the side column), not the story form, and closes the drawer",
+      ed.group && ed.items === 3 && ed.forms === 0 && !ed.native && !ed.drawer, ed);
     await b.evaluate(() => { document.querySelector(".vtb-card-details-modal")?.remove(); window.cardDetailsOn = false; });
     // ⚙ > Cards > Checklists, off: no bar, no drawer, no add icon, no checkbox row; nothing more read
     await b.evaluate((s) => document.querySelector(`${s} .spm-sk-prog`).click(), sel);

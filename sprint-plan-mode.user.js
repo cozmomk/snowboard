@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.45.0
+// @version      3.46.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.45.0";
+  const VERSION = "3.46.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -473,6 +473,8 @@
       .spm-cv-tabs:has(.spm-cv-empty:not([hidden])){border-bottom-color:transparent}
       .spm-cv-tabs:has(.spm-cv-empty:not([hidden])) .spm-cv-tab{border-bottom-width:2px}
       .sn-stream.spm-cv-rel li.h-card{display:none !important}
+      .sn-stream:is(.spm-cv-changes,.spm-cv-rel) > :is(.record-inputs,.record-inputs-pad){display:none !important}
+      .sn-stream > .spm-cv-tabs{margin-top:12px}
       .spm-cv-relpanel{font-size:13px;margin-bottom:12px}
       .spm-cv-relhead{display:flex;align-items:baseline;gap:10px;font-size:12px;color:color-mix(in srgb, currentColor 58%, transparent);margin:2px 0 8px}
       .spm-cv-relhead > span:first-child{flex:1}
@@ -500,7 +502,28 @@
       .spm-cv-relmsg{font-size:13px;color:color-mix(in srgb, currentColor 55%, transparent);padding:6px 0 10px}
       .spm-cv-due{color:color-mix(in srgb, rgb(var(--spm-warn)) 45%, currentColor)}
       .spm-uv-side,.spm-uv-crit{--spm-crit:var(--now-color_alert--critical-2, 198, 40, 40);--spm-warn:var(--now-color_alert--warning-2, 224, 168, 0);--spm-info:var(--now-color_alert--info-2, 21, 101, 192);font-size:13px}
-      .spm-uv-side{padding:12px 12px 2px;border-bottom:1px solid color-mix(in srgb, currentColor 12%, transparent);max-height:60vh;overflow:auto}
+      .spm-uv-side{padding:12px 12px 2px}
+      .spm-uv-panels{padding:0 12px 12px;font-size:13px;--spm-info:var(--now-color_alert--info-2, 21, 101, 192);--spm-crit:var(--now-color_alert--critical-2, 198, 40, 40)}
+      .vtb-card-details-modal.spm-uv-on .sn-aside-wrapper{overflow-y:auto}
+      .vtb-card-details-modal.spm-uv-on:not(.spm-uv-native) .sn-aside-wrapper > :not(.spm-uv-side):not(.spm-uv-panels){display:none !important}
+      .vtb-card-details-modal.spm-uv-on.spm-uv-native .sn-aside-wrapper > .spm-uv-side{display:none !important}
+      .spm-uv-gh .spm-uv-count{margin-left:6px;text-transform:none;letter-spacing:0;font-weight:400}
+      .spm-uv-cklist{padding:2px 12px 0}.spm-uv-cklist .spm-sk-ckrow{font-size:13px}
+      .spm-uv-ckadd{padding:2px 12px 6px}.spm-uv-ckadd input{width:100%;font:inherit;border:1px solid transparent;border-radius:4px;padding:3px 6px;margin-left:-6px;background:none;color:inherit}
+      .spm-uv-ckadd input:hover{background:color-mix(in srgb, currentColor 5%, transparent)}
+      .spm-uv-ckadd input:focus{outline:none;border-color:var(--spm-cv-accent, rgb(var(--spm-info)));background:#fff}
+      .spm-uv-ckadd input::placeholder{color:var(--spm-cv-accent, rgb(var(--spm-info)))}
+      .spm-uv-chips{display:flex;flex-wrap:wrap;gap:5px;padding:4px 12px 6px}
+      .spm-uv-chip{font-size:11.5px;line-height:19px;padding:0 8px;border-radius:3px;background:color-mix(in srgb,var(--spm-lc) 18%,#fff);color:color-mix(in srgb,var(--spm-lc) 55%,#000)}
+      .spm-uv-files{display:flex;flex-direction:column;padding:2px 12px 6px}
+      .spm-uv-file{display:flex;align-items:baseline;gap:8px;padding:3px 0;color:var(--spm-cv-accent, rgb(var(--spm-info)));text-decoration:none;font-size:12.5px;overflow:hidden}
+      .spm-uv-file:hover{text-decoration:underline}.spm-uv-size{margin-left:auto;color:color-mix(in srgb, currentColor 50%, transparent);flex:0 0 auto}
+      .spm-uv-none{font-size:12.5px;color:color-mix(in srgb, currentColor 50%, transparent)}
+      .spm-uv-native-bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:12px;color:color-mix(in srgb, currentColor 58%, transparent);padding:4px 2px}
+      .spm-uv-link{border:0;background:none;padding:0;font:inherit;color:var(--spm-cv-accent, rgb(var(--spm-info)));cursor:pointer}.spm-uv-link:hover{text-decoration:underline}
+      .spm-uv-look{position:absolute;right:4px;top:2px;border:0;background:none;cursor:pointer;font-size:13px;line-height:20px;padding:0 4px;border-radius:3px}
+      .spm-uv-look:hover{background:color-mix(in srgb, currentColor 8%, transparent)}
+      .spm-uv-editor{position:relative}.spm-uv-editor input[type=search]{padding-right:28px}
       .spm-uv-grp{background:#fff;border:1px solid color-mix(in srgb, currentColor 12%, transparent);border-radius:6px;margin-bottom:10px;padding:4px 0 6px}
       .spm-uv-gh{font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:color-mix(in srgb, currentColor 58%, transparent);padding:6px 12px 3px}
       .spm-uv-f{display:grid;grid-template-columns:104px minmax(0,1fr);gap:8px;align-items:start;padding:3px 12px}
@@ -2290,6 +2313,13 @@
   // tooltips. Only for cards that show a checklist. If refused, the boxes keep working unnamed.
   const checkInfo = {};
   const checkEdited = {};   // story sys_id -> when a box was last ticked from the drawer
+  const checkLists = {};    // story sys_id -> its checklist's sys_id (to add an item to it)
+  // Add an item at the end of a story's checklist (the story view's side column): one POST
+  const addCheckItem = (checklist, name, order) => fetch(`/api/now/table/${CFG.checklistItemTable}`, {
+    method: "POST", credentials: "same-origin",
+    headers: { Accept: "application/json", "Content-Type": "application/json", "X-UserToken": W.g_ck || "" },
+    body: JSON.stringify({ checklist, name, order: String(order), complete: "false" })
+  }).then(async (r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return ((await r.json()).result || {}).sys_id || ""; });
   let checksAt = 0, checksBusy = false, checksOff = false;
   // Tick or untick one checklist item from the card's drawer: one PATCH of its "complete" field,
   // as the user, the same change as ticking it on the story form
@@ -2307,14 +2337,17 @@
     for (let k = 0; k < ids.length; k += 100) chunks.push(ids.slice(k, k + 100));
     chunks.reduce((prev, chunk) => prev.then(() =>
       api(`/api/now/table/${CFG.checklistItemTable}?sysparm_query=${encodeURIComponent(`checklist.documentIN${chunk.join(",")}^ORDERBYorder`)}` +
-        "&sysparm_fields=sys_id,checklist.document,name,complete,order&sysparm_exclude_reference_link=true&sysparm_limit=2000")
+        "&sysparm_fields=sys_id,checklist,checklist.document,name,complete,order&sysparm_exclude_reference_link=true&sysparm_limit=2000")
         .then((rows) => {
           const got = {};
           for (const r of rows || []) {
             const doc = r["checklist.document"];
             const id = doc && typeof doc === "object" ? doc.value : doc;
             if (!id) continue;
-            (got[id] = got[id] || []).push({ id: /^\w+$/.test(r.sys_id || "") ? r.sys_id : "", name: String(r.name || "").trim(), done: String(r.complete) === "true" });
+            (got[id] = got[id] || []).push({ id: /^\w+$/.test(r.sys_id || "") ? r.sys_id : "", name: String(r.name || "").trim(), done: String(r.complete) === "true",
+              order: Number(r.order) || 0 });
+            const cl = r.checklist && typeof r.checklist === "object" ? r.checklist.value : r.checklist;
+            if (/^\w+$/.test(cl || "")) checkLists[id] = cl;
           }
           // a box just ticked in the drawer keeps its new state until the read catches up
           for (const id of chunk) {
@@ -2791,9 +2824,14 @@
   let uvFoldOpen = false;   // "More fields" open (this page only)
   // Acceptance criteria is an HTML field: shown and edited as text; saved as escaped lines
   const htmlToText = (h) => {
-    const marked = String(h || "").replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|h\d)>/gi, "\n").replace(/<li[^>]*>/gi, "• ");
-    const doc = new DOMParser().parseFromString(marked, "text/html");   // parsing only; nothing in it runs
-    return (doc.body.textContent || "").replace(/\n{3,}/g, "\n\n").trim();
+    let t = String(h || "");
+    for (let k = 0; k < 3; k++) {   // some instances return the HTML escaped once more: decode until no markup is left
+      const marked = t.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|h\d)>/gi, "\n").replace(/<li[^>]*>/gi, "• ");
+      const doc = new DOMParser().parseFromString(marked, "text/html");   // parsing only; nothing in it runs
+      t = doc.body.textContent || "";
+      if (!/<\/?(p|br|div|li|ul|ol|span|strong|b|i|em|h\d|a)\b[^>]*>/i.test(t)) break;
+    }
+    return t.replace(/\n{3,}/g, "\n\n").trim();
   };
   const textToHtml = (t) => String(t || "").split("\n").map((l) => l.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")).join("<br>");
   const searchFields = {};   // table -> the display fields it has (name, number, short_description), read once
@@ -2839,9 +2877,11 @@
     const named = /^(sys_user|sys_user_group)$/.test(table);
     const probe = named ? Promise.resolve(["name"]) : searchFields[table] ? Promise.resolve(searchFields[table]) :
       api(`/api/now/table/${table}?sysparm_fields=sys_id,name,number,short_description&sysparm_limit=1`).then((rows) => {
-        const r = (rows || [])[0] || {};
+        const r = (rows || [])[0];
+        // no row to look at (none readable this way): the fields task-like tables have
+        if (!r) return ["number", "short_description"];
         return (searchFields[table] = ["number", "short_description", "name"].filter((f) => f in r));
-      });
+      }, () => ["number", "short_description"]);
     return probe.then((fs) => {
       if (!fs.length) throw new Error("no searchable field");
       const cond = fs.map((f, i) => `${i ? "^OR" : ""}${f}LIKE${t}`).join("");
@@ -2850,6 +2890,25 @@
         .then((rows) => (rows || []).filter((r) => /^\w+$/.test(r.sys_id || "")).map((r) => ({ value: r.sys_id,
           label: named ? r.name : [r.number, r.short_description || r.name].filter(Boolean).join(" · ") })));
     });
+  };
+  // ServiceNow's reference lookup window. It hands the pick back by calling reflistPick(target,
+  // value, display) on the page that opened it; that hand-off is caught here for our target only.
+  let lookupPick = null;
+  const openLookup = (table, where, onPick) => {
+    if (!/^\w+$/.test(table)) return;
+    const target = `spm_lookup_${Date.now()}`;
+    lookupPick = { target, onPick };
+    const prev = W.reflistPick;
+    if (!W.__spmLookupHook) {
+      W.__spmLookupHook = true;
+      W.reflistPick = function (t, value) {
+        if (lookupPick && t === lookupPick.target && /^\w+$/.test(String(value || ""))) { const cb = lookupPick.onPick; lookupPick = null; cb(String(value)); return; }
+        if (typeof prev === "function") return prev.apply(this, arguments);
+      };
+    }
+    const q = new URLSearchParams({ sysparm_target: target, sysparm_target_value: "", sysparm_reference: table, sysparm_nameofstack: "reflist",
+      sysparm_clear_stack: "true", sysparm_view: "sys_ref_list", sysparm_query: where || "" });
+    W.open(`/${table}_list.do?${q}`, "spm_lookup", "width=900,height=600,resizable=yes,scrollbars=yes");
   };
   const saveField = (num, info, field, value) => apiPatch(info.id, { [field]: value }).then(() => {
     logEvent(`${num} ${field} changed in the card view`);
@@ -2926,6 +2985,13 @@
           .catch((err) => { if (my === seq) { msg.textContent = `Can't search ${label.toLowerCase()} here (${err.message}); change it in the classic form.`; msg.hidden = false; } });
       };
       input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, 250); });
+      // 🔍: ServiceNow's own lookup window for the table (search, filter, all columns); a pick there
+      // comes back here through the window's usual hand-off [unverified on every instance]
+      const look = mk(document, "button", "🔍"); look.type = "button"; look.className = "spm-uv-look";
+      look.setAttribute("aria-label", `Look up ${label} in ServiceNow's search window`);
+      look.addEventListener("mousedown", (e) => e.preventDefault());
+      look.addEventListener("click", (e) => { e.preventDefault(); openLookup(table, where, (value) => commit(value)); });
+      ed.append(look);
       input.addEventListener("keydown", (e) => {
         if (e.key === "Escape") { e.preventDefault(); close(); }
         else if (e.key === "ArrowDown") { e.preventDefault(); at = Math.min(opts.length - 1, at + 1); draw(); }
@@ -3002,6 +3068,105 @@
     }
     side.replaceChildren(...groups);
     if ("state" in data.f) fetchChoices("state");
+  };
+  // The rest of the right panel, in the same format: Checklist, Labels, Attachments; the board's own
+  // panel (assignees, label editing, uploads, reordering) one click away at the bottom
+  const attInfo = {};   // story sys_id -> [{ id, name, size, at }] | { error } | { loading }
+  const fetchAttachments = (id) => {
+    if (!/^\w+$/.test(id) || attInfo[id]) return;
+    attInfo[id] = { loading: true };
+    api(`/api/now/table/sys_attachment?sysparm_query=${encodeURIComponent(`table_name=${CFG.table}^table_sys_id=${id}^ORDERBYDESCsys_created_on`)}` +
+      "&sysparm_fields=sys_id,file_name,size_bytes,sys_created_on&sysparm_limit=20")
+      .then((rows) => { attInfo[id] = (rows || []).filter((r) => /^\w+$/.test(r.sys_id || "")).map((r) => ({ id: r.sys_id, name: String(r.file_name || ""), size: Number(r.size_bytes) || 0, at: parseUtc(r.sys_created_on) })); })
+      .catch((err) => { attInfo[id] = { error: err.message }; });
+  };
+  const fmtSize = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : b >= 1024 ? `${Math.round(b / 1024)} KB` : `${b} B`);
+  const nativeView = (modal, view) => {
+    modal.classList.add("spm-uv-native");
+    const btn = modal.querySelector(`#${view}-view`);
+    if (btn && !btn.classList.contains("state-active")) btn.click();
+  };
+  const drawPanels = (side, modal, num, info) => {
+    let box = side.parentElement && side.parentElement.querySelector(":scope > .spm-uv-panels");
+    if (!box) { box = mk(document, "div"); box.className = "spm-ui spm-uv-panels"; stopCardEvents(box);
+      for (const ev of ["keydown", "keyup", "keypress"]) box.addEventListener(ev, (e) => e.stopPropagation()); }
+    if (box.previousElementSibling !== side) side.after(box);
+    if (!(info.id in checkInfo) && settings().checklists !== false) fetchChecklists([info.id]);
+    fetchAttachments(info.id);
+    const items = checkInfo[info.id] || [], att = attInfo[info.id];
+    const card = [...document.querySelectorAll("li.vtb-card")].find((c) => (c.querySelector("a.sn-card-component-detail, a.open-record-button") || {}).textContent?.trim() === num);
+    const labels = card ? [...card.querySelectorAll(".sn-card-component_labels .sn-card-component-label")].map((e) => ({
+      name: (e.getAttribute("aria-label") || e.getAttribute("data-original-title") || e.getAttribute("title") || "").trim(), bg: e.style.backgroundColor || getComputedStyle(e).backgroundColor })).filter((l) => l.name) : [];
+    const native = modal.classList.contains("spm-uv-native");
+    const key = [items.map((i) => `${i.id}:${i.done ? 1 : 0}:${i.name}`).join(","), checkLists[info.id] || "", settings().checklists, labels.map((l) => l.name).join(","),
+      Array.isArray(att) ? att.map((a) => a.id).join(",") : att && (att.error || "loading"), native].join("|");
+    if (box.dataset.key === key || box.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
+    box.dataset.key = key;
+    const grp = (title, count, ...body) => { const g = mk(document, "div"); g.className = "spm-uv-grp";
+      const h = mk(document, "div"); h.className = "spm-uv-gh"; h.append(mk(document, "span", title), ...(count !== "" ? [Object.assign(mk(document, "span", String(count)), { className: "spm-uv-count" })] : []));
+      g.append(h, ...body); return g; };
+    const link = (text, fn) => { const a = mk(document, "button", text); a.type = "button"; a.className = "spm-uv-link"; a.addEventListener("click", (e) => { e.preventDefault(); fn(); }); return a; };
+    const parts = [];
+    // Checklist
+    if (settings().checklists !== false) {
+      const list = mk(document, "div"); list.className = "spm-uv-cklist";
+      for (const it of items) {
+        const row = mk(document, "label"); row.className = "spm-sk-ckrow" + (it.done ? " spm-sk-ckdone" : "");
+        const b = mk(document, "input"); b.type = "checkbox"; b.checked = it.done; b.disabled = !it.id;
+        b.addEventListener("change", () => {
+          const want = b.checked; it.done = want; checkEdited[info.id] = Date.now(); row.classList.toggle("spm-sk-ckdone", want); b.disabled = true;
+          setCheckItem(it.id, want).then(() => logEvent(`${num} checklist item ${want ? "checked" : "unchecked"} in the card view`))
+            .catch((err) => { it.done = !want; b.checked = !want; row.classList.toggle("spm-sk-ckdone", !want); list.append(Object.assign(mk(document, "div", `Not saved (${err.message}).`), { className: "spm-uv-msg" })); })
+            .finally(() => { b.disabled = false; box.dataset.key = ""; const c = card && card.querySelector(".spm-sk-check"); if (c) c.dataset.key = ""; });
+        });
+        row.append(b, mk(document, "span", it.name || "Item"));
+        list.append(row);
+      }
+      const add = mk(document, "div"); add.className = "spm-uv-ckadd";
+      if (checkLists[info.id]) {
+        const inp = mk(document, "input"); inp.type = "text"; inp.placeholder = "+ Add item"; inp.setAttribute("aria-label", "Add a checklist item");
+        inp.addEventListener("keydown", (e) => {
+          if (e.key === "Escape") { inp.value = ""; inp.blur(); }
+          if (e.key !== "Enter" || !inp.value.trim()) return;
+          e.preventDefault();
+          const name = inp.value.trim(), order = Math.max(0, ...items.map((i) => i.order || 0)) + 100;
+          inp.disabled = true;
+          addCheckItem(checkLists[info.id], name, order).then((sysId) => {
+            items.push({ id: sysId, name, done: false, order }); checkInfo[info.id] = items; checkEdited[info.id] = Date.now();
+            logEvent(`${num} checklist item added in the card view`);
+            inp.value = ""; inp.disabled = false; box.dataset.key = ""; drawPanels(side, modal, num, info);
+            box.querySelector(".spm-uv-ckadd input")?.focus();
+          }).catch((err) => { inp.disabled = false; add.append(Object.assign(mk(document, "div", `Not added (${err.message}).`), { className: "spm-uv-msg" })); });
+        });
+        add.append(inp);
+      } else add.append(link(items.length ? "Add items in the board's panel" : "+ Start a checklist", () => { wantChecklist = { num, at: Date.now(), add: true }; nativeView(modal, "checklist"); }));
+      parts.push(grp("Checklist", items.length ? `${items.filter((i) => i.done).length} of ${items.length}` : "", list, add));
+    }
+    // Labels
+    const lab = mk(document, "div"); lab.className = "spm-uv-chips";
+    if (labels.length) for (const l of labels) { const c = mk(document, "span", l.name); c.className = "spm-uv-chip"; c.style.setProperty("--spm-lc", l.bg || "#888"); lab.append(c); }
+    else lab.append(Object.assign(mk(document, "span", "None"), { className: "spm-uv-none" }));
+    parts.push(grp("Labels", "", lab));
+    // Attachments
+    const files = mk(document, "div"); files.className = "spm-uv-files";
+    if (!att || att.loading) files.append(Object.assign(mk(document, "span", "Loading…"), { className: "spm-uv-none" }));
+    else if (att.error) files.append(Object.assign(mk(document, "span", `Can't be read here (${att.error}).`), { className: "spm-uv-none" }));
+    else if (!att.length) files.append(Object.assign(mk(document, "span", "None. Drop files on this window to attach them."), { className: "spm-uv-none" }));
+    else for (const a of att) {
+      const f = mk(document, "a", a.name); f.href = `/sys_attachment.do?sys_id=${a.id}`; f.target = "_blank"; f.rel = "noopener"; f.className = "spm-uv-file";
+      f.append(Object.assign(mk(document, "small", fmtSize(a.size)), { className: "spm-uv-size" }));
+      files.append(f);
+    }
+    parts.push(grp("Attachments", Array.isArray(att) && att.length ? att.length : "", files));
+    // The board's own panel
+    const more = mk(document, "div"); more.className = "spm-uv-native-bar";
+    more.append(mk(document, "span", native ? "The board's panel is open below." : "In the board's panel:"));
+    const redraw = () => { box.dataset.key = ""; drawPanels(side, modal, num, info); };   // at once, so the links match what's shown
+    if (native) more.append(link("Back to details", () => { modal.classList.remove("spm-uv-native"); redraw(); }));
+    else for (const [view, text] of [["assignees", "People"], ["labels", "Edit labels"], ["attachments", "Upload"], ["checklist", "Reorder checklist"]])
+      if (modal.querySelector(`#${view}-view`)) more.append(link(text, () => { nativeView(modal, view); redraw(); }));
+    parts.push(more);
+    box.replaceChildren(...parts);
   };
   const drawCriteria = (box, num, info) => {
     const data = uvData[info.id];
@@ -3132,7 +3297,19 @@
     // Opened from a card's add-checklist icon: switch the side panel to its Checklist tab and put the
     // cursor in "Add Item" (the board's own controls, clicked once)
     if (wantChecklist && Date.now() - wantChecklist.at > 8000) wantChecklist = null;
-    if (wantChecklist && wantChecklist.num === num) {
+    // With the story details, the side column's own Checklist when the story has one (wait until
+    // that's known); with no checklist yet, the board's panel, which starts one
+    let waitCk = false;
+    if (wantChecklist && wantChecklist.num === num && settings().cvDetails !== false && info) {
+      if (!(info.id in checkInfo)) waitCk = true;
+      else if (checkLists[info.id]) {
+        const ours = modal.querySelector(".spm-uv-ckadd input");
+        if (!ours) waitCk = true;
+        else { if (wantChecklist.add) ours.focus(); else ours.closest(".spm-uv-grp")?.scrollIntoView({ block: "nearest" }); wantChecklist = null; }
+      }
+    }
+    if (!waitCk && wantChecklist && wantChecklist.num === num) {
+      if (settings().cvDetails !== false) modal.classList.add("spm-uv-native");   // no checklist yet: the board's own panel starts one
       const btn = modal.querySelector("#checklist-view, .sn-navhub-btn[aria-label='Checklist']");
       if (btn) {
         if (!btn.classList.contains("state-active")) btn.click();
@@ -3219,12 +3396,14 @@
     // Story details: the fields in the side column, acceptance criteria under the description
     const aside = modal.querySelector(".sn-aside-wrapper");
     let side = modal.querySelector(".spm-uv-side"), crit = modal.querySelector(".spm-uv-crit");
-    if (settings().cvDetails === false || !info || !aside) { side?.remove(); crit?.remove(); }
+    modal.classList.toggle("spm-uv-on", settings().cvDetails !== false && !!info && !!aside);
+    if (settings().cvDetails === false || !info || !aside) { side?.remove(); crit?.remove(); modal.classList.remove("spm-uv-native"); }
     else {
       if (!uvData[info.id] || (side && side.dataset.num !== num)) { if (!uvData[info.id] || !uvData[info.id].loading) fetchDetails(info.id); }
       if (!side || side.dataset.num !== num) { side?.remove(); side = mk(document, "div"); side.className = "spm-ui spm-uv-side"; side.dataset.num = num; stopCardEvents(side); }
       if (aside.firstElementChild !== side) aside.prepend(side);
       drawDetails(side, num, info);
+      drawPanels(side, modal, num, info);
       const after = modal.querySelector(".vtb-card-details-description") || modal.querySelector(".vtb-card-details-title");
       if (after) {
         if (!crit || crit.dataset.num !== num) { crit?.remove(); crit = mk(document, "div"); crit.className = "spm-ui spm-uv-crit"; crit.dataset.num = num; stopCardEvents(crit); }
@@ -3255,17 +3434,16 @@
       }
       tabs.append(Object.assign(mk(document, "div"), { className: "spm-cv-empty", hidden: true }));
     }
-    const pad = stream.querySelector(":scope > .record-inputs-pad") || stream.querySelector(":scope > .record-inputs");
-    if (pad) { if (tabs.previousElementSibling !== pad) pad.after(tabs); }
-    else if (stream.firstElementChild !== tabs) stream.prepend(tabs);
+    // above the box to write a note in, which then shows on the Work notes tab only
+    if (stream.firstElementChild !== tabs) stream.prepend(tabs);
     // inset like the box to write a note in, and underlined in the colour of the side panel's own
     // active tab (the page's theme), measured from the page
     const box = stream.querySelector(".sn-stream-textarea-container, #activity-stream-textarea, .comment-box textarea");
     const sr = stream.getBoundingClientRect(), br = box && box.getBoundingClientRect();
-    if (br && br.width > 0) {
-      const ml = `${Math.max(0, Math.round(br.left - sr.left))}px`, mr = ml;   // the same inset on both sides
-      if (tabs.style.marginLeft !== ml) tabs.style.marginLeft = ml;
-      if (tabs.style.marginRight !== mr) tabs.style.marginRight = mr;
+    if (br && br.width > 0) tabs.dataset.inset = String(Math.max(0, Math.round(br.left - sr.left)));
+    if (tabs.dataset.inset) {
+      const ml = `${tabs.dataset.inset}px`;
+      if (tabs.style.marginLeft !== ml) { tabs.style.marginLeft = ml; tabs.style.marginRight = ml; }
     }
     const active = modal.querySelector(".sn-navhub-btn.state-active");
     const accent = active ? getComputedStyle(active).color : "";

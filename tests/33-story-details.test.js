@@ -7,7 +7,7 @@ const { seedDb } = require("./lib/mock");
 
 module.exports = async (check) => {
   const db = seedDb();
-  db.STRY0000001.state = "2"; db.STRY0000001.ac = "<p>Floor plans imported</p><ul><li>Desk booking live</li></ul>";
+  db.STRY0000001.state = "2"; db.STRY0000001.ac = "&lt;p&gt;Floor plans imported&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Desk booking live&lt;/li&gt;&lt;/ul&gt;";   // returned escaped once more, as on the live instance
   const h = await start({ seed: db, settings: { cardStyle: "quiet" } });
   try {
     const b = h.board();

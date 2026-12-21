@@ -201,6 +201,9 @@ function boardPage(db) {
       '</ul><div></div></div></div></div></div></div>' +
       '<div class="sn-aside-wrapper" style="width:320px;border-left:1px solid #ddd"><div class="sn-navhub">' +
       '<button id="info-view" class="btn btn-icon icon-info sn-navhub-btn state-active" aria-label="Details">i</button>' +
+      '<button id="assignees-view" class="btn btn-icon icon-user sn-navhub-btn" aria-label="Assignees">👤</button>' +
+      '<button id="labels-view" class="btn btn-icon icon-label sn-navhub-btn" aria-label="Labels">🏷</button>' +
+      '<button id="attachments-view" class="btn btn-icon icon-paperclip sn-navhub-btn" aria-label="Attachments">📎</button>' +
       '<button id="checklist-view" class="btn btn-icon icon-checkbox-checked sn-navhub-btn" aria-label="Checklist">☑</button></div><div class="aside-content"><div class="aside-info">Details</div></div></div>' +
       '</div></div></div></div>';
     document.querySelector('.sn-vtb').appendChild(d.firstChild);
@@ -417,12 +420,25 @@ function attach(page, db, log) {
       return json(hits.flatMap(([id, r]) => Array.from({ length: r.journal.count }, (_, i) => ({ element_id: id, sys_created_on: stamp(r.journal.daysAgo + i) }))));
     }
     // Checklist items (sketch layout tooltips); refused when db.checklistDenied
-    if (p === "/api/now/table/checklist_item") {
+    if (p === "/api/now/table/checklist_item" && req.method() === "GET") {
       const q = u.searchParams.get("sysparm_query") || "", ids = ((/checklist\.documentIN([^^]*)/.exec(q) || [])[1] || "").split(",");
       log.checklists.push({ query: q, fields: u.searchParams.get("sysparm_fields") || "" });
       if (db.checklistDenied) return route.fulfill({ status: 403, contentType: "application/json", body: '{"error":{"message":"denied"}}' });
       return json(ids.flatMap((id) => ((db[id.replace("_id", "")] || {}).items || []).map(([name, done], i) =>
-        ({ sys_id: `ck_${id.replace("_id", "")}_${i}`, "checklist.document": id, name, complete: String(done), order: String(i * 100) }))));
+        ({ sys_id: `ck_${id.replace("_id", "")}_${i}`, checklist: `CL_${id.replace("_id", "")}`, "checklist.document": id, name, complete: String(done), order: String(i * 100) }))));
+    }
+    // Adding an item to a story's checklist (the story view's side column)
+    if (p === "/api/now/table/checklist_item" && req.method() === "POST") {
+      const body = JSON.parse(req.postData() || "{}"); (log.checkAdds = log.checkAdds || []).push(body);
+      const n = String(body.checklist || "").replace("CL_", ""), r = db[n];
+      if (!r || !r.items) return json(null, 404);
+      r.items.push([body.name, false]);
+      return route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ result: { sys_id: `ck_${n}_${r.items.length - 1}` } }) });
+    }
+    if (p === "/api/now/table/sys_attachment") {
+      const q = u.searchParams.get("sysparm_query") || ""; (log.attachments = log.attachments || []).push(q);
+      const n = (((/table_sys_id=(\w+)/.exec(q)) || [])[1] || "").replace("_id", "");
+      return json(((db[n] || {}).files || []).map(([file_name, size], i) => ({ sys_id: `att_${n}_${i}`, file_name, size_bytes: String(size), sys_created_on: ago(i + 1) })));
     }
     // Ticking one item (the card's checklist drawer); refused when db.checklistWriteDenied
     if (p.startsWith("/api/now/table/checklist_item/") && req.method() === "PATCH") {

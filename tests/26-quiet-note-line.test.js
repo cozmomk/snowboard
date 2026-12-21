@@ -56,8 +56,8 @@ module.exports = async (check) => {
     await h.wait(300);
     check("hover: the icon shows", (await look(b)).STRY0000001.icon);
     await b.click("[id='STRY0000001_id'] .spm-sk-noterow");
-    await h.until(() => b.evaluate(() => window.formsOpened === 1), 4000, "form");
-    check("click: opens the story form, not the quick view", await b.evaluate(() => window.formsOpened === 1 && window.quickViews === 0));
+    await h.until(() => b.evaluate(() => window.quickViews === 1), 4000, "card view");
+    check("click: opens the story in the card view (one story view), not the form", await b.evaluate(() => window.quickViews === 1 && window.formsOpened === 0));
     check("no page errors", h.log.errors.length === 0, h.log.errors);
   } finally { await h.close(); }
 

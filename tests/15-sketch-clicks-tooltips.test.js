@@ -34,9 +34,9 @@ module.exports = async (check) => {
     await b.press("[id='STRY0000001_id'] input", "Escape");
     await h.wait(200);
     await b.click("[id='STRY0000001_id'] .spm-sk-noterow");
-    await h.until(() => b.evaluate(() => window.formsOpened === 1), 4000, "form");
+    await h.until(() => b.evaluate(() => window.quickViews === 1), 4000, "card view");
     const v2 = await views();
-    check("clicking the note line opens the story form (to write a note), not the quick view", v2.quick === 0 && v2.forms === 1 && v2.tips === 0, v2);
+    check("clicking the note line opens the story in the card view (to write a note there), not the form", v2.quick === 1 && v2.forms === 0 && v2.tips === 0, v2);
     check("no page errors", h.log.errors.length === 0, h.log.errors);
   } finally { await h.close(); }
 };

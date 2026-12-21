@@ -280,6 +280,24 @@ function attach(page, db, log) {
         const j = r.journal, who = (j && j.by) || (r.assignee === "U2" ? "Ann Lee" : "Kim Kay");
         return { sys_id: id, work_notes: j ? `${ago(j.daysAgo)} - ${who} (Work notes (Internal Only))\n${j.text || "Met with stakeholders, got sign-off"}\n\n${ago(j.daysAgo + 3)} - ${who} (Work notes (Internal Only))\nAn older note\n\n` : "" }; }).filter(Boolean));
     }
+    // The card view's story details: the state's choices, the reference fields' tables, people search
+    if (p === "/api/now/table/sys_choice") {
+      (log.choices = log.choices || []).push(u.searchParams.get("sysparm_query"));
+      return json(STATES.map(([value, label], i) => ({ value, label, sequence: String(i) })));
+    }
+    if (p === "/api/now/table/sys_dictionary") {
+      if (db.dictionaryDenied) return route.fulfill({ status: 403, contentType: "application/json", body: '{"error":{"message":"denied"}}' });
+      return json([{ name: "task", element: "assigned_to", reference: "sys_user" }, { name: "rm_story", element: "theme", reference: "scrum_theme_x" }]);
+    }
+    if (p === "/api/now/table/sys_user") {
+      const q = u.searchParams.get("sysparm_query") || ""; (log.searches = log.searches || []).push({ table: "sys_user", q });
+      const t = ((/nameLIKE([^^]*)/.exec(q)) || [])[1] || "";
+      return json([["U1", "Kim Kay"], ["U2", "Ann Lee"], ["U7", "Rob Briggs"]].filter(([, nm]) => nm.toLowerCase().includes(t.toLowerCase())).map(([sys_id, name]) => ({ sys_id, name })));
+    }
+    if (p === "/api/now/table/scrum_theme_x") {
+      (log.searches = log.searches || []).push({ table: "scrum_theme_x", q: u.searchParams.get("sysparm_query") });
+      return json([{ sys_id: "T1", number: "THM001", short_description: "Theme one" }]);
+    }
     if (p === "/api/now/table/sys_audit") {   // state changes (days in this step); refused when db.auditDenied
       log.audit.push(u.searchParams.get("sysparm_query") || "");
       if (db.auditDenied) return route.fulfill({ status: 403, contentType: "application/json", body: '{"error":{"message":"denied"}}' });
@@ -330,11 +348,26 @@ function attach(page, db, log) {
         const body = JSON.parse(req.postData() || "{}");
         log.patches.push({ n, body });
         if (body.story_points !== undefined) db[n].pts = body.story_points;
+        const names = { U1: "Kim Kay", U2: "Ann Lee", U7: "Rob Briggs" };
+        for (const [k, v] of Object.entries(body)) if (!["story_points", "work_notes"].includes(k))
+          (db[n].uv = db[n].uv || {})[k] = { v, d: k === "state" ? ((STATES.find(([x]) => x === v) || [])[1] || v) : k === "assigned_to" ? names[v] || "" : v };
         if (body.work_notes) {
           (db[n].notes = db[n].notes || []).push(body.work_notes);
           db[n].journal = { count: ((db[n].journal || {}).count || 0) + 1, daysAgo: 0, text: body.work_notes, by: "Kim Kay" };
         }
         return json({});
+      }
+      if (/(^|,)acceptance_criteria(,|$)/.test(u.searchParams.get("sysparm_fields") || "")) {   // the card view's story details
+        (log.details = log.details || []).push(n);
+        const r = db[n], uv = r.uv || {}, e = ENHANCEMENTS[r.enhancement], pr = PROJECTS[r.project];
+        const pick = (f, v, dsp) => (f in uv ? allField(uv[f].v, uv[f].d) : allField(v, dsp));
+        const users = { U1: "Kim Kay", U2: "Ann Lee" }, who = r.assignee || "U1";
+        return json({ state: pick("state", r.state, (STATES.find(([v]) => v === (uv.state ? uv.state.v : r.state)) || [])[1]), story_points: pick("story_points", r.pts, r.pts),
+          sprint: pick("sprint", r.sprint, (SPRINTS[r.sprint] || {}).short_description), release: pick("release", "", ""),
+          assigned_to: pick("assigned_to", who, users[who]), assignment_group: pick("assignment_group", "G1", "Business Applications"), opened_by: allField("U2", "Ann Lee"),
+          enhancement: pick("enhancement", r.enhancement, e && e.number), project: pick("project", r.project, pr && pr.short_description), project_phase: allField("", ""),
+          theme: pick("theme", r.theme, THEMES[r.theme]), product: pick("product", r.product, PRODUCTS[r.product]),
+          acceptance_criteria: pick("acceptance_criteria", r.ac || "", r.ac || ""), sys_created_on: allField(ago(r.createdDays || 30)) });   // (no epic field on this instance)
       }
       if (/^enhancement,epic(,|$)/.test(u.searchParams.get("sysparm_fields") || "")) {   // the Related tab: what this story belongs to, with its details
         (log.related = log.related || []).push({ story: n, fields: u.searchParams.get("sysparm_fields") });

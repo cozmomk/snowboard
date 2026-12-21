@@ -8,7 +8,7 @@ const { seedDb } = require("./lib/mock");
 module.exports = async (check) => {
   const db = seedDb();
   db.STRY0000001.state = "2"; db.STRY0000001.stepDays = 20; db.STRY0000001.journal = { count: 2, daysAgo: 4, text: "Met with stakeholders, got sign-off" };
-  const h = await start({ seed: db, settings: { cardStyle: "quiet" } });
+  const h = await start({ seed: db, settings: { cardStyle: "quiet", cvDetails: false } });   // the strip as it is without the details column
   try {
     const b = h.board();
     await h.until(() => b.evaluate(() => /20d/.test(document.querySelector("[id='STRY0000001_id'] .spm-sk-step")?.textContent || "") &&

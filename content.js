@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.43.1";
+  const VERSION = "3.44.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -217,6 +217,7 @@
     { section: "cards", key: "wrapNote", label: "Wrap the note", hint: "Quiet and Metric rail: show the latest work note on up to three lines, instead of one", def: false },
     { section: "cards", key: "enhTitle", label: "Enhancement on cards", hint: "Its short description under the card title", def: true },
     { section: "view", key: "cvFacts", label: "Key facts strip", hint: "Under the card view's header: state and time in this step, points and share of the sprint, assignee, sprint, checklist and project", def: true },
+    { section: "view", key: "cvDetails", label: "Story details in the card view", hint: "Every field from the card view and the story form in one place: Status, People, Planning, Classification and Acceptance criteria, each editable in place (one save per field)", def: true },
     { section: "view", key: "cvSplit", label: "Work notes apart from field changes", hint: "The card view's activity shows work notes; field changes are one click away (Notes / Field changes)", def: true },
     { section: "cards", key: "checklists", label: "Checklists", hint: "Quiet and Metric rail: the checklist bar and its drawer, and the add-checklist icon. Off for teams that don't use checklists (nothing is read from checklists then)", def: true },
     { section: "cards", key: "projectOnCards", label: "Project on cards", hint: "The project's name under the Enhancement, on cards that have one", def: true },
@@ -426,11 +427,13 @@
       .spm-sk-ckfoot{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:11.5px}
       .spm-sk-ckfoot a{color:rgb(var(--spm-info));text-decoration:none;cursor:pointer}.spm-sk-ckfoot a:hover{text-decoration:underline}
       .spm-sk-ckerr{color:#b3261e;font-size:11.5px;margin-top:3px}
-      .spm-cv-facts{display:flex;flex-wrap:wrap;align-items:stretch;border-bottom:1px solid color-mix(in srgb, currentColor 12%, transparent);font-size:13px;color:inherit}
-      .spm-cv-fact{padding:8px 16px;border-right:1px solid color-mix(in srgb, currentColor 10%, transparent);min-width:0}
+      .spm-cv-facts{display:flex;flex-wrap:nowrap;align-items:stretch;border-bottom:1px solid color-mix(in srgb, currentColor 12%, transparent);font-size:13px;color:inherit}
+      .spm-cv-fact{padding:8px 14px;border-right:1px solid color-mix(in srgb, currentColor 10%, transparent);min-width:0;flex:0 0 auto;overflow:hidden}
+      .spm-cv-fact:last-child{flex:0 1 auto}
       .spm-cv-fact:last-child{border-right:0}
       .spm-cv-fl{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:color-mix(in srgb, currentColor 58%, transparent);margin-bottom:2px;white-space:nowrap}
-      .spm-cv-fv{font-weight:600;display:flex;align-items:center;gap:6px;white-space:nowrap}
+      .spm-cv-fv{font-weight:600;display:flex;align-items:center;gap:6px;white-space:nowrap;min-width:0}
+      .spm-cv-fv > *{min-width:0;overflow:hidden;text-overflow:ellipsis}
       .spm-cv-fv small{font-weight:400;color:color-mix(in srgb, currentColor 60%, transparent);font-size:11.5px}
       .spm-cv-fv .spm-cv-big{font-size:18px;font-weight:700;line-height:1}
       .spm-cv-fv .spm-sk-step{font-size:11.5px;font-weight:600;line-height:18px;padding:0 7px;border-radius:9px;background:color-mix(in srgb, currentColor 8%, transparent)}
@@ -477,6 +480,40 @@
       .spm-cv-parentsd{font-size:14px;font-weight:600;margin-top:3px}
       .spm-cv-parentwho{font-size:12px;color:color-mix(in srgb, currentColor 65%, transparent);margin-top:2px}
       .spm-cv-relmsg{font-size:13px;color:color-mix(in srgb, currentColor 55%, transparent);padding:6px 0 10px}
+      .spm-cv-due{color:color-mix(in srgb, rgb(var(--spm-warn)) 45%, currentColor)}
+      .spm-uv-side,.spm-uv-crit{--spm-crit:var(--now-color_alert--critical-2, 198, 40, 40);--spm-warn:var(--now-color_alert--warning-2, 224, 168, 0);--spm-info:var(--now-color_alert--info-2, 21, 101, 192);font-size:13px}
+      .spm-uv-side{padding:12px 12px 2px;border-bottom:1px solid color-mix(in srgb, currentColor 12%, transparent);max-height:60vh;overflow:auto}
+      .spm-uv-grp{background:#fff;border:1px solid color-mix(in srgb, currentColor 12%, transparent);border-radius:6px;margin-bottom:10px;padding:4px 0 6px}
+      .spm-uv-gh{font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:color-mix(in srgb, currentColor 58%, transparent);padding:6px 12px 3px}
+      .spm-uv-f{display:grid;grid-template-columns:104px minmax(0,1fr);gap:8px;align-items:start;padding:3px 12px}
+      .spm-uv-k{color:color-mix(in srgb, currentColor 60%, transparent);font-size:12px;padding-top:3px}
+      .spm-uv-cell{position:relative;min-width:0}
+      .spm-uv-val{display:flex;align-items:center;gap:6px;width:100%;min-height:24px;text-align:left;border:0;background:none;font:inherit;color:inherit;
+        padding:2px 6px;margin:0 -6px;border-radius:4px;cursor:pointer;overflow:hidden}
+      .spm-uv-val > span:not(.spm-uv-pen):not(.spm-sk-misstag){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .spm-uv-val:hover,.spm-uv-val:focus-visible{background:color-mix(in srgb, currentColor 6%, transparent);outline:1px dashed color-mix(in srgb, currentColor 30%, transparent)}
+      .spm-uv-val.spm-uv-ro{cursor:default;color:color-mix(in srgb, currentColor 65%, transparent)}.spm-uv-val.spm-uv-ro:hover{background:none;outline:0}
+      .spm-uv-pen{margin-left:auto;font-size:11px;color:color-mix(in srgb, currentColor 40%, transparent);visibility:hidden;flex:0 0 auto}
+      .spm-uv-val:hover .spm-uv-pen,.spm-uv-val:focus-visible .spm-uv-pen{visibility:visible}
+      .spm-uv-empty{color:var(--spm-cv-accent, rgb(var(--spm-info)))}.spm-uv-empty::before{content:"+ "}
+      .spm-uv-empty.spm-uv-req{color:rgb(var(--spm-crit))}
+      .spm-uv-val .spm-sk-status{text-transform:none;letter-spacing:0;font-size:11.5px;font-weight:600;line-height:18px;padding:0 7px;border-radius:9px}
+      .spm-uv-tag{font-size:10px !important;min-width:1.4em;height:1.4em}
+      .spm-uv-editing > .spm-uv-val{display:none}
+      .spm-uv-editor input,.spm-uv-editor select,.spm-uv-editor textarea{width:100%;font:inherit;color:inherit;background:#fff;border:1px solid var(--spm-cv-accent, rgb(var(--spm-info)));
+        border-radius:4px;padding:3px 6px;outline:none;box-shadow:0 0 0 3px color-mix(in srgb, var(--spm-cv-accent, rgb(var(--spm-info))) 18%, transparent)}
+      .spm-uv-editor textarea{resize:vertical;line-height:1.45}
+      .spm-uv-busy{opacity:.6}
+      .spm-uv-bar{display:flex;align-items:center;gap:6px;justify-content:flex-end;margin-top:6px;font-size:11.5px;color:color-mix(in srgb, currentColor 55%, transparent)}
+      .spm-uv-bar > span{margin-right:auto}
+      .spm-uv-opts{position:absolute;left:-6px;right:-6px;top:100%;z-index:5;background:#fff;border:1px solid color-mix(in srgb, currentColor 18%, transparent);border-radius:5px;
+        box-shadow:0 6px 18px rgba(3,45,66,.18);max-height:220px;overflow:auto}.spm-uv-opts:empty{display:none}
+      .spm-uv-opt{padding:5px 9px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px}
+      .spm-uv-opt.spm-uv-on,.spm-uv-opt:hover{background:color-mix(in srgb, var(--spm-cv-accent, rgb(var(--spm-info))) 12%, transparent)}
+      .spm-uv-opt.spm-uv-none{color:color-mix(in srgb, currentColor 55%, transparent);cursor:default}
+      .spm-uv-msg{color:#b3261e;font-size:11.5px;margin-top:4px}
+      .spm-uv-crit{margin:10px 16px 4px}.spm-uv-crit .spm-uv-gh{padding:0 0 4px}
+      .spm-uv-text{white-space:pre-wrap !important;align-items:flex-start;line-height:1.45}.spm-uv-text.spm-uv-empty{white-space:normal}
       .spm-cv-pts{cursor:text;display:inline-flex;align-items:baseline;gap:4px;border-radius:4px;padding:0 3px;margin:0 -3px}
       .spm-cv-pts:hover{background:color-mix(in srgb, currentColor 7%, transparent)}
       .spm-cv-pts .spm-n{font-size:18px;font-weight:700;line-height:1}.spm-cv-pts .spm-u{font-size:11.5px;font-weight:400;color:color-mix(in srgb, currentColor 60%, transparent)}
@@ -748,14 +785,14 @@
   // ---- ⚙ Settings panel ---------------------------------------------------------
   // Three tabs by where things show up (Cards, Totals, Rollover), one line per option with a
   // switch, explanations in ⓘ tooltips, dependent options inline, and problems as one banner.
-  const SHORT = { points: "Points", sizeBar: "Story size bar", enhTitle: "Enhancement line", projectOnCards: "Project line", checklists: "Checklists", cvFacts: "Key facts strip", cvSplit: "Work notes apart from field changes",
+  const SHORT = { points: "Points", sizeBar: "Story size bar", enhTitle: "Enhancement line", projectOnCards: "Project line", checklists: "Checklists", cvFacts: "Key facts strip", cvDetails: "Story details", cvSplit: "Work notes apart from field changes",
     rollover: "⇥ Copy to next sprint", missing: "Flag when empty", wrapTitle: "Wrap long titles", wrapNote: "Wrap the note", ageColors: "Highlight overdue ages", totals: "Column and swimlane totals",
     sprintTotal: "Sprint total by the title", capacityRings: "Capacity rings on people",
     sideBySide: "Side-by-side copy and original", condensed: "Condensed story form" };
   const TABS = [
     { id: "cards", title: "Cards", groups: [["Card style", ["cardStyle"]], ["On every card", ["points", "sizeBar", "enhTitle", "projectOnCards", "checklists", "rollover"]], ["Text", ["wrapTitle", "wrapNote", "ageColors"]], ["", ["missing"]]] },
     { id: "totals", title: "Totals", groups: [["On the board", ["totals", "sprintTotal", "capacityRings"]], ["Capacity", ["@capacity"]]] },
-    { id: "view", title: "Card view", groups: [["When you open a card", ["cvFacts", "cvSplit"]]] },
+    { id: "view", title: "Card view", groups: [["When you open a card", ["cvFacts", "cvDetails", "cvSplit"]]] },
     { id: "rollover", title: "Rollover", groups: [["While rolling a story over", ["sideBySide", "condensed"]]] }
   ];
   const STYLE_PREVIEW = { none: [[5, 4], [11, 4]], quiet: [[4, 20], [9, 4], [15, 12]], metric: [[5, 15], [11, 15]] };
@@ -2461,7 +2498,7 @@
       icon.setAttribute("aria-label", `Write a work note on ${num}`);
       row.append(chip, text, icon);
       stopCardEvents(row);
-      const open = (e) => { e.preventDefault(); hideNoteTip(); const link = leaf.closest("a") || leaf; if (!openRecordLink(link)) link.click(); };
+      const open = (e) => { e.preventDefault(); hideNoteTip(); openStoryView(card, leaf); };
       row.addEventListener("click", open);
       row.addEventListener("keydown", (e) => { if (e.target === row && (e.key === "Enter" || e.key === " ")) open(e); });
       row.addEventListener("mouseenter", () => { if (noteInfo[info.id] && noteInfo[info.id].count) showNoteTip(row, num); });
@@ -2702,6 +2739,213 @@
   // hides with a stylesheet; it never moves or removes the board's elements.
   //  - Key facts strip under the header (⚙ Card view > Key facts strip)
   //  - Notes / Field changes above the activity (⚙ Card view > Work notes apart from field changes)
+  // One story view: the card view the way a click on the card's title opens it (the board's own
+  // click). With ⚙ Card view > Story details off, the story form instead, as before.
+  const openStoryView = (card, leaf) => {
+    if (settings().cvDetails === false) { const link = leaf.closest("a") || leaf; if (!openRecordLink(link)) link.click(); return; }
+    (card.querySelector(".sn-card-component_headline") || card).click();
+  };
+  // ---- Story details in the card view ------------------------------------------------------
+  // Every field from both views, grouped, each editable in place: a click turns the value into an
+  // editor; Save (Enter) writes that one field with one PATCH, as the user, like the points edit.
+  // The form's own browser-side rules (UI policies, client scripts) don't run here; the server's do.
+  // "Classic form" (the header's STRY link) is one click away for anything else.
+  const UV_GROUPS = [
+    ["Status", [["state", "State", "choice"], ["story_points", "Story points", "number"], ["sprint", "Sprint", "ref"], ["release", "Release", "ref"]]],
+    ["People", [["assigned_to", "Assigned to", "ref"], ["assignment_group", "Assignment group", "ref"], ["opened_by", "Opened by", "ro"]]],
+    ["Planning", [["enhancement", "Enhancement", "ref"], ["epic", "Epic", "ref"], ["project", "Project", "ref"], ["project_phase", "Project phase", "ro"]]],
+    ["Classification", [["theme", "Theme", "ref"], ["product", "Product", "ref"]]]
+  ];
+  // Where a reference field points, when the dictionary can't be read [unverified table names]
+  const UV_TABLES = { sprint: "rm_sprint", release: "rm_release_scrum", assigned_to: "sys_user", assignment_group: "sys_user_group",
+    enhancement: "rm_enhancement", epic: "rm_epic", project: "pm_project", theme: "scrum_theme", product: "cmdb_application_product_model" };
+  const UV_FIELDS = [...UV_GROUPS.flatMap(([, fs]) => fs.map(([f]) => f)), "acceptance_criteria", "sys_created_on"];
+  const uvData = {};       // story sys_id -> { f: { v, d } } | { error } | { loading }
+  let uvRefs = null;       // field -> referenced table (from sys_dictionary, else UV_TABLES)
+  const uvChoices = {};    // field -> [{ value, label }] | { error } | { loading }
+  const uvVal = (x) => (x && typeof x === "object" ? x.value : x) || "";
+  const uvDisp = (x) => (x && typeof x === "object" ? x.display_value : x) || "";
+  const fetchDetails = (id) => {
+    if (!/^\w+$/.test(id)) return;
+    uvData[id] = { ...(uvData[id] || {}), loading: true };
+    api(`/api/now/table/${CFG.table}/${id}?sysparm_fields=${UV_FIELDS.join(",")}&sysparm_display_value=all&sysparm_exclude_reference_link=true`)
+      .then((r) => { uvData[id] = { f: r || {} }; })
+      .catch((err) => { uvData[id] = { error: err.message }; });
+    if (!uvRefs) {
+      uvRefs = { ...UV_TABLES };
+      const want = UV_GROUPS.flatMap(([, fs]) => fs.filter((x) => x[2] === "ref").map((x) => x[0]));
+      api(`/api/now/table/sys_dictionary?sysparm_query=${encodeURIComponent(`nameIN${CFG.table},planned_task,task^elementIN${want.join(",")}^referenceISNOTEMPTY`)}` +
+        "&sysparm_fields=name,element,reference&sysparm_exclude_reference_link=true&sysparm_limit=60")
+        .then((rows) => {
+          const rank = (n) => (n === CFG.table ? 0 : n === "planned_task" ? 1 : 2), best = {};
+          for (const r of rows || []) { const ref = uvVal(r.reference), el = uvVal(r.element), nm = uvVal(r.name);
+            if (/^\w+$/.test(ref) && (!best[el] || rank(nm) < best[el].rank)) best[el] = { ref, rank: rank(nm) }; }
+          for (const [el, b] of Object.entries(best)) uvRefs[el] = b.ref;
+        })
+        .catch(() => {});   // the dictionary is often restricted: the known tables stand in
+    }
+  };
+  const fetchChoices = (field) => {
+    if (uvChoices[field]) return;
+    uvChoices[field] = { loading: true };
+    api(`/api/now/table/sys_choice?sysparm_query=${encodeURIComponent(`name=${CFG.table}^element=${field}^inactive=false^language=en^ORDERBYsequence`)}` +
+      "&sysparm_fields=value,label,sequence&sysparm_limit=60")
+      .then((rows) => { const seen = new Set(); uvChoices[field] = (rows || []).map((r) => ({ value: String(r.value), label: String(r.label || r.value) }))
+        .filter((c) => !seen.has(c.value) && seen.add(c.value)); })
+      .catch((err) => { uvChoices[field] = { error: err.message }; });
+  };
+  const refSearch = (table, q) => {
+    const t = q.replace(/[\^=]/g, " ").trim();
+    const named = /^(sys_user|sys_user_group)$/.test(table);
+    const query = named ? `active=true^nameLIKE${t}^ORDERBYname` : table === "rm_sprint" ? `short_descriptionLIKE${t}^ORnumberLIKE${t}^ORDERBYDESCstart_date`
+      : `numberLIKE${t}^ORshort_descriptionLIKE${t}^ORnameLIKE${t}^ORDERBYDESCsys_created_on`;
+    return api(`/api/now/table/${table}?sysparm_query=${encodeURIComponent(query)}&sysparm_fields=sys_id,name,number,short_description&sysparm_limit=8`)
+      .then((rows) => (rows || []).filter((r) => /^\w+$/.test(r.sys_id || "")).map((r) => ({ value: r.sys_id,
+        label: named ? r.name : [r.number, r.short_description || r.name].filter(Boolean).join(" · ") })));
+  };
+  const saveField = (num, info, field, value) => apiPatch(info.id, { [field]: value }).then(() => {
+    logEvent(`${num} ${field} changed in the card view`);
+    if (field === CFG.pointsField) info.points = String(value);
+    fetchDetails(info.id);
+    cardFetchAt = 0;   // the cards pick the change up on the next pass
+  });
+  // One field's editor, in place of its value. kind: number | choice | ref | text
+  const openEditor = (cell, num, info, field, label, kind, cur) => {
+    if (cell.querySelector(".spm-uv-editor")) return;
+    const ed = mk(document, "div"); ed.className = "spm-uv-editor";
+    stopCardEvents(ed);
+    for (const ev of ["keydown", "keyup", "keypress"]) ed.addEventListener(ev, (e) => e.stopPropagation());
+    const msg = mk(document, "div"); msg.className = "spm-uv-msg"; msg.hidden = true;
+    const close = () => { ed.remove(); cell.classList.remove("spm-uv-editing"); };
+    const fail = (err) => { msg.textContent = `Not saved (${err.message}). Change it in the classic form if this keeps happening.`; msg.hidden = false; busy(false); };
+    let input;
+    const busy = (on) => { ed.classList.toggle("spm-uv-busy", on); if (input) input.disabled = on; };
+    const commit = (value) => {
+      if (value === cur.v) { close(); return; }
+      busy(true);
+      saveField(num, info, field, value).then(close, fail);
+    };
+    if (kind === "number" || kind === "text") {
+      input = mk(document, kind === "text" ? "textarea" : "input");
+      if (kind === "number") { input.type = "number"; input.step = "any"; input.min = "0"; }
+      else input.rows = 3;
+      input.value = cur.v || "";
+      input.setAttribute("aria-label", label);
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") { e.preventDefault(); close(); }
+        else if (e.key === "Enter" && (kind === "number" || e.ctrlKey || e.metaKey)) { e.preventDefault(); commit(input.value.trim()); }
+      });
+      ed.append(input);
+      if (kind === "text") {
+        const bar = mk(document, "div"); bar.className = "spm-uv-bar";
+        const cancel = mk(document, "button", "Cancel"); cancel.type = "button"; cancel.className = "spm-sk-compbtn";
+        const save = mk(document, "button", "Save"); save.type = "button"; save.className = "spm-sk-compbtn spm-sk-compsave";
+        cancel.addEventListener("click", (e) => { e.preventDefault(); close(); });
+        save.addEventListener("click", (e) => { e.preventDefault(); commit(input.value.trim()); });
+        bar.append(mk(document, "span", "Ctrl+Enter saves · Esc cancels"), cancel, save);
+        ed.append(bar);
+      } else input.addEventListener("blur", () => { if (ed.isConnected && !ed.classList.contains("spm-uv-busy")) commit(input.value.trim()); });
+    } else if (kind === "choice") {
+      const ch = uvChoices[field];
+      if (!Array.isArray(ch)) { msg.textContent = ch && ch.error ? `The choices can't be read here (${ch.error}); change it in the classic form.` : "Loading the choices…"; msg.hidden = false; ed.append(msg); cell.append(ed); setTimeout(close, 2500); return; }
+      input = mk(document, "select");
+      input.setAttribute("aria-label", label);
+      for (const c of ch) { const o = mk(document, "option", c.label); o.value = c.value; if (c.value === cur.v) o.selected = true; input.append(o); }
+      input.addEventListener("change", () => commit(input.value));
+      input.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } });
+      input.addEventListener("blur", () => setTimeout(() => { if (ed.isConnected && !ed.classList.contains("spm-uv-busy")) close(); }, 150));
+      ed.append(input);
+    } else if (kind === "ref") {
+      const table = (uvRefs && uvRefs[field]) || UV_TABLES[field];
+      input = mk(document, "input"); input.type = "search"; input.placeholder = `Search ${label.toLowerCase()}…`;
+      input.setAttribute("aria-label", `Search ${label}`); input.setAttribute("role", "combobox"); input.setAttribute("aria-expanded", "false");
+      const list = mk(document, "div"); list.className = "spm-uv-opts"; list.setAttribute("role", "listbox");
+      let opts = [], at = -1, timer = 0, seq = 0;
+      const draw = () => {
+        list.replaceChildren(...opts.map((o, i) => { const b = mk(document, "div", o.label); b.className = "spm-uv-opt" + (i === at ? " spm-uv-on" : ""); b.setAttribute("role", "option");
+          b.addEventListener("mousedown", (e) => { e.preventDefault(); commit(o.value); }); return b; }));
+        input.setAttribute("aria-expanded", String(opts.length > 0));
+      };
+      const run = () => {
+        const q = input.value.trim(), my = ++seq;
+        if (q.length < 2) { opts = cur.v ? [{ value: "", label: `Clear ${label.toLowerCase()}` }] : []; at = -1; draw(); return; }
+        refSearch(table, q).then((r) => { if (my !== seq) return; opts = r; at = r.length ? 0 : -1; draw();
+          if (!r.length) { list.replaceChildren(Object.assign(mk(document, "div", "No matches"), { className: "spm-uv-opt spm-uv-none" })); } })
+          .catch((err) => { if (my === seq) { msg.textContent = `Can't search ${label.toLowerCase()} here (${err.message}); change it in the classic form.`; msg.hidden = false; } });
+      };
+      input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, 250); });
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") { e.preventDefault(); close(); }
+        else if (e.key === "ArrowDown") { e.preventDefault(); at = Math.min(opts.length - 1, at + 1); draw(); }
+        else if (e.key === "ArrowUp") { e.preventDefault(); at = Math.max(0, at - 1); draw(); }
+        else if (e.key === "Enter") { e.preventDefault(); if (opts[at]) commit(opts[at].value); }
+      });
+      input.addEventListener("blur", () => setTimeout(() => { if (ed.isConnected && !ed.classList.contains("spm-uv-busy")) close(); }, 150));
+      ed.append(input, list);
+      setTimeout(run, 0);
+    }
+    ed.append(msg);
+    cell.classList.add("spm-uv-editing");
+    cell.append(ed);
+    input?.focus();
+    if (input && input.select && kind !== "ref") input.select();
+  };
+  const drawDetails = (side, num, info) => {
+    const data = uvData[info.id];
+    const required = new Set([...(CFG.requiredFields || []), ...cardFields().map((m) => m.field)]);
+    const key = !data || data.loading && !data.f ? "loading" : data.error ? `e|${data.error}` :
+      UV_FIELDS.map((f) => `${uvVal(data.f[f])}~${uvDisp(data.f[f])}`).join("|") + `|${Object.keys(uvChoices).join()}`;
+    if (side.dataset.key === key && !side.querySelector(".spm-uv-editor")) return;
+    if (side.querySelector(".spm-uv-editor")) return;   // never redraw under an open editor
+    side.dataset.key = key;
+    if (!data || (data.loading && !data.f)) { side.replaceChildren(Object.assign(mk(document, "div", "Loading the story's details…"), { className: "spm-cv-relmsg" })); return; }
+    if (data.error) { side.replaceChildren(Object.assign(mk(document, "div", `Couldn't read the story's details (${data.error}).`), { className: "spm-cv-relmsg" })); return; }
+    const groups = [];
+    for (const [title, fields] of UV_GROUPS) {
+      const rows = fields.filter(([f]) => f in data.f);
+      if (!rows.length) continue;
+      const g = mk(document, "div"); g.className = "spm-uv-grp";
+      g.append(Object.assign(mk(document, "div", title), { className: "spm-uv-gh" }));
+      for (const [f, label, kind] of rows) {
+        const cur = { v: uvVal(data.f[f]), d: uvDisp(data.f[f]) };
+        const row = mk(document, "div"); row.className = "spm-uv-f"; row.dataset.field = f;
+        row.append(Object.assign(mk(document, "span", label), { className: "spm-uv-k" }));
+        const cell = mk(document, "div"); cell.className = "spm-uv-cell";
+        const val = mk(document, kind === "ro" ? "span" : "button"); val.className = "spm-uv-val" + (kind === "ro" ? " spm-uv-ro" : "");
+        if (kind !== "ro") { val.type = "button"; val.setAttribute("aria-label", `${label}: ${cur.d || "empty"}. Edit`); }
+        const empty = !cur.v;
+        const miss = cardFields().find((m) => m.field === f);
+        if (empty && required.has(f) && miss) val.append(Object.assign(mk(document, "span", miss.icon), { className: "spm-sk-misstag spm-uv-tag" }));
+        if (kind === "choice" && !empty) val.append(Object.assign(mk(document, "span", cur.d), { className: "spm-sk-status" }));
+        else if (f === "opened_by" && data.f.sys_created_on) val.append(mk(document, "span", [cur.d, uvVal(data.f.sys_created_on) ? fmtDay(parseUtc(uvVal(data.f.sys_created_on))) : ""].filter(Boolean).join(" · ")));
+        else val.append(Object.assign(mk(document, "span", empty ? (kind === "ro" ? "—" : "Add") : cur.d), { className: empty && kind !== "ro" ? "spm-uv-empty" + (required.has(f) ? " spm-uv-req" : "") : "" }));
+        if (kind !== "ro") {
+          val.append(Object.assign(mk(document, "span", "✎"), { className: "spm-uv-pen" }));
+          val.addEventListener("click", (e) => { e.preventDefault(); if (kind === "choice") fetchChoices(f); openEditor(cell, num, info, f, label, kind, cur); });
+        }
+        cell.append(val);
+        row.append(cell);
+        g.append(row);
+      }
+      groups.push(g);
+    }
+    side.replaceChildren(...groups);
+    if ("state" in data.f) fetchChoices("state");
+  };
+  const drawCriteria = (box, num, info) => {
+    const data = uvData[info.id];
+    if (!data || !data.f || !("acceptance_criteria" in data.f)) { box.hidden = true; return; }
+    box.hidden = false;
+    const cur = { v: uvVal(data.f.acceptance_criteria), d: uvDisp(data.f.acceptance_criteria) };
+    if (box.querySelector(".spm-uv-editor") || box.dataset.key === cur.v) return;
+    box.dataset.key = cur.v;
+    const cell = mk(document, "div"); cell.className = "spm-uv-cell";
+    const val = mk(document, "button", cur.v || "Add acceptance criteria"); val.type = "button";
+    val.className = "spm-uv-val spm-uv-text" + (cur.v ? "" : " spm-uv-empty");
+    val.addEventListener("click", (e) => { e.preventDefault(); openEditor(cell, num, info, "acceptance_criteria", "Acceptance criteria", "text", cur); });
+    cell.append(val);
+    box.replaceChildren(Object.assign(mk(document, "div", "Acceptance criteria"), { className: "spm-uv-gh" }), cell);
+  };
   let wantChecklist = null;   // { num, at, add }: open the card view's Checklist tab (and, with add, the cursor in Add Item)
   // The card view, the way a click on the card's title opens it (the board's own click), on its
   // Checklist tab: where a checklist is added, edited and reordered (the story form has none)
@@ -2843,7 +3087,8 @@
       const pv = parseFloat(info.points), share = Number.isFinite(pv) && pv > 0 ? Math.round((pv / capacity()) * 100) : null;
       const items = checkInfo[info.id] || [], ckDone = items.filter((i) => i.done).length;
       const proj = settings().projectOnCards ? (info.projectText || "").trim() : "";
-      const key = [info.stateLabel, st.text, st.due, info.points, share, info.assigneeName, info.sprintLabel, items.length, ckDone, proj, settings().checklists].join("|");
+      const nk = noteInfo[info.id] ? `${noteInfo[info.id].count}/${noteInfo[info.id].last}/${(noteTexts[info.id] || {}).by || ""}` : "";
+      const key = [settings().cvDetails, info.stateLabel, st.text, st.due, info.points, share, info.assigneeName, info.sprintLabel, items.length, ckDone, proj, settings().checklists, nk, info.created].join("|");
       if (facts.dataset.key !== key) {
         facts.dataset.key = key;
         const fact = (label, ...value) => { const f = mk(document, "div"); f.className = "spm-cv-fact";
@@ -2868,16 +3113,27 @@
           pts.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); editPoints(num, pts); } });
           hoverTip(pts, () => showListTip(pts, "Points", ["Double-click to edit"]));
           pts.tabIndex = 0;
-          parts.push(fact("Points", pts, ...(share !== null ? [mk(document, "small", `${share}% of the sprint`)] : [])));
+          parts.push(fact("Points", pts, ...(share !== null ? [Object.assign(mk(document, "small", settings().cvDetails !== false ? `${share}%` : `${share}% of the sprint`), { title: "" })] : [])));
         }
-        parts.push(fact("Assigned to", mk(document, "span", info.assigneeName || "—")));
+        const withDetails = settings().cvDetails !== false;   // the details column shows the assignee and project
+        if (!withDetails) parts.push(fact("Assigned to", mk(document, "span", info.assigneeName || "—")));
         if (info.sprintLabel) parts.push(fact("Sprint", mk(document, "span", info.sprintLabel)));
         if (settings().checklists !== false && items.length) {
           const f = fact("Checklist", mk(document, "span", `${ckDone} of ${items.length}`));
           const bar = mk(document, "div"); bar.className = "spm-cv-bar"; bar.append(mk(document, "i", "", `width:${Math.round((100 * ckDone) / items.length)}%`));
           f.append(bar); parts.push(f);
         }
-        if (proj) {
+        const ni = noteInfo[info.id], nt = noteTexts[info.id], nd = ni && ni.count ? daysSince(ni.last) : null;
+        if (ni) {
+          const v = mk(document, "span", ni.count ? (nd === 0 ? "today" : `${nd} day${nd === 1 ? "" : "s"}`) : "none yet");
+          if (ni.count && nd !== null && nd >= CFG.nudgeNoteDays && !CFG.notesNotExpected.test(info.stateLabel || "")) v.className = "spm-cv-due";
+          const lf = fact("Last note", v);
+          if (nt && nt.by && ni.count) { const tipEl = lf.querySelector(".spm-cv-fv"); hoverTip(tipEl, () => showListTip(tipEl, "Last work note", [`${nt.by}, ${ni.last ? fmtDay(ni.last) : ""}`])); }
+          parts.push(lf);
+        }
+        if (info.created) { const af = fact("Story age", mk(document, "span", ageText(info.created))); const ae = af.querySelector(".spm-cv-fv");
+          hoverTip(ae, () => showListTip(ae, "Story opened", [fmtDay(info.created)])); parts.push(af); }
+        if (proj && !withDetails) {
           const p = mk(document, "span", proj); p.className = "spm-cv-proj"; p.setAttribute("role", "link");
           hoverTip(p, () => showProjectTip(p, num));
           p.addEventListener("click", (e) => { e.preventDefault(); hideNoteTip(); openProject(num); });
@@ -2885,6 +3141,22 @@
           parts.push(fact("Project", p));
         }
         facts.replaceChildren(...parts);
+      }
+    }
+    // Story details: the fields in the side column, acceptance criteria under the description
+    const aside = modal.querySelector(".sn-aside-wrapper");
+    let side = modal.querySelector(".spm-uv-side"), crit = modal.querySelector(".spm-uv-crit");
+    if (settings().cvDetails === false || !info || !aside) { side?.remove(); crit?.remove(); }
+    else {
+      if (!uvData[info.id] || (side && side.dataset.num !== num)) { if (!uvData[info.id] || !uvData[info.id].loading) fetchDetails(info.id); }
+      if (!side || side.dataset.num !== num) { side?.remove(); side = mk(document, "div"); side.className = "spm-ui spm-uv-side"; side.dataset.num = num; stopCardEvents(side); }
+      if (aside.firstElementChild !== side) aside.prepend(side);
+      drawDetails(side, num, info);
+      const after = modal.querySelector(".vtb-card-details-description") || modal.querySelector(".vtb-card-details-title");
+      if (after) {
+        if (!crit || crit.dataset.num !== num) { crit?.remove(); crit = mk(document, "div"); crit.className = "spm-ui spm-uv-crit"; crit.dataset.num = num; stopCardEvents(crit); }
+        if (after.nextElementSibling !== crit) after.after(crit);
+        drawCriteria(crit, num, info);
       }
     }
     // Work notes apart from field changes
@@ -3105,8 +3377,7 @@
         stopCardEvents(n);
         n.addEventListener("click", (e) => {
           e.preventDefault();
-          const link = leaf.closest("a") || leaf;
-          if (!openRecordLink(link)) { warnOnce("open-link", "Couldn't run the STRY number link's own handler; fell back to a click"); link.click(); }
+          openStoryView(card, leaf);
         });
       }
       if (quiet && top) { if (n.parentElement !== top) top.prepend(n); }

@@ -47,6 +47,8 @@ module.exports = async (check) => {
     await h.until(() => b.evaluate(() => !!document.querySelector(".spm-uv-side [data-field='state'] select")), 3000, "select").catch(() => {});
     await b.selectOption(".spm-uv-side [data-field='state'] select", "3");
     await h.until(() => h.log.patches.some((p) => p.body.state === "3"), 4000, "state").catch(() => {});
+    check("the state's choices come from the form's metadata; sys_choice, which leaves error messages on the next page when refused, is never read",
+      (h.log.choices || []).length === 1 && !(h.log.sysChoice || []).length && h.log.patches.some((p) => p.body.state === "3"), { meta: h.log.choices, sysChoice: h.log.sysChoice });
     // Assigned to: search, then choose
     await b.click(".spm-uv-side [data-field='assigned_to'] .spm-uv-val");
     await b.fill(".spm-uv-side [data-field='assigned_to'] input", "rob");

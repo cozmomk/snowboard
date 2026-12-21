@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.50.0";
+  const VERSION = "3.50.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -2903,10 +2903,10 @@
   const fetchChoices = (field) => {
     if (uvChoices[field]) return;
     uvChoices[field] = { loading: true };
-    api(`/api/now/table/sys_choice?sysparm_query=${encodeURIComponent(`name=${CFG.table}^element=${field}^inactive=false^language=en^ORDERBYsequence`)}` +
-      "&sysparm_fields=value,label,sequence&sysparm_limit=60")
-      .then((rows) => { const seen = new Set(); uvChoices[field] = (rows || []).map((r) => ({ value: String(r.value), label: String(r.label || r.value) }))
-        .filter((c) => !seen.has(c.value) && seen.add(c.value)); })
+    // from the table's form metadata, not sys_choice (a refused read there leaves error messages on the next page)
+    api(`/api/now/ui/meta/${CFG.table}`)
+      .then((m) => { const col = ((m && m.columns) || {})[field]; if (!col || !Array.isArray(col.choices)) throw new Error(`no choices for ${field}`); const seen = new Set();
+        uvChoices[field] = col.choices.map((r) => ({ value: String(r.value), label: String(r.label || r.value) })).filter((c) => !seen.has(c.value) && seen.add(c.value)); })
       .catch((err) => { uvChoices[field] = { error: err.message }; });
   };
   // Search a referenced table on the display fields it actually has (read once from one row): a

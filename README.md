@@ -4,7 +4,7 @@ A browser userscript (also packaged as an unpacked Chrome extension) that helps 
 
 > **IT and security reviewers:** start with [IT-REVIEW.md](IT-REVIEW.md). It's a review written from the point of view of an IT reviewer who is sceptical of userscripts and AI-written code, and it ends with the findings to address. A short summary of what the script touches is under [What it touches](#what-it-touches) below.
 
-Current version: **3.50.0**
+Current version: **3.50.1**
 
 ---
 
@@ -142,7 +142,7 @@ Tampermonkey checks the same link for updates, typically about once a day. To ge
 
 ### Check it's running
 
-Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.50.0 loaded in …`.
+Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.50.1 loaded in …`.
 
 ---
 
@@ -217,7 +217,7 @@ Further options are in the `CFG` block at the top of `content.js`, or of the ins
 
 ## What it touches
 
-Verified against the v3.50.0 code; line numbers refer to `content.js`.
+Verified against the v3.50.1 code; line numbers refer to `content.js`.
 
 **Where it runs:** pages on `https://*.service-now.com/*` and `https://*.servicenowservices.com/*`, in all frames. It runs inside the page (`@grant none`, `"world": "MAIN"`) so it can use ServiceNow's own `g_form` API. It does nothing outside those addresses.
 
@@ -233,7 +233,7 @@ Verified against the v3.50.0 code; line numbers refer to `content.js`.
 | `checklist_item` (**only with Card style Quiet or Metric rail and ⚙ Checklists on**, only for cards that show a checklist, and the story open in the card view) | Each item's id, its checklist's id, name, whether it's done, and its order, for the boxes' tooltips and the checklist drawer (line 2383). If refused, the boxes still show, unnamed | `complete` of one item, only when you tick or untick it (card's checklist drawer, or the card view); **a new item** (`checklist`, `name`, `order`, `complete=false`, one POST), only when you type one in the card view's Checklist and press Enter (line 2279) |
 | `rm_scrum_task`, `m2m_story_dependencies`, `sn_test_management_m2m_task_test` (**card view, Related tab, when opened**) | That story's scrum tasks (`story`), its prerequisite and dependent stories (`dependent_story` / `prerequisite_story`, with the other story's number, short description, state, assignee and created date, dot-walked) and its tests (`task`, with `test.*`), up to 20 each, once per story until the page reloads | — |
 | `sys_attachment` (**card view, Story details, when a story is opened**) | That story's attachments: `file_name`, `size_bytes`, `sys_created_on` (up to 20, newest first), to list them; they open through ServiceNow's own `sys_attachment.do` | — |
-| `sys_choice`, and the tables reference fields point to (**card view, Story details, when a card is opened or a field is edited**) | The state's choices (`value`, `label`), once; and (the tables are those of the live story form; `sys_dictionary` is no longer read, since v3.48.0: a refused read left "insufficient access" messages on the next page), while you type in a reference field, up to 8 matches (`sys_id`, `name`, `number`, `short_description`) | — |
+| The story table's form metadata (`/api/now/ui/meta/rm_story`), and the tables reference fields point to (**card view, Story details, when a card is opened or a field is edited**) | The state's choices, once per page; and (the tables are those of the live story form; `sys_dictionary` is no longer read, since v3.48.0, nor `sys_choice`, since v3.50.1: a refused read left "insufficient access" messages on the next page), while you type in a reference field, up to 8 matches (`sys_id`, `name`, `number`, `short_description`) | — |
 | `sys_audit` (**only with Card style Quiet or Metric rail**) | For the stories on the board: when their **state** last changed (`documentkey`, `sys_created_on`; state changes only), for the time in this step | — |
 | `sys_history_set`, `sys_history_line` (**only with Card style Quiet or Metric rail, and only if `sys_audit` can't be read**) | The record history the form's activity stream shows: each story's history set (`sys_id`, `id`), then its **state** lines (`set`, `update_time`; state only). A story with no history kept yet shows its age. If neither can be read, every card shows the story's age and ⚙ notes it | — |
 
@@ -319,6 +319,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.50.1 | Fix: opening a card in the story view left red "insufficient access" messages about `sys_choice` on the next page, and State couldn't be edited there, for users who can't query that table. The choices now come from the form metadata ServiceNow's own pages use |
 | 3.50.0 | Card view: the Original view / Story view button is now a switch that names both views, **All fields** and **Board card**, on the right beside the board's arrows |
 | 3.49.1 | Fix: quick search in the story view found nothing on instances where a "contains" condition matches nothing for the user (query ACLs); it then uses the keyword search the lookup window's "for text" box uses |
 | 3.49.0 | Card view: Original view / Story view button in its top bar (and ⚙ Restyle the card view); Labels as switches that work the board's own labels panel; one type scale (11, 13, 14, 20px) and one 16px margin |

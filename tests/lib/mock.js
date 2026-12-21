@@ -308,9 +308,14 @@ function attach(page, db, log) {
         return { sys_id: id, work_notes: j ? `${ago(j.daysAgo)} - ${who} (Work notes (Internal Only))\n${j.text || "Met with stakeholders, got sign-off"}\n\n${ago(j.daysAgo + 3)} - ${who} (Work notes (Internal Only))\nAn older note\n\n` : "" }; }).filter(Boolean));
     }
     // The card view's story details: the state's choices, the reference fields' tables, people search
+    if (p === "/api/now/ui/meta/rm_story") {
+      (log.choices = log.choices || []).push(p);
+      return json({ columns: { state: { choices: STATES.map(([value, label], i) => ({ value, label, sequence: i })) } } });
+    }
+    // sys_choice can't be queried by ordinary users: refused, and ServiceNow then shows messages on the next page
     if (p === "/api/now/table/sys_choice") {
-      (log.choices = log.choices || []).push(u.searchParams.get("sysparm_query"));
-      return json(STATES.map(([value, label], i) => ({ value, label, sequence: String(i) })));
+      (log.sysChoice = log.sysChoice || []).push(u.searchParams.get("sysparm_query"));
+      return route.fulfill({ status: 403, contentType: "application/json", body: '{"error":{"message":"Insufficient rights to query records"}}' });
     }
     // The story form's related lists: scrum tasks, prerequisite / dependent stories, tests
     // (db.<n>.tasks / prereqs / dependents / tests: [number, short description, state, assignee]);

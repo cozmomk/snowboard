@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.43.0";
+  const VERSION = "3.43.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -406,7 +406,11 @@
       li.vtb-card.spm-quiet .spm-sk-composer{font-size:12px}
       li.vtb-card.spm-quiet .vtb-card-component-meta-wrapper{margin-top:7px !important}
       li.vtb-card.spm-quiet .spm-sk-addck[data-on="1"]{display:inline-flex !important;visibility:hidden;color:color-mix(in srgb, currentColor 50%, transparent);
-        border-left:1px solid color-mix(in srgb,currentColor 22%,transparent);padding-left:.5em;outline:none}
+        position:relative;align-items:center;justify-content:center;min-width:24px;height:24px;margin:-4px 0;padding:0 4px;border-radius:5px;outline:none}
+      li.vtb-card.spm-quiet .spm-sk-addck[data-on="1"]::before{content:"";position:absolute;left:-4px;top:50%;height:16px;margin-top:-8px;border-left:1px solid color-mix(in srgb,currentColor 22%,transparent)}
+      li.vtb-card.spm-quiet .spm-sk-addck[data-on="1"]::after{content:"";position:absolute;inset:-6px}
+      .spm-sk-addck svg{pointer-events:none}
+      li.vtb-card.spm-quiet .spm-sk-addck[data-on="1"]:hover{background:color-mix(in srgb, rgb(var(--spm-info)) 12%, transparent)}
       li.vtb-card.spm-quiet:hover .spm-sk-addck[data-on="1"],li.vtb-card.spm-quiet:focus-within .spm-sk-addck[data-on="1"]{visibility:visible}
       .spm-sk-addck:hover,.spm-sk-addck:focus-visible{color:rgb(var(--spm-info)) !important}
       li.vtb-card.spm-quiet .spm-sk-prog[aria-expanded="true"] .spm-sk-progbar{box-shadow:0 0 0 2px color-mix(in srgb, rgb(var(--spm-info)) 25%, transparent)}
@@ -2698,7 +2702,15 @@
   // hides with a stylesheet; it never moves or removes the board's elements.
   //  - Key facts strip under the header (⚙ Card view > Key facts strip)
   //  - Notes / Field changes above the activity (⚙ Card view > Work notes apart from field changes)
-  let wantChecklist = null;   // { num, at }: the add-checklist icon was clicked; open the card view's Checklist tab
+  let wantChecklist = null;   // { num, at, add }: open the card view's Checklist tab (and, with add, the cursor in Add Item)
+  // The card view, the way a click on the card's title opens it (the board's own click), on its
+  // Checklist tab: where a checklist is added, edited and reordered (the story form has none)
+  const openChecklistView = (card, num, add) => {
+    hideNoteTip();
+    wantChecklist = { num, at: Date.now(), add: !!add };
+    log("opening the card view's checklist for", num);
+    (card.querySelector(".sn-card-component_headline") || card).click();
+  };
   let cvStream = "notes";   // which part of the activity shows: notes | changes | related (this page only)
   // Related stories: the story's enhancement and epic, then up to CFG.relatedLimit other stories
   // under either, newest first (number, short description, state, assignee). Read when the tab is
@@ -2808,7 +2820,8 @@
       if (btn) {
         if (!btn.classList.contains("state-active")) btn.click();
         const add = modal.querySelector(".aside-checklist .add-item-placeholder .checklist-item-span, .aside-checklist .add-item-placeholder");
-        if (add) { add.click(); modal.querySelector(".aside-checklist input.checklist_item_name")?.focus(); wantChecklist = null; }
+        if (!wantChecklist.add && modal.querySelector(".aside-checklist")) wantChecklist = null;   // just the tab
+        else if (add) { add.click(); modal.querySelector(".aside-checklist input.checklist_item_name")?.focus(); wantChecklist = null; }
         else if (btn.classList.contains("state-active") && Date.now() - wantChecklist.at > 2500) wantChecklist = null;
       }
     }
@@ -2973,8 +2986,8 @@
     const list = mk(document, "div"); list.className = "spm-sk-cklist"; list.setAttribute("role", "group"); list.setAttribute("aria-label", "Checklist");
     const err = mk(document, "div"); err.className = "spm-sk-ckerr"; err.hidden = true;
     const foot = mk(document, "div"); foot.className = "spm-sk-ckfoot";
-    const edit = mk(document, "a", "Add, rename or reorder in the story ↗"); edit.href = "#";
-    edit.addEventListener("click", (e) => { e.preventDefault(); const link = leaf.closest("a") || leaf; if (!openRecordLink(link)) link.click(); });
+    const edit = mk(document, "a", "Add, rename or reorder in the card view"); edit.href = "#";
+    edit.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); toggleDrawer(card, leaf, num); openChecklistView(card, num, false); });
     foot.append(edit);
     dr.append(head, list, err, foot);
     meta.after(dr);
@@ -3240,9 +3253,12 @@
         addCk.append(checklistPlusIcon());
         for (const ev of ["dblclick", "dragstart"]) addCk.addEventListener(ev, (e) => e.stopPropagation());
         hoverTip(addCk, () => showListTip(addCk, "Add a checklist", ["Opens the card"]));
-        // the click goes on to the board's card click; the card view then opens on its Checklist tab
-        addCk.addEventListener("click", () => { hideNoteTip(); wantChecklist = { num, at: Date.now() }; });
-        addCk.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); hideNoteTip(); wantChecklist = { num, at: Date.now() }; card.click(); } });
+        // Opens the card view the way a click on the card's title does (the board's own click), then
+        // its Checklist tab; the icon's own click isn't left to bubble (the board may not take clicks
+        // that start on an icon)
+        const openCardView = (e) => { e.preventDefault(); e.stopPropagation(); openChecklistView(card, num, true); };
+        addCk.addEventListener("click", openCardView);
+        addCk.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") openCardView(e); });
         prog.append(Object.assign(mk(document, "span", "", "position:relative;display:inline-block;width:2.6em;height:.3em;border-radius:.15em;" +
           "background:color-mix(in srgb, currentColor 18%, transparent);overflow:hidden"), { className: "spm-sk-progbar" }), mk(document, "span"));
         prog.firstChild.append(mk(document, "span", "", `position:absolute;left:0;top:0;bottom:0;background:${C.copy}`));

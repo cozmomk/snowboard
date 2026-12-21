@@ -27,7 +27,7 @@ module.exports = async (check) => {
         quick: window.quickViews, forms: window.formsOpened, expanded: c.querySelector(".spm-sk-prog").getAttribute("aria-expanded") }; }, sel);
     check("clicking the bar opens the drawer under the footer, inside the card; the card grows", d.open && d.afterFooter && d.inside && d.height > before + 30 && d.expanded === "true", d);
     check("the drawer lists the items with their boxes, and the count", d.rows.join("|") === "_ Write the spec|x Review with the team|_ Sign-off" && /Checklist1 of 3/.test(d.head || ""), d);
-    check("editing the list itself is left to the story", /Add, rename or reorder in the story/.test(d.link || ""), d.link);
+    check("editing the list itself is left to the card view", /Add, rename or reorder in the card view/.test(d.link || ""), d.link);
     check("opening it doesn't open the card, and focus goes to the first box", d.quick === 0 && d.forms === 0 && d.focus === "checkbox", d);
 
     // Tick "Write the spec": one PATCH, the bar says 2/3 at once
@@ -67,6 +67,18 @@ module.exports = async (check) => {
     check("clicking it opens the card the board's way (its default view, where checklists are added), not the story form",
       await b.evaluate((v) => window.quickViews === v.q + 1 && window.formsOpened === v.f, v0));
 
+    // A big enough target: at least 24px, and clicks on the icon's drawing or just beside it work
+    const box = await b.evaluate((s) => { const r = document.querySelector(`${s} .spm-sk-addck`).getBoundingClientRect(); return { w: r.width, h: r.height, x: r.left, y: r.top }; }, n2);
+    check("the add-checklist target is at least 24px", box.w >= 24 && box.h >= 24, box);
+    for (const [dx, dy, where] of [[box.w / 2, box.h / 2, "the icon"], [-3, box.h / 2, "just left of it"], [box.w + 3, box.h / 2, "just right of it"]]) {
+      const q0 = await b.evaluate(() => window.quickViews);
+      await b.hover(`${n2} .vtb-card-header-wrapper`);
+      const off = await h.page.evaluate(() => { const f = [...document.querySelectorAll("iframe")].find((x) => /vtb/.test(x.src)); const r = f.getBoundingClientRect(); return { x: r.left, y: r.top }; });
+      await h.page.mouse.click(off.x + box.x + dx, off.y + box.y + dy);
+      await h.wait(250);
+      check(`a click on ${where} opens the card view (once)`, await b.evaluate((q) => window.quickViews === q + 1, q0), await b.evaluate(() => window.quickViews));
+    }
+
     // With the board's card view: it opens on its Checklist tab, with the cursor in "Add Item"
     await b.evaluate(() => { window.cardDetailsOn = true; });
     await b.hover(`${n2} .vtb-card-header-wrapper`);
@@ -75,6 +87,19 @@ module.exports = async (check) => {
     const cv = await b.evaluate(() => ({ active: document.querySelector(".vtb-card-details-modal .sn-navhub-btn.state-active")?.id, focus: document.activeElement?.getAttribute("aria-label"),
       views: window.asideViews }));
     check("in the card view, the side panel switches to Checklist and the cursor is in Add Item", cv.active === "checklist-view" && cv.focus === "Add Item Input" && cv.views.join() === "checklist-view", cv);
+    await b.evaluate(() => { document.querySelector(".vtb-card-details-modal")?.remove(); window.cardDetailsOn = false; });
+
+    // The drawer's "Add, rename or reorder" opens the card view on its Checklist tab (not the story
+    // form, which has no checklist), without starting a new item
+    await b.evaluate(() => { window.cardDetailsOn = true; window.asideViews = []; });
+    const f0 = await b.evaluate(() => window.formsOpened);
+    await b.evaluate((s) => document.querySelector(`${s} .spm-sk-prog`).click(), sel);
+    await h.until(() => b.evaluate((s) => !!document.querySelector(`${s} .spm-sk-ckfoot a`), sel), 3000, "drawer");
+    await b.evaluate((s) => document.querySelector(`${s} .spm-sk-ckfoot a`).click(), sel);
+    await h.until(() => b.evaluate(() => document.querySelector(".vtb-card-details-modal .sn-navhub-btn.state-active")?.id === "checklist-view"), 4000, "checklist tab").catch(() => {});
+    const ed = await b.evaluate((f) => ({ active: document.querySelector(".vtb-card-details-modal .sn-navhub-btn.state-active")?.id, forms: window.formsOpened - f,
+      adding: document.activeElement?.classList.contains("checklist_item_name") || false, drawer: !!document.querySelector(".spm-sk-ckdrawer") }), f0);
+    check("'Add, rename or reorder' opens the card view on Checklist, not the story form, and closes the drawer", ed.active === "checklist-view" && ed.forms === 0 && !ed.adding && !ed.drawer, ed);
     await b.evaluate(() => { document.querySelector(".vtb-card-details-modal")?.remove(); window.cardDetailsOn = false; });
     // ⚙ > Cards > Checklists, off: no bar, no drawer, no add icon, no checkbox row; nothing more read
     await b.evaluate((s) => document.querySelector(`${s} .spm-sk-prog`).click(), sel);

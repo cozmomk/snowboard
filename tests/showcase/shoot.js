@@ -60,6 +60,18 @@ const BOARD_CSS = `
   .sn-controls { overflow:hidden; padding:6px 0; } #activity-stream-textarea { box-sizing:border-box; border:1px solid #c5ced6; border-radius:3px; }
   .vtb-card-details-stream .sn-widget-list li { list-style:none; } .vtb-card-details-stream .sn-widget-list-table-cell:first-child { display:inline-block; width:130px; color:#5b6b78; }
   li.vtb-card .avatar, .vtb-quick-panel-content .avatar { background:#e6e8ea !important; color:#2e2e2e !important; }
+  /* the plain card as on a live board: title, label dots, then one line with the avatar, the checklist
+     count, and the number over the time; no description, progress bar or field rows */
+  li.vtb-card:not(.spm-sketch) { padding:10px !important; }
+  li.vtb-card:not(.spm-sketch) :is(.sn-card-component_summary, .sn-card-component_checklist, .sn-card-component_records) { display:none; }
+  li.vtb-card:not(.spm-sketch) .sn-card-component_headline { font-size:15px; line-height:17px; font-weight:600 !important; color:#2e2e2e; }
+  li.vtb-card:not(.spm-sketch) .sn-card-component_labels { margin-top:4px; }
+  li.vtb-card:not(.spm-sketch) .vtb-card-component-meta-wrapper { margin-top:14px; font-size:12px; line-height:12px; color:#666; }
+  li.vtb-card:not(.spm-sketch) .avatar-container { padding:0; width:24px; height:24px; }
+  li.vtb-card:not(.spm-sketch) .vtb-compact-sla-checklist { display:block; margin:8px 0 0 12px; font-weight:600; }
+  li.vtb-card:not(.spm-sketch) .vtb-checklist-compact { display:flex; align-items:center; gap:4px; }
+  li.vtb-card:not(.spm-sketch) .vtb-checklist-compact .icon-checkbox-checked { width:14px; height:14px; background:${icon("<path d='M15.5 10v5.5h-11v-11h8M7 9l3 3 6.5-7'/>")} center/16px no-repeat; }
+  li.vtb-card:not(.spm-sketch) .open-record-button { color:#4a4a4a !important; text-decoration:none; }
   .modal-content { border-radius:4px; box-shadow:0 8px 30px rgba(10,30,50,.35); overflow:hidden; }
   .vtb-card-details-modal, .vtb-classic-form-modal { background:rgba(30,45,58,.55); }
   .aside-info h3 { margin:0; padding:12px 10px; font-size:24px; font-weight:400; color:#555; background:#fafafa; }

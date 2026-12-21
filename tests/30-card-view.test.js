@@ -1,0 +1,56 @@
+// The board's card view (its default view, opened by a card click): a key facts strip under the
+// header (state and time in this step, points and share, assignee, sprint, checklist, project),
+// and Work notes / Field changes above the activity, notes first. The board's own elements stay
+// where they are. ⚙ > Card view switches each off.
+const { start } = require("./lib/harness");
+const { seedDb } = require("./lib/mock");
+
+module.exports = async (check) => {
+  const db = seedDb();
+  db.STRY0000001.state = "2"; db.STRY0000001.stepDays = 20; db.STRY0000001.journal = { count: 2, daysAgo: 4, text: "Met with stakeholders, got sign-off" };
+  const h = await start({ seed: db, settings: { cardStyle: "quiet" } });
+  try {
+    const b = h.board();
+    await h.until(() => b.evaluate(() => /20d/.test(document.querySelector("[id='STRY0000001_id'] .spm-sk-step")?.textContent || "") &&
+      /1\/3/.test(document.querySelector("[id='STRY0000001_id'] .spm-sk-prog")?.textContent || "")), 8000, "card ready");
+    await b.evaluate(() => { window.cardDetailsOn = true; });
+    await b.click("[id='STRY0000001_id'] .sn-card-component_headline");
+    await h.until(() => b.evaluate(() => !!document.querySelector(".vtb-card-details-modal .spm-cv-facts .spm-cv-fact")), 4000, "facts").catch(() => {});
+    await h.wait(300);
+    const f = await b.evaluate(() => { const m = document.querySelector(".vtb-card-details-modal"), fx = m.querySelector(".spm-cv-facts");
+      return { afterHeader: !!fx && fx.previousElementSibling === m.querySelector(".modal-header"),
+        facts: fx ? [...fx.querySelectorAll(".spm-cv-fact")].map((e) => `${e.querySelector(".spm-cv-fl").textContent}: ${e.querySelector(".spm-cv-fv").textContent}`) : [],
+        clock: !!fx && !!fx.querySelector(".spm-sk-step svg"), due: !!fx && fx.querySelector(".spm-sk-step").classList.contains("spm-sk-due"),
+        dueBg: fx && getComputedStyle(fx.querySelector(".spm-sk-step")).backgroundColor, projColor: fx && getComputedStyle(fx.querySelector(".spm-cv-proj")).color }; });
+    check("a key facts strip right under the card view's header", f.afterHeader, f);
+    check("state with the time in this step (clock, amber after 14 days)", f.facts[0] === "State: Work in progress20d in this step" && f.clock && f.due, f.facts);
+    check("points with the share of the sprint, assignee, sprint", f.facts.includes("Points: 56% of the sprint") && f.facts.some((x) => /^Assigned to: /.test(x)) && f.facts.some((x) => /^Sprint: /.test(x)), f.facts);
+    check("the theme colours apply inside the card view too (amber clock, blue project)", /^(rgba|color)/.test(f.dueBg || "") && f.dueBg !== "rgba(0, 0, 0, 0)" && f.projColor === "rgb(21, 101, 192)", f);
+    check("the checklist's progress, and the project", f.facts.includes("Checklist: 1 of 3") && f.facts.includes("Project: Field Tools Rollout"), f.facts);
+
+    const look = () => b.evaluate(() => { const s = document.querySelector(".vtb-card-details-modal .sn-stream"), vis = (e) => getComputedStyle(e).display !== "none";
+      return { tabs: [...s.querySelectorAll(".spm-cv-tab")].map((t) => `${t.textContent}${t.getAttribute("aria-pressed") === "true" ? "*" : ""}`),
+        shown: [...s.querySelectorAll("li.h-card")].filter(vis).map((e) => e.querySelector(".sn-card-component_records") ? "change" : "note"),
+        afterInput: s.querySelector(".spm-cv-tabs")?.previousElementSibling?.className || "", inputShown: vis(s.querySelector(".record-inputs")) }; });
+    const n = await look();
+    check("Work notes / Field changes with counts, work notes first, under the box to write in", n.tabs.join() === "Work notes 2*,Field changes 3" && /record-inputs-pad/.test(n.afterInput), n);
+    check("only the work notes show; the box to write a note stays", n.shown.join() === "note,note" && n.inputShown, n);
+    await b.click(".spm-cv-tab[data-k='changes']");
+    await h.wait(200);
+    const c = await look();
+    check("Field changes: only the changes", c.tabs.join() === "Work notes 2,Field changes 3*" && c.shown.join() === "change,change,change", c);
+    check("the board's own entries are all still there (only hidden)", await b.evaluate(() => document.querySelectorAll(".vtb-card-details-modal li.h-card").length === 5));
+
+    // ⚙ > Card view, both off: the board's own card view as it was
+    await h.page.click("#sn-spm-gear");
+    await h.page.click("#sn-spm-settings .spm-tab[data-tab='view']");
+    await h.page.click("#sn-spm-settings [data-key='cvFacts']");
+    await h.page.click("#sn-spm-settings [data-key='cvSplit']");
+    await h.page.click("#sn-spm-gear");
+    await h.until(() => b.evaluate(() => !document.querySelector(".spm-cv-facts, .spm-cv-tabs")), 4000, "off").catch(() => {});
+    const off = await b.evaluate(() => ({ ours: !!document.querySelector(".spm-cv-facts, .spm-cv-tabs"),
+      shown: [...document.querySelectorAll(".vtb-card-details-modal li.h-card")].filter((e) => getComputedStyle(e).display !== "none").length }));
+    check("both off: no strip, no switch, every entry shows", !off.ours && off.shown === 5, off);
+    check("no page errors", h.log.errors.length === 0, h.log.errors);
+  } finally { await h.close(); }
+};

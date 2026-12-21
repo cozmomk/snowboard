@@ -1,0 +1,4025 @@
+/*
+ * ServiceNow Sprint Plan Mode  v2
+ * Runs in the page's MAIN world (manifest "world": "MAIN") so it can use
+ * ServiceNow's own g_form API and g_ck session token. The v1 script ran in
+ * the extension's isolated world, where g_form does not exist, so it could
+ * only type text into the Sprint box (which ServiceNow ignores on save).
+ *
+ * Flow (per story, while Sprint Plan Mode is ON):
+ *   A. Open a STRY story          -> "Copy Story" highlighted; YOU click it (no auto-click by default)
+ *   B. Copy opens                 -> State = Closed/Complete (green), Points + Update (yellow)
+ *      You click Update           -> copy's points are remembered
+ *   C. Original story reappears   -> Sprint = next sprint (green), Points = copy's (yellow), Update (yellow)
+ *      You click Update           -> back to idle
+ *
+ * Toggle: floating button (bottom-right), or Alt+Shift+S in any ServiceNow frame.
+ */
+(() => {
+  // Page window: plain `window` in the extension; `unsafeWindow` if a
+  // userscript manager sandboxes the script.
+  const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
+  const VERSION = "3.40.0";
+  const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
+  if (prior === VERSION) return;          // same version twice (extension + userscript): run once
+  W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
+
+  // ---- Settings you may need to tweak --------------------------------------
+  const CFG = {
+    table: "rm_story",
+    copyLinkText: ["copy story"],                 // UI action label(s), case-insensitive
+    closedStateLabels: ["closed", "complete", "closed complete"], // first match wins
+    pointsField: "story_points",
+    sprintField: "sprint",
+    autoClickCopy: false,                         // true = click Copy Story for you after a countdown
+    copyDelayMs: 3000,                            // countdown length when autoClickCopy is true
+    copyGuardMs: 12 * 60 * 60 * 1000,             // never copy the same story twice within 12 h
+    requiredFields: ["enhancement", "theme", "product", "project"], // outlined red when empty (never blocks)
+    sideBySide: true,                             // copy on the left, original on the right
+    notesField: "work_notes",                     // the copy's "Notes on progress or actions taken"
+    // Condensed view: only these fields stay visible on the story forms ("Show all fields" undoes it)
+    condensedFields: ["number", "theme", "epic", "state", "story_points", "sprint", "product", "release",
+      "assignment_group", "assigned_to", "project", "project_phase", "short_description", "description",
+      "work_notes", "enhancement"],
+    moveUnderDescription: ["work_notes", "enhancement"],   // brought up right under Description
+    enhancementTable: "rm_enhancement",           // its short description is shown under Enhancement
+    boardCards: true,                             // points badge + "Copy to next sprint" on board cards
+    boardTotals: true,                            // point totals per column, swimlane and cell (visible cards)
+    noRolloverStates: /complete|closed|cancel/i,  // no "Copy to next sprint" on stories in these states
+    copyTitle: /^\s*copy of\b/i,                  // titles of stories made by Copy Story: no ⇥ on these
+    sprintTotalAnchor: "",
+    sprintCapacityField: "",
+    doneStates: /complete|closed|done/i,          // capacity rings: green ("done")
+    toDoStates: /^\s*(draft|ready)\s*$/i,         // ...grey ("to do"); anything else open is blue ("doing")
+    skipStates: /cancel/i,                        // ...not counted                      // rm_sprint field with the sprint's capacity in points; empty = find one (capacity, velocity…)                        // CSS selector of the board title for the sprint total; empty = find it
+    journalTable: "sys_journal_field",            // work-note counts and dates (sketch card layout only)
+    staleNoteDays: 30,                            // sketch layout: the work-note age turns amber after this many days
+    nudgeNoteDays: 14,                            // Quiet / Metric rail: the note line turns soft amber after this many days
+    freshNoteDays: 7,                             // ...and green up to this many days ("recently updated")
+    notesNotExpected: /draft|ready|complete|closed|cancel/i,   // states where no work notes yet is fine (no nudge)
+    checklistItemTable: "checklist_item",         // checklist item names, for the boxes' tooltips (sketch only)
+    // Tiny icons on board cards when these are empty (hover: "Missing …"); same states hidden as above
+    // Filled in on the original from the copy, but only where the original's field is empty
+    syncToOriginal: ["theme", "product", "enhancement", "project"],
+    cardMissingFields: [
+      { field: "enhancement", label: "Enhancement", icon: "E" },
+      { field: "theme", label: "Theme", icon: "T" },
+      { field: "product", label: "Product", icon: "P" }
+    ],
+    workflowTtlMs: 30 * 60 * 1000                 // forget a half-finished flow after 30 min
+  };
+
+  const KEY_MODE = "sn_spm_on";
+  // On/off flags of older versions (v1.0 Claude-chat extension; v2.0-2.2). Older versions
+  // auto-clicked Copy Story and could loop; we keep their flags OFF so they stay idle.
+  const OLD_MODE_KEYS = ["sn_vtb_sprint_plan_mode", "sn_spm_mode"];
+  const OLD_BUTTON_IDS = ["sn-sprint-plan-toggle", "sn-spm-toggle"];
+  const KEY_WF = "sn_spm_workflow";
+  const KEY_COPIED = "sn_spm_copied";        // { STRY…: timestamp } stories copied recently, all tabs
+  const KEY_LAST_AUTO = "sn_spm_last_auto";  // last auto-click, all tabs
+  const TAG = "[Sprint Plan Mode]";
+  const log = (...a) => console.info(TAG, ...a);
+  // One clear console warning per kind of problem, e.g. when ServiceNow's page structure changed
+  const warned = new Set();
+  // Health: every warning (and notes such as "this board shows several sprints") also goes to one
+  // list shared by all frames of the tab, which the ⚙ button and panel show, so a break is
+  // visible without opening the console
+  const healthList = () => {
+    try { return (window.top.__spmHealth = window.top.__spmHealth || []); } catch { return (window.__spmHealth = window.__spmHealth || []); }
+  };
+  const report = (key, msg, level) => {
+    const list = healthList();
+    if (!list.some((x) => x.key === key)) list.push({ key, msg, level, at: Date.now(), where: location.pathname });
+  };
+  const warnOnce = (key, msg) => {
+    if (warned.has(key)) return;
+    warned.add(key);
+    report(key, msg, "problem");
+    console.warn(TAG, `${msg} (v${VERSION}; switch the affected part off in ⚙ if it looks wrong)`);
+  };
+  const noteOnce = (key, msg) => {
+    if (warned.has(key)) return;
+    warned.add(key);
+    report(key, msg, "note");
+    console.info(TAG, msg);
+  };
+  // One feature failing must not stop the others: each runs on its own, and a failure is reported once
+  const FEATURE_NAMES = { boardCards: "Board cards (badges, icons, card styles)", boardTotals: "Point totals, sprint total and capacity rings",
+    processForm: "Story form helpers", copyStep: "The rollover steps", toggle: "The Sprint Plan Mode button" };
+  const safely = (name, fn) => {
+    try { fn(); } catch (err) {
+      warnOnce(`crash-${name}`, `${FEATURE_NAMES[name] || name} stopped working: ${err && err.message}. The rest keeps running`);
+    }
+  };
+
+  log(`v${VERSION} loaded in`, window === window.top ? "TOP frame" : "iframe", location.pathname);
+
+  // ---- Older copies: switch them off and warn -------------------------------
+  let oldFound = prior && prior !== VERSION ? `older v2 script (${prior === true ? "v2.0-2.2" : prior})` : "";
+  const suppressOldVersions = () => {
+    for (const k of OLD_MODE_KEYS) if (localStorage.getItem(k) !== "false") localStorage.setItem(k, "false");
+    for (const id of OLD_BUTTON_IDS) {
+      const b = document.getElementById(id);
+      if (b && b.style.display !== "none") {
+        b.style.setProperty("display", "none", "important");
+        oldFound = oldFound || (id === "sn-sprint-plan-toggle" ? "original v1.0 extension" : "older v2 script");
+      }
+    }
+    if (!oldFound || !document.body || document.getElementById("sn-spm-warn")) return;
+    console.warn(TAG, "Found and switched off:", oldFound);
+    const w = document.createElement("div");
+    w.id = "sn-spm-warn";
+    w.style.cssText =
+      "position:fixed;bottom:70px;right:24px;z-index:2147483647;max-width:360px;background:#b00020;" +
+      "color:#fff;padding:10px 14px;border-radius:6px;font:600 13px Arial,sans-serif;" +
+      "box-shadow:0 4px 12px rgba(0,0,0,.3)";
+    w.textContent = `⚠ Another Sprint Plan Mode is installed (${oldFound}). It has been switched off, ` +
+      "but please remove it: chrome://extensions and the Tampermonkey dashboard should list only v" + VERSION + ".";
+    document.body.appendChild(w);
+  };
+  suppressOldVersions();
+
+  // ---- State ---------------------------------------------------------------
+  // The on/off setting is kept in localStorage and mirrored in a cookie, so it survives
+  // if the page wipes localStorage (reported: opening a story turned the mode off).
+  const COOKIE = "sn_spm_on";
+  const readCookie = () => (document.cookie.match(/(?:^|;\s*)sn_spm_on=([01])/) || [])[1];
+  const writeCookie = (v) => {
+    document.cookie = `${COOKIE}=${v ? 1 : 0}; path=/; max-age=${60 * 60 * 24 * 30}; SameSite=Lax; Secure`;
+  };
+  const isOn = () => {
+    const v = localStorage.getItem(KEY_MODE);
+    if (v !== null) return v === "true";
+    const c = readCookie();
+    if (c === "1") {
+      console.warn(TAG, "On/off setting was missing from localStorage (wiped by the page?); restored ON from cookie.");
+      localStorage.setItem(KEY_MODE, "true");
+      return true;
+    }
+    return false;
+  };
+  const setOn = (v) => { localStorage.setItem(KEY_MODE, String(v)); writeCookie(v); };
+
+  // Diagnostics: log any change to the setting made by another page or frame
+  window.addEventListener("storage", (e) => {
+    if (e.key === KEY_MODE) log(`setting changed ${e.oldValue} -> ${e.newValue} by`, e.url);
+    else if (e.key === null) console.warn(TAG, "localStorage was cleared by", e.url);
+  });
+
+  const getWf = () => {
+    try {
+      const wf = JSON.parse(sessionStorage.getItem(KEY_WF));
+      if (wf && Date.now() - (wf.ts || 0) < CFG.workflowTtlMs) return wf;
+    } catch {}
+    return { step: "IDLE" };
+  };
+  const setWf = (wf) => sessionStorage.setItem(KEY_WF, JSON.stringify({ ...wf, ts: Date.now() }));
+  const resetWf = () => setWf({ step: "IDLE" });
+
+  // Stories already copied (guards against duplicate copies, even across reloads and tabs).
+  // Kept in localStorage only. Before v3.8 it was mirrored in a cookie with the story numbers,
+  // which was sent to the instance with every request; that cookie is deleted here.
+  if (/(?:^|;\s*)sn_spm_copied=/.test(document.cookie)) {
+    document.cookie = "sn_spm_copied=; path=/; max-age=0; SameSite=Lax; Secure";
+  }
+  const getCopied = () => {
+    try { return JSON.parse(localStorage.getItem(KEY_COPIED)) || {}; } catch { return {}; }
+  };
+  const markCopied = (num) => {
+    const c = getCopied();
+    const now = Date.now();
+    for (const k of Object.keys(c)) if (now - c[k] > CFG.copyGuardMs) delete c[k];
+    c[num] = now;
+    localStorage.setItem(KEY_COPIED, JSON.stringify(c));
+  };
+  const unmarkCopied = (num) => {
+    const c = getCopied();
+    delete c[num];
+    localStorage.setItem(KEY_COPIED, JSON.stringify(c));
+  };
+  const copiedAt = (num) => {
+    const t = getCopied()[num];
+    return t && Date.now() - t < CFG.copyGuardMs ? t : 0;
+  };
+
+  // ---- Settings (gear next to the Sprint Plan Mode button) --------------------------
+  // Saved in this browser for this ServiceNow instance (localStorage), shared by all frames.
+  const KEY_SETTINGS = "sn_spm_settings";
+  // Grouped by where each one shows up; the ⚙ panel shows a heading per section, in this order
+  const SETTINGS = [
+    { section: "cards", key: "cardStyle", type: "choice", label: "Card style", def: "none",
+      hint: "Quiet and Metric rail: #number and labels on a top line, Enhancement and Project lines, checklist progress, work-note count and age, missing fields as text. They hide the card's description and field rows",
+      options: [["none", "Board default (no theme)"], ["quiet", "Quiet"], ["metric", "Metric rail: points in their own column"]] },
+    { section: "cards", key: "points", label: "Points on cards", hint: "Badge with the story points; double-click to edit", def: true },
+    { section: "cards", key: "sizeBar", label: "Story size bar", hint: "Under the points: share of the sprint capacity", def: true },
+    { section: "cards", key: "wrapTitle", label: "Wrap long titles", hint: "Show the whole card title on as many lines as it needs, instead of cutting it short with …", def: false },
+    { section: "cards", key: "ageColors", label: "Highlight overdue ages", hint: "Quiet and Metric rail: the note's age and the time in step turn amber when overdue; off keeps them grey", def: true },
+    { section: "cards", key: "wrapNote", label: "Wrap the note", hint: "Quiet and Metric rail: show the latest work note on up to three lines, instead of one", def: false },
+    { section: "cards", key: "enhTitle", label: "Enhancement on cards", hint: "Its short description under the card title", def: true },
+    { section: "view", key: "cvFacts", label: "Key facts strip", hint: "Under the card view's header: state and time in this step, points and share of the sprint, assignee, sprint, checklist and project", def: true },
+    { section: "view", key: "cvSplit", label: "Work notes apart from field changes", hint: "The card view's activity shows work notes; field changes are one click away (Notes / Field changes)", def: true },
+    { section: "cards", key: "checklists", label: "Checklists", hint: "Quiet and Metric rail: the checklist bar and its drawer, and the add-checklist icon. Off for teams that don't use checklists (nothing is read from checklists then)", def: true },
+    { section: "cards", key: "projectOnCards", label: "Project on cards", hint: "The project's name under the Enhancement, on cards that have one", def: true },
+    { section: "cards", key: "missing", label: "Missing-field icons", hint: "A red letter on cards where one of the fields below is empty", def: true },
+    { section: "cards", key: "rollover", label: "Copy to next sprint (⇥)", hint: "In the card's top-right corner on hover, while Sprint Plan Mode is on", def: true },
+    { section: "lanes", key: "totals", label: "Point totals", hint: "Columns, swimlanes, and each column in a swimlane", def: true },
+    { section: "lanes", key: "capacityRings", label: "Capacity rings on people", hint: "On single-sprint boards: a ring around each person's avatar in the filter bar, filled with their points (done, doing, to do) against their capacity", def: true },
+    { section: "lanes", key: "sprintTotal", label: "Sprint total", hint: "On single-sprint boards (no swimlanes): stories, points and the share of the sprint capacity, beside the board's title", def: true },
+    { section: "form", key: "sideBySide", label: "Side-by-side copy and original", hint: "Two popups while rolling a story over", def: true },
+    { section: "form", key: "condensed", label: "Condensed story form", hint: "Main fields only (Show all fields still works)", def: true }
+  ];
+  let settingsCache = null, settingsAt = 0;
+  const settings = () => {
+    if (!settingsCache || Date.now() - settingsAt > 400) {
+      let saved = {}, stored = null;
+      try { stored = localStorage.getItem(KEY_SETTINGS); saved = JSON.parse(stored) || {}; } catch {}
+      // First load (nothing saved yet): Metric rail. Anyone with saved settings keeps what they had,
+      // so an update never restyles an existing board.
+      if (stored === null) saved = { cardStyle: "metric" };
+      // Card style replaced two switches in v3.19.0: "Sketch card layout" and "Quiet style". Saved
+      // settings from before keep their look; "pills" (the sketch layout without the quiet style)
+      // isn't offered any more but still works for anyone who had it.
+      if (saved.cardStyle === undefined && saved.sketchCards !== undefined) {
+        saved.cardStyle = !saved.sketchCards ? "none" : saved.quietCards === false ? "pills" : "quiet";
+      }
+      settingsCache = { capacity: 80, ...Object.fromEntries(SETTINGS.map((d) => [d.key, d.def])), ...saved };
+      const style = settingsCache.cardStyle;
+      settingsCache.sketchCards = style === "quiet" || style === "metric" || style === "pills";
+      settingsCache.quietCards = style === "quiet" || style === "metric";
+      settingsCache.metricCards = style === "metric";
+      settingsAt = Date.now();
+    }
+    return settingsCache;
+  };
+  const setSetting = (key, value) => {
+    const { sketchCards, quietCards, metricCards, ...kept } = settings();   // derived from cardStyle
+    const next = { ...kept, [key]: value };
+    localStorage.setItem(KEY_SETTINGS, JSON.stringify(next));
+    settingsCache = null;   // re-derive the card style flags
+  };
+  const capacity = () => Math.max(1, Number(settings().capacity) || 80);
+  // Fields every story should have (red letter tags on cards where empty). Chosen in ⚙; the
+  // default is CFG.cardMissingFields. Only plain field names (letters, digits, underscores).
+  const FIELD_RE = /^[a-z][a-z0-9_]{0,79}$/i;
+  const allCardFields = () => {
+    const saved = settings().cardFields;
+    const list = Array.isArray(saved) ? saved : CFG.cardMissingFields.map((m) => ({ ...m, on: true, builtIn: true }));
+    return list.filter((m) => m && FIELD_RE.test(m.field || "") && String(m.icon || "").trim());
+  };
+  const cardFields = () => allCardFields().filter((m) => m.on !== false);
+
+  // ---- UI helpers ----------------------------------------------------------
+  // Styling follows ServiceNow's own look: Source Sans Pro, white cards, thin grey borders,
+  // a coloured left edge, small pill tags and outlined buttons.
+  const FONT = '"Source Sans Pro", SourceSansPro, Lato, "Helvetica Neue", Arial, sans-serif';
+  const C = {
+    navy: "#032d42", text: "#1d2a35", muted: "#5d6b77", border: "#c9d1d8", line: "#e6eaee",
+    copy: "#2e7d32",       // COPY: complete, work that was done
+    original: "#1565c0",   // ORIGINAL: work planned
+    red: "#c62828"
+  };
+  const ensureStyles = (doc = document) => {
+    if (doc.getElementById("sn-spm-style")) return;
+    const css = doc.createElement("style");
+    css.id = "sn-spm-style";
+    css.textContent = `
+      .sn-spm-missing{outline:2px solid ${C.red} !important;outline-offset:1px;background-color:#fdecea !important}
+      .spm-ui{font-family:${FONT};font-size:13px;color:${C.text};line-height:1.35;box-sizing:border-box}
+      .spm-ui *{box-sizing:border-box}
+      .spm-ui.spm-card-tools,.spm-ui.spm-total,.spm-ui.spm-card-sub{font-size:inherit;font-family:inherit;line-height:inherit;color:inherit}
+      li.vtb-card.spm-pos{position:relative}li.vtb-card > .spm-roll{opacity:0;transition:opacity .12s}
+      li.vtb-card:hover > .spm-roll,li.vtb-card:focus-within > .spm-roll{opacity:.9}
+      li.vtb-card.spm-sketch .sn-card-component_summary,li.vtb-card.spm-sketch .sn-card-component_records,
+      li.vtb-card.spm-sketch .sn-card-component_checklist,li.vtb-card.spm-sketch .vtb-compact-sla-checklist,
+      li.vtb-card.spm-sketch .vtb-card-component_meta_last,li.vtb-card.spm-sketch .sn-card-component_labels{display:none !important}
+      li.vtb-card.spm-sketch.spm-sk-tabbed:not(.spm-quiet){padding-top:1.45em !important}
+      li.vtb-card.spm-sketch .vtb-card-header-wrapper{display:flex !important;align-items:baseline;gap:.4em;padding-right:1.7em}
+      li.vtb-card.spm-sketch .vtb-card-header-wrapper > .sn-card-component_headline{flex:1 1 auto;min-width:0}
+      li.vtb-card.spm-sketch .vtb-card-component-meta-wrapper{display:flex !important;flex-direction:row !important;
+        flex-wrap:nowrap !important;align-items:stretch !important;gap:.5em;min-width:0}
+      li.vtb-card.spm-sketch .vtb-card-assignees-meta{display:flex !important;align-items:center;flex:0 0 auto;float:none !important;margin:0 !important}
+      li.vtb-card.spm-sketch.spm-sk-avatar .vtb-card-assignees-meta{border:1px solid color-mix(in srgb,currentColor 25%,transparent);
+        border-right:0;border-radius:1em 0 0 1em;padding:0 1px 0 0;margin-right:-.4em !important}
+      li.vtb-card.spm-sketch .vtb-card-assignees-meta .avatar-container{width:auto !important;height:auto !important;min-width:0 !important;
+        min-height:0 !important;padding:0 !important;margin:0 !important;display:flex !important;align-items:center;justify-content:center;line-height:1}
+      li.vtb-card.spm-sketch .vtb-card-assignees-meta .avatar{margin:0 !important;padding:0 !important;display:flex !important;align-items:center;justify-content:center;width:1.55em !important;height:1.55em !important;min-width:0 !important;
+        line-height:1.55em !important;background-size:cover !important}
+      li.vtb-card.spm-sketch .vtb-card-assignees-meta .avatar > *{width:100% !important;height:100% !important;margin:0 !important;
+        background-size:cover !important;background-position:center !important;display:flex;align-items:center;justify-content:center}
+      li.vtb-card.spm-sketch .vtb-card-assignees-meta .avatar img{width:100% !important;height:100% !important;object-fit:cover;border-radius:50%}
+      li.vtb-card.spm-sketch .vtb-card-assignees-meta .sub-avatar span{font-size:.8em !important;line-height:1}
+      li.vtb-card.spm-sketch.spm-sk-avatar .spm-sk-pts{border-left:0 !important;border-radius:0 1em 1em 0 !important}
+      li.vtb-card.spm-sketch > .spm-roll{opacity:1 !important;top:6px !important;right:14px !important;width:24px;height:24px;
+        display:flex !important;align-items:center;justify-content:center;box-sizing:border-box !important;font-size:13px !important;
+        padding:0 !important;border:0 !important;border-radius:6px !important;text-align:center;
+        background:color-mix(in srgb,currentColor 12%,transparent) !important;line-height:1}
+      /* ⇥: 14px in from the card's right edge (clear of a column's hover scrollbar), and a click area
+         6px larger than the button on every side but the scrollbar's */
+      li.vtb-card > .spm-roll::after{content:"";position:absolute;top:-6px;bottom:-6px;left:-6px;right:-2px}
+      /* Quiet style (prototype): type and spacing instead of pills; colour only for exceptions */
+      li.vtb-card.spm-quiet .vtb-card-component-meta-wrapper{align-items:center !important;gap:.65em}
+      li.vtb-card.spm-quiet .spm-sk-foot{gap:.65em;color:color-mix(in srgb,currentColor 78%,transparent)}
+      li.vtb-card.spm-quiet.spm-sk-avatar .vtb-card-assignees-meta{border:0 !important;margin-right:0 !important;padding:0 !important}
+      li.vtb-card.spm-quiet .spm-sk-pts{border:0 !important;border-radius:0 !important;padding:0 !important;min-width:0 !important;align-self:center !important}
+      li.vtb-card.spm-quiet .spm-sk-pts .spm-n{font-weight:700}
+      li.vtb-card.spm-quiet .spm-sk-activity,li.vtb-card.spm-quiet .spm-sk-prog[data-on="1"]{border:0 !important;border-left:1px solid color-mix(in srgb,currentColor 22%,transparent) !important;
+        border-radius:0 !important;padding:0 0 0 .65em !important;align-self:center !important;background:none !important;gap:.25em}
+      li.vtb-card.spm-quiet .spm-sk-prog[data-on="1"]{display:inline-flex !important}
+      li.vtb-card.spm-quiet .spm-sk-activity.spm-sk-stale{color:#a15c00 !important;font-weight:600}
+      li.vtb-card.spm-quiet .spm-sk-notes{border:0 !important;padding:0 !important;min-width:0 !important;gap:.25em}
+      li.vtb-card.spm-quiet .spm-sk-notes::before{content:"";width:1em;height:.9em;background:currentColor;opacity:.8;
+        -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 14'%3E%3Cpath d='M2 1h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H7l-4 3v-3H2a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1z' fill='none' stroke='black' stroke-width='1.4'/%3E%3C/svg%3E") center/contain no-repeat;
+        mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 14'%3E%3Cpath d='M2 1h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H7l-4 3v-3H2a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1z' fill='none' stroke='black' stroke-width='1.4'/%3E%3C/svg%3E") center/contain no-repeat}
+      li.vtb-card.spm-quiet .spm-sk-age::before{content:"· ";opacity:.7}
+      li.vtb-card.spm-quiet .spm-sk-check,li.vtb-card.spm-quiet .spm-sk-miss{display:none !important}
+      li.vtb-card.spm-quiet .spm-sk-activity,li.vtb-card.spm-quiet .spm-sk-addnote,li.vtb-card.spm-quiet .spm-sk-nonote{display:none !important}
+      .spm-sk-noterow{display:flex;align-items:center;gap:.45em;margin:.35em -.4em 0;padding:.15em .4em;border-radius:.3em;cursor:pointer;min-width:0;font-size:.9em}
+      .spm-sk-noterow:hover,.spm-sk-noterow:focus-visible{background:color-mix(in srgb, currentColor 8%, transparent);outline:none}
+      .spm-sk-noterow .spm-sk-notetext{flex:1;min-width:0;display:flex;align-items:baseline;white-space:nowrap;color:color-mix(in srgb, currentColor 62%, transparent)}
+      .spm-sk-noterow .spm-sk-noteq{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+      .spm-sk-noterow .spm-sk-notewho{flex:0 0 auto;white-space:nowrap;margin-left:.3em;font-size:.92em;color:color-mix(in srgb, currentColor 75%, transparent)}.spm-sk-noterow .spm-sk-notewho:empty{display:none}
+      .spm-sk-noterow .spm-sk-chip{flex:0 0 auto;font-size:.88em;font-weight:600;border-radius:.7em;padding:0 .45em;line-height:1.45;
+        background:color-mix(in srgb, currentColor 9%, transparent);opacity:.85;font-variant-numeric:tabular-nums}
+      .spm-sk-noterow .spm-sk-noteicon{flex:0 0 auto;display:inline-flex;color:color-mix(in srgb, currentColor 45%, transparent);visibility:hidden;
+        border-radius:.25em;padding:1px;margin:-1px;cursor:pointer;outline:none}
+      .spm-sk-noterow:hover .spm-sk-noteicon,.spm-sk-noterow:focus-within .spm-sk-noteicon,.spm-sk-noterow.spm-sk-due .spm-sk-noteicon,
+        .spm-sk-notebox.spm-sk-writing .spm-sk-noteicon{visibility:visible}
+      .spm-sk-noterow .spm-sk-noteicon:hover,.spm-sk-noterow .spm-sk-noteicon:focus-visible,.spm-sk-notebox.spm-sk-writing .spm-sk-noteicon{color:${C.original};background:color-mix(in srgb, ${C.original} 12%, transparent)}
+      .spm-sk-noterow.spm-sk-due .spm-sk-chip{background:color-mix(in srgb, rgb(var(--spm-warn)) 26%, transparent);color:color-mix(in srgb, rgb(var(--spm-warn)) 45%, currentColor);opacity:1}
+      .spm-sk-noterow.spm-sk-empty .spm-sk-notetext{color:color-mix(in srgb, currentColor 50%, transparent)}
+      .spm-sk-composer{margin:.3em 0 0;display:flex;flex-direction:column;gap:.3em;font-size:.9em}
+      .spm-sk-composer textarea{width:100%;min-height:3.4em;resize:vertical;font:inherit;color:inherit;background:#fff;border:1px solid color-mix(in srgb, currentColor 25%, transparent);
+        border-radius:.3em;padding:.3em .4em;line-height:1.35;outline:none}
+      .spm-sk-composer textarea:focus{border-color:${C.original};box-shadow:0 0 0 2px color-mix(in srgb, ${C.original} 20%, transparent)}
+      .spm-sk-compbar{display:flex;align-items:center;gap:.4em}
+      .spm-sk-compmsg{flex:1;min-width:0;font-size:.9em;color:color-mix(in srgb, currentColor 55%, transparent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .spm-sk-compmsg.spm-sk-comperr{color:#b3261e;white-space:normal}
+      .spm-sk-compbtn{font:inherit;font-size:.92em;line-height:1.5;padding:0 .7em;border-radius:.3em;cursor:pointer;border:1px solid color-mix(in srgb, currentColor 25%, transparent);background:transparent;color:inherit}
+      .spm-sk-compbtn.spm-sk-compsave{background:${C.original};border-color:${C.original};color:#fff}
+      .spm-sk-compbtn:disabled{opacity:.5;cursor:default}
+      .spm-sk-compbtn:focus-visible{outline:2px solid #278efc;outline-offset:1px}
+      li.vtb-card.spm-sketch,.spm-cv-facts,.spm-cv-tabs{--spm-crit:var(--now-color_alert--critical-2, 198, 40, 40);--spm-warn:var(--now-color_alert--warning-2, 224, 168, 0);
+        --spm-info:var(--now-color_alert--info-2, 21, 101, 192)}
+      .spm-sk-step{white-space:nowrap;display:inline-flex;align-items:center;gap:.25em;border-radius:.3em;padding:0 .35em;line-height:1.5;cursor:default;
+        color:color-mix(in srgb, currentColor 80%, transparent)}.spm-sk-step:empty{display:none}
+      .spm-sk-step.spm-sk-due{background:color-mix(in srgb, rgb(var(--spm-warn)) 22%, transparent);color:color-mix(in srgb, rgb(var(--spm-warn)) 45%, currentColor);font-weight:600}
+      .spm-sk-step[data-kind="age"]{padding:0;color:color-mix(in srgb, currentColor 65%, transparent)}
+      .spm-sk-status{font-size:.85em;font-weight:700;letter-spacing:.03em;text-transform:uppercase;border-radius:.25em;padding:0 .4em;line-height:1.5;
+        background:color-mix(in srgb, rgb(var(--spm-info)) 12%, transparent);color:rgb(var(--spm-info));white-space:nowrap}
+      li.vtb-card.spm-quiet .spm-sk-misstext[data-on="1"]{display:inline-flex !important}
+      .spm-sk-misstext{gap:.2em;align-items:center}
+      .spm-sk-misstag{display:inline-flex;align-items:center;justify-content:center;min-width:1.35em;height:1.35em;padding:0 .2em;border-radius:.3em;
+        background:color-mix(in srgb, rgb(var(--spm-crit)) 12%, transparent);color:color-mix(in srgb, rgb(var(--spm-crit)) 80%, currentColor);font-size:.78em;font-weight:700;line-height:1}
+      li.vtb-card.spm-quiet .spm-sk-num{font-size:.8em;opacity:.65 !important;flex:0 0 auto}
+      li.vtb-card.spm-quiet .spm-sk-tabs{position:static !important;margin-left:auto;justify-content:flex-end;min-width:0}
+      li.vtb-card.spm-quiet .spm-sk-tab{margin-top:0 !important}
+      li.vtb-card.spm-quiet .vtb-card-header-wrapper{padding-right:0}
+      li.vtb-card.spm-quiet .spm-proj-sub{display:none !important}
+      .spm-sk-foot > .spm-sk-projicon{margin-left:auto}.spm-sk-foot > .spm-sk-projicon ~ .spm-sk-misstext{margin-left:.35em !important}
+      .spm-rail-miss > .spm-sk-projicon{align-self:center}
+      .spm-sk-projicon{flex:0 0 auto;display:inline-flex;align-self:center;color:rgb(var(--spm-info));opacity:.8;cursor:pointer;border-radius:.2em;outline:none}
+      .spm-sk-projicon:hover,.spm-sk-projicon:focus-visible{opacity:1}.spm-sk-projicon:focus-visible{outline:2px solid #278efc;outline-offset:1px}
+      li.vtb-card.spm-quiet .spm-sk-tab{background:color-mix(in srgb,var(--spm-lc) 16%,#fff) !important;color:color-mix(in srgb,var(--spm-lc) 55%,#000) !important;
+        border:0 !important;border-radius:3px !important;margin-top:.3em;padding:0 .5em !important}
+      li.vtb-card.spm-quiet > .spm-roll{background:color-mix(in srgb,currentColor 8%,transparent) !important;opacity:.7 !important}
+      li.vtb-card.spm-quiet:hover > .spm-roll,li.vtb-card.spm-quiet:focus-within > .spm-roll{opacity:1 !important;background:color-mix(in srgb,currentColor 18%,transparent) !important}
+      li.vtb-card > .spm-roll[hidden]{display:none !important}
+      li.vtb-card.spm-wrap-title .sn-card-component_headline{white-space:normal !important;overflow:visible !important;text-overflow:clip !important;
+        -webkit-line-clamp:unset !important;max-height:none !important;height:auto !important;overflow-wrap:anywhere}
+      li.vtb-card.spm-wrap-note .spm-sk-noterow{align-items:flex-start}
+      li.vtb-card.spm-wrap-note .spm-sk-noterow .spm-sk-notetext{white-space:normal;display:block;overflow-wrap:anywhere}
+      li.vtb-card.spm-wrap-note .spm-sk-noterow .spm-sk-noteq{overflow:visible}
+      li.vtb-card.spm-quiet .spm-sk-top{font-size:11.5px;line-height:18px;margin-bottom:3px !important}
+      li.vtb-card.spm-quiet .spm-sk-num{font-size:11.5px;font-weight:500;opacity:.6 !important;letter-spacing:.01em}
+      li.vtb-card.spm-quiet .spm-sk-status{font-size:11px;font-weight:600;line-height:17px;padding:0 6px;border-radius:9px;letter-spacing:0;text-transform:none}
+      li.vtb-card.spm-quiet .spm-sk-step,li.vtb-card.spm-quiet .spm-sk-noterow .spm-sk-chip{font-size:11px;font-weight:600;line-height:17px;height:17px;padding:0 6px;border-radius:9px;
+        background:color-mix(in srgb, currentColor 8%, transparent);color:color-mix(in srgb, currentColor 72%, transparent);opacity:1;font-variant-numeric:tabular-nums}
+      li.vtb-card.spm-quiet .spm-sk-step[data-kind="age"]{background:none;padding:0;font-weight:500}
+      li.vtb-card.spm-quiet .spm-sk-step svg{width:10px;height:10px}
+      li.vtb-card.spm-quiet .spm-sk-step.spm-sk-due,li.vtb-card.spm-quiet .spm-sk-noterow.spm-sk-due .spm-sk-chip{background:color-mix(in srgb, rgb(var(--spm-warn)) 22%, transparent);
+        color:color-mix(in srgb, rgb(var(--spm-warn)) 42%, currentColor)}
+      li.vtb-card.spm-quiet.spm-flat-ages .spm-sk-step.spm-sk-due,li.vtb-card.spm-quiet.spm-flat-ages .spm-sk-noterow.spm-sk-due .spm-sk-chip{
+        background:color-mix(in srgb, currentColor 8%, transparent);color:color-mix(in srgb, currentColor 72%, transparent)}
+      li.vtb-card.spm-quiet .sn-card-component_headline{font-size:15px !important;font-weight:600 !important;line-height:1.3 !important;letter-spacing:-.005em}
+      li.vtb-card.spm-quiet .spm-enh-sub{font-size:12px !important;line-height:1.35 !important;margin-top:2px !important;color:color-mix(in srgb, currentColor 62%, transparent) !important}
+      li.vtb-card.spm-quiet .spm-sk-noterow{font-size:12px;margin-top:7px;line-height:17px;gap:6px}
+      li.vtb-card.spm-quiet .spm-sk-composer{font-size:12px}
+      li.vtb-card.spm-quiet .vtb-card-component-meta-wrapper{margin-top:7px !important}
+      li.vtb-card.spm-quiet .spm-sk-addck[data-on="1"]{display:inline-flex !important;visibility:hidden;color:color-mix(in srgb, currentColor 50%, transparent);
+        border-left:1px solid color-mix(in srgb,currentColor 22%,transparent);padding-left:.5em;outline:none}
+      li.vtb-card.spm-quiet:hover .spm-sk-addck[data-on="1"],li.vtb-card.spm-quiet:focus-within .spm-sk-addck[data-on="1"]{visibility:visible}
+      .spm-sk-addck:hover,.spm-sk-addck:focus-visible{color:rgb(var(--spm-info)) !important}
+      li.vtb-card.spm-quiet .spm-sk-prog[aria-expanded="true"] .spm-sk-progbar{box-shadow:0 0 0 2px color-mix(in srgb, rgb(var(--spm-info)) 25%, transparent)}
+      .spm-sk-ckdrawer{margin-top:8px;padding-top:6px;border-top:1px solid color-mix(in srgb, currentColor 14%, transparent);font-size:12.5px;line-height:1.35;cursor:default}
+      .spm-sk-ckhead{display:flex;align-items:baseline;gap:6px;font-size:11px;font-weight:600;color:color-mix(in srgb, currentColor 65%, transparent);margin-bottom:4px}
+      .spm-sk-ckhead .spm-sk-ckclose{margin-left:auto;cursor:pointer;border:0;background:none;color:inherit;font:inherit;font-size:13px;line-height:1;padding:0 2px;border-radius:3px}
+      .spm-sk-ckhead .spm-sk-ckclose:focus-visible{outline:2px solid #278efc}
+      .spm-sk-cklist{max-height:220px;overflow:auto;margin:0 -4px;padding:0 4px}
+      .spm-sk-ckrow{display:flex;align-items:flex-start;gap:8px;padding:3px 0;cursor:pointer}
+      .spm-sk-ckrow input{flex:0 0 auto;width:14px;height:14px;margin:1px 0 0;accent-color:${C.copy};cursor:pointer}
+      .spm-sk-ckrow.spm-sk-ckdone span{color:color-mix(in srgb, currentColor 55%, transparent);text-decoration:line-through;text-decoration-color:color-mix(in srgb, currentColor 35%, transparent)}
+      .spm-sk-ckrow.spm-sk-ckbusy{opacity:.6}
+      .spm-sk-ckfoot{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:11.5px}
+      .spm-sk-ckfoot a{color:rgb(var(--spm-info));text-decoration:none;cursor:pointer}.spm-sk-ckfoot a:hover{text-decoration:underline}
+      .spm-sk-ckerr{color:#b3261e;font-size:11.5px;margin-top:3px}
+      .spm-cv-facts{display:flex;flex-wrap:wrap;align-items:stretch;border-bottom:1px solid color-mix(in srgb, currentColor 12%, transparent);font-size:13px;color:inherit}
+      .spm-cv-fact{padding:8px 16px;border-right:1px solid color-mix(in srgb, currentColor 10%, transparent);min-width:0}
+      .spm-cv-fact:last-child{border-right:0}
+      .spm-cv-fl{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:color-mix(in srgb, currentColor 58%, transparent);margin-bottom:2px;white-space:nowrap}
+      .spm-cv-fv{font-weight:600;display:flex;align-items:center;gap:6px;white-space:nowrap}
+      .spm-cv-fv small{font-weight:400;color:color-mix(in srgb, currentColor 60%, transparent);font-size:11.5px}
+      .spm-cv-fv .spm-cv-big{font-size:18px;font-weight:700;line-height:1}
+      .spm-cv-fv .spm-sk-step{font-size:11.5px;font-weight:600;line-height:18px;padding:0 7px;border-radius:9px;background:color-mix(in srgb, currentColor 8%, transparent)}
+      .spm-cv-fv .spm-sk-step.spm-sk-due{background:color-mix(in srgb, rgb(var(--spm-warn)) 22%, transparent);color:color-mix(in srgb, rgb(var(--spm-warn)) 42%, currentColor)}
+      .spm-cv-fv .spm-sk-status{font-size:11px;line-height:18px;padding:0 7px;border-radius:9px;text-transform:none;letter-spacing:0;font-weight:600}
+      .spm-cv-bar{height:4px;border-radius:2px;background:color-mix(in srgb, currentColor 12%, transparent);overflow:hidden;margin-top:5px;width:72px}
+      .spm-cv-bar > i{display:block;height:100%;background:${C.copy}}
+      .spm-cv-proj{cursor:pointer;color:rgb(var(--spm-info))}.spm-cv-proj:hover{text-decoration:underline}
+      .spm-cv-tabs{display:flex;align-items:center;gap:4px;margin:10px 0 6px;font-size:12px}
+      .spm-cv-tab{border:0;background:none;color:color-mix(in srgb, currentColor 65%, transparent);font:inherit;font-weight:600;padding:3px 10px;border-radius:12px;cursor:pointer}
+      .spm-cv-tab[aria-pressed="true"]{background:color-mix(in srgb, rgb(var(--spm-info)) 12%, transparent);color:rgb(var(--spm-info))}
+      .spm-cv-tab:focus-visible{outline:2px solid #278efc}
+      .spm-cv-empty{font-size:12.5px;color:color-mix(in srgb, currentColor 55%, transparent);padding:6px 0 10px}
+      .sn-stream.spm-cv-notes li.h-card:has(.sn-card-component_records){display:none !important}
+      .sn-stream.spm-cv-changes li.h-card:not(:has(.sn-card-component_records)){display:none !important}
+      .sn-stream.spm-cv-changes li.h-card{margin-bottom:4px !important}
+      .sn-stream.spm-cv-changes li.h-card .sn-widget-list-table-cell{padding-top:1px !important;padding-bottom:1px !important;font-size:12px}
+      .spm-visually-hidden{position:absolute !important;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);border:0;padding:0;opacity:0}
+      input.spm-switch{appearance:none;-webkit-appearance:none;flex:0 0 auto;width:28px;height:16px;margin:0;border-radius:8px;background:#c9d1d8;position:relative;cursor:pointer;transition:background .12s}
+      input.spm-switch::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:left .12s}
+      input.spm-switch:checked{background:${C.original}}input.spm-switch:checked::after{left:14px}
+      input.spm-switch:focus-visible,.spm-style-opt:focus-within,.spm-chip:focus-within{outline:2px solid #278efc;outline-offset:1px}
+      .spm-tab{color:${C.muted}}.spm-tab.spm-tab-on{color:${C.navy};border-bottom-color:${C.original} !important}
+      .spm-style-opt + .spm-style-opt{border-left:1px solid ${C.border}}.spm-style-opt.spm-on{background:#e8f1fc;color:#0b4f9c;font-weight:600}
+      .spm-chip.spm-chip-off{opacity:.5}
+      .spm-ring-chip .user-pill,.spm-ring-chip .avatar-container{position:relative}
+      .spm-ring-chip .user-pill > :not(.spm-ring),.spm-ring-chip .avatar-container > :not(.spm-ring){position:relative;z-index:1}
+      .spm-sk-activity.spm-sk-fresh{color:${C.copy} !important}
+      .spm-sk-activity.spm-sk-fresh::before{content:"";width:.45em;height:.45em;border-radius:50%;background:currentColor;flex:0 0 auto}
+      li.vtb-card.spm-quiet .spm-sk-addnote,li.vtb-card.spm-quiet .spm-sk-nonote{align-self:center}
+      /* crowded footers: the points and pills keep their size; the missing-fields text gives way */
+      li.vtb-card.spm-sketch .spm-sk-foot > :not(.spm-sk-misstext){flex-shrink:0 !important}
+      li.vtb-card.spm-sketch .spm-sk-misstext{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+      /* Metric rail: points column on the right */
+      li.vtb-card.spm-metric{padding-right:3.9em !important}
+      li.vtb-card.spm-metric > .spm-sk-meter,li.vtb-card.spm-metric .spm-sk-foot .spm-sk-pts{display:none !important}
+      li.vtb-card.spm-metric .spm-sk-top{margin-right:0 !important}
+      :is(header, li):has(> .spm-total-colbox){padding-right:var(--spm-colbox-room, 4.2em) !important}
+      li.vtb-card.spm-metric.spm-rail-on .spm-sk-misstext{display:none !important}
+      li.vtb-card.spm-metric > .spm-roll{z-index:3 !important}
+      .spm-rail .spm-rail-pts > span{display:flex;flex-direction:column;align-items:center;gap:.15em}
+      .spm-rail .spm-rail-pts .spm-n{font-size:1.45em;font-weight:700;line-height:1}
+      .spm-rail .spm-rail-pts .spm-u{font-size:.66em;text-transform:uppercase;letter-spacing:.07em;opacity:.6}
+      li.vtb-card.spm-sketch > .spm-roll:hover{background:color-mix(in srgb,currentColor 30%,transparent) !important}
+      .spm-ui.spm-sk-num,.spm-ui.spm-sk-check,.spm-ui.spm-sk-foot{font-family:inherit;font-size:inherit;line-height:inherit;color:inherit}
+      .spm-card{background:#fff;border:1px solid ${C.border};border-left:6px solid var(--spm-c);border-radius:4px;
+        box-shadow:0 1px 3px rgba(3,45,66,.12)}
+      .spm-head{display:flex;align-items:center;gap:10px;padding:8px 12px}
+      .spm-card .spm-head + .spm-body{border-top:1px solid ${C.line}}
+      .spm-tag{background:var(--spm-c);color:#fff;font-weight:700;font-size:11px;letter-spacing:.08em;
+        padding:2px 9px;border-radius:10px;white-space:nowrap}
+      .spm-title{font-weight:700;font-size:14px;color:var(--spm-c);white-space:nowrap}
+      .spm-sub{color:${C.muted};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+      .spm-body{padding:10px 12px;display:grid;grid-template-columns:max-content 1fr;gap:8px 12px;align-items:center}
+      .spm-label{color:${C.muted};text-align:right}
+      .spm-hint{color:${C.muted};font-size:12px}
+      .spm-input{width:100%;border:1px solid #b6bec5;border-radius:3px;padding:5px 8px;font:13px ${FONT};color:${C.text};background:#fff}
+      .spm-input:focus{outline:2px solid #278efc;outline-offset:0;border-color:#278efc}
+      textarea.spm-input{min-height:64px;resize:vertical}
+      .spm-btn{border:1px solid #b6bec5;background:#fff;color:${C.text};border-radius:3px;padding:3px 10px;
+        font:600 12px ${FONT};cursor:pointer;white-space:nowrap}
+      .spm-btn:hover{background:#eef2f5}
+      .spm-box{background:#fff;border:1px solid ${C.border};border-left:4px solid ${C.navy};border-radius:4px;
+        padding:9px 12px;box-shadow:0 4px 14px rgba(3,45,66,.18)}
+      .spm-box.spm-warn{border-left-color:${C.red};background:#fff6f6;color:#7f1d1d}
+      .spm-last{color:${C.muted};margin-bottom:6px}
+      .spm-last b{color:${C.copy}}
+      .spm-next b{color:${C.navy}}
+      .spm-row{display:flex;align-items:flex-start;gap:8px}
+      .spm-link{color:#0b6ea8;cursor:pointer;margin-top:6px;user-select:none;font-size:12px}
+      .spm-history{margin-top:4px;max-height:180px;overflow:auto;font-size:12px;color:${C.muted}}
+      .spm-history div{padding:2px 0;border-top:1px solid ${C.line}}
+    `;
+    (doc.head || doc.documentElement).appendChild(css);
+  };
+
+  const PALETTE = {
+    green: ["#e8f5e9", "#2e7d32", "#1b5e20"],
+    yellow: ["#fff8e1", "#f2b400", "#5d4200"]
+  };
+  const touched = new Map();   // element -> its original inline styles, restored on OFF
+  const highlight = (el, color) => {
+    if (!el) return;
+    if (!touched.has(el)) {
+      touched.set(el, ["background-color", "outline", "outline-offset", "color"].map((p) =>
+        [p, el.style.getPropertyValue(p), el.style.getPropertyPriority(p)]));
+    }
+    const [bg, border, fg] = PALETTE[color];
+    el.style.setProperty("background-color", bg, "important");
+    el.style.setProperty("outline", `2px solid ${border}`, "important");
+    el.style.setProperty("outline-offset", "1px", "important");
+    el.style.setProperty("color", fg, "important");
+  };
+
+  // The status box lives at the bottom-left of the whole page (the top window), not in a popup
+  const H = () => {
+    try { const d = window.top.document; if (d && d.documentElement) return d; } catch {}
+    return document;
+  };
+  const mk = (doc, tag, text, css) => {
+    const e = doc.createElement(tag);
+    if (text) e.textContent = text;
+    if (css) e.style.cssText = css;
+    return e;
+  };
+  const dock = () => {
+    const doc = H();
+    ensureStyles(doc);
+    let d = doc.getElementById("sn-spm-dock");
+    if (!d) {
+      d = mk(doc, "div", "", "position:fixed;bottom:12px;left:12px;z-index:2147483647;width:460px;" +
+        "max-width:calc(100vw - 24px);display:flex;flex-direction:column;gap:6px");
+      d.id = "sn-spm-dock";
+      d.className = "spm-ui";
+      doc.documentElement.appendChild(d);
+    }
+    return d;
+  };
+  const dockBox = (id, warn) => {
+    const doc = H();
+    let b = doc.getElementById(id);
+    if (!b) {
+      b = mk(doc, "div");
+      b.id = id;
+      b.className = "spm-box" + (warn ? " spm-warn" : "");
+      dock().appendChild(b);
+    }
+    return b;
+  };
+  const smallButton = (label, onClick, doc = document) => {
+    const a = doc.createElement("button");
+    a.type = "button";
+    a.className = "spm-btn";
+    a.textContent = label;
+    a.onclick = onClick;
+    return a;
+  };
+
+  // ---- Activity log + status box ------------------------------------------
+  // Every change the script makes (or sees you make) is logged for this tab, and the status
+  // box shows the latest one, the next thing to do, and an expandable history.
+  const KEY_LOG = "sn_spm_log";
+  const KEY_LOG_OPEN = "sn_spm_log_open";
+  const KEY_DOCK_MIN = "sn_spm_dock_min";   // "1" = status box collapsed
+  const getLog = () => {
+    try { return JSON.parse(sessionStorage.getItem(KEY_LOG)) || []; } catch { return []; }
+  };
+  const logEvent = (msg, onceKey) => {
+    const l = getLog();
+    if (onceKey && l.some((e) => e.k === onceKey)) return;   // don't repeat on page reloads
+    l.push({ t: Date.now(), msg, k: onceKey || null });
+    sessionStorage.setItem(KEY_LOG, JSON.stringify(l.slice(-40)));
+    log(msg);
+    renderBanner();
+  };
+  const el = (tag, text, css) => {
+    const e = document.createElement(tag);
+    if (text) e.textContent = text;
+    if (css) e.style.cssText = css;
+    return e;
+  };
+  const hhmm = (t) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+  let current = null;   // { text, action } of the current "Next:" instruction
+  let renderedLogLen = -1;
+  const renderBanner = () => {
+    if (!current || !isOn() || !document.body) return;
+    renderedLogLen = getLog().length;
+    const doc = H();
+    const b = dockBox("sn-spm-banner");
+    b.replaceChildren();
+    if (sessionStorage.getItem(KEY_DOCK_MIN) === "1") {   // collapsed with ✕
+      const t = mk(doc, "div", "▸ Sprint Plan Mode: show status"); t.className = "spm-link"; t.style.marginTop = "0";
+      t.onclick = () => { sessionStorage.setItem(KEY_DOCK_MIN, "0"); renderBanner(); };
+      b.appendChild(t);
+      const dk = dock();
+      dk.dataset.owner = isStoryFrame() ? "story" : "top";
+      dk.dataset.beat = String(Date.now());
+      return;
+    }
+    const l = getLog();
+    const last = l[l.length - 1];
+    if (last) {
+      const d = mk(doc, "div"); d.className = "spm-last";
+      d.append(mk(doc, "b", "✔ "), mk(doc, "span", last.msg));
+      b.appendChild(d);
+    }
+    const row = mk(doc, "div"); row.className = "spm-row";
+    const next = mk(doc, "div", "", "flex:1"); next.className = "spm-next";
+    next.append(mk(doc, "b", "Next: "), mk(doc, "span", current.text));
+    row.appendChild(next);
+    if (current.action) row.appendChild(smallButton(current.action.label, current.action.onClick, doc));
+    const x = smallButton("✕", () => { sessionStorage.setItem(KEY_DOCK_MIN, "1"); renderBanner(); }, doc);
+    x.title = "Collapse"; row.appendChild(x);
+    b.appendChild(row);
+    if (l.length) {
+      const open = sessionStorage.getItem(KEY_LOG_OPEN) === "1";
+      const t = mk(doc, "div", `${open ? "▾ Hide history" : "▸ Show history"} (${l.length})`); t.className = "spm-link";
+      t.onclick = () => { sessionStorage.setItem(KEY_LOG_OPEN, open ? "0" : "1"); renderBanner(); };
+      b.appendChild(t);
+      if (open) {
+        const list = mk(doc, "div"); list.className = "spm-history";
+        for (const e of l.slice().reverse()) list.appendChild(mk(doc, "div", `${hhmm(e.t)}  ·  ${e.msg}`));
+        b.appendChild(list);
+      }
+    }
+    const dk = dock();
+    dk.dataset.owner = isStoryFrame() ? "story" : "top";
+    dk.dataset.beat = String(Date.now());
+  };
+  const banner = (text, action) => { current = { text, action }; renderBanner(); };
+  const clearBanner = () => { current = null; H().getElementById("sn-spm-banner")?.remove(); };
+
+  // Story frames keep the status box "alive"; when no story is open (popup closed), the top
+  // window takes it over and shows the latest action with a hint for what to do next.
+  // A frame showing a story form we work on (not the reference popup)
+  const isStoryFrame = () => { try { return onStoryForm() && !isRefFrame(); } catch { return false; } };
+  const beatDock = () => {
+    if (!current || !isStoryFrame()) return;
+    if (getLog().length !== renderedLogLen) renderBanner();   // e.g. the ORIGINAL popup logged a change
+    const d = H().getElementById("sn-spm-dock");
+    if (d) { d.dataset.owner = "story"; d.dataset.beat = String(Date.now()); }
+  };
+  const idleDock = () => {
+    if (window !== window.top || !isOn() || !document.body || isStoryFrame()) return;
+    const d = document.getElementById("sn-spm-dock");
+    const storyAlive = d && d.dataset.owner === "story" && Date.now() - Number(d.dataset.beat || 0) < 3000;
+    if (storyAlive) return;
+    d?.querySelectorAll(".spm-warn").forEach((n) => n.remove());   // notes from closed stories
+    if (d && d.dataset.owner === "top" && getLog().length === renderedLogLen) return;
+    current = { text: CFG.boardCards
+      ? "click ⇥ on a card to copy it to the next sprint (double-click a card's points to edit them), or open a story and click Copy Story."
+      : "open a story on the board, then click Copy Story in its top bar to roll it over." };
+    renderBanner();
+  };
+
+  // Turning the mode off removes everything the script added to the page
+  const cleanupUi = () => {
+    clearInterval(countdown);
+    for (const [node, saved] of touched) {
+      for (const [prop, val, prio] of saved) val ? node.style.setProperty(prop, val, prio) : node.style.removeProperty(prop);
+    }
+    touched.clear();
+    document.querySelectorAll(".sn-spm-missing").forEach((n) => n.classList.remove("sn-spm-missing"));
+    document.getElementById("sn-spm-copy-btn")?.remove();
+    document.getElementById("sn-spm-solo-popup")?.remove();
+    // board badges and icons stay (they work with the mode off); only ⇥ is switched off
+    H().getElementById("sn-spm-dock")?.remove();
+    removeSplit();
+    reapRefPopup(true);
+    document.getElementById("sn-spm-card")?.remove();
+    document.getElementById("sn-spm-enh-info")?.remove();
+    restoreCondensed();
+    noteBox = null;
+    copyNotes = null;
+    current = null;
+    handledKey = null;
+  };
+
+  // Floating toggle: top frame only
+  // ⚙ shows an amber dot while anything on this tab has been reported as a problem
+  const healthBadge = () => {
+    if (window !== window.top) return;
+    const gear = document.getElementById("sn-spm-gear");
+    if (!gear) return;
+    const problems = healthList().filter((x) => x.level === "problem").length;
+    let dot = gear.querySelector(".spm-health-dot");
+    if (!problems) { dot?.remove(); gear.title = "Sprint Plan Mode settings: choose what's shown"; return; }
+    if (!dot) {
+      dot = mk(document, "span", "", "position:absolute;top:-2px;right:-2px;min-width:14px;height:14px;padding:0 3px;border-radius:7px;" +
+        "background:#e0a800;color:#1d2a35;font:700 9px/14px sans-serif;border:2px solid #fff;pointer-events:none");
+      dot.className = "spm-health-dot";
+      gear.style.position = "relative";
+      gear.appendChild(dot);
+    }
+    dot.textContent = String(problems);
+    gear.title = `Sprint Plan Mode: ${problems} problem${problems === 1 ? "" : "s"} on this page. Open ⚙ for details`;
+  };
+  // ---- ⚙ Settings panel ---------------------------------------------------------
+  // Three tabs by where things show up (Cards, Totals, Rollover), one line per option with a
+  // switch, explanations in ⓘ tooltips, dependent options inline, and problems as one banner.
+  const SHORT = { points: "Points", sizeBar: "Story size bar", enhTitle: "Enhancement line", projectOnCards: "Project line", checklists: "Checklists", cvFacts: "Key facts strip", cvSplit: "Work notes apart from field changes",
+    rollover: "⇥ Copy to next sprint", missing: "Flag when empty", wrapTitle: "Wrap long titles", wrapNote: "Wrap the note", ageColors: "Highlight overdue ages", totals: "Column and swimlane totals",
+    sprintTotal: "Sprint total by the title", capacityRings: "Capacity rings on people",
+    sideBySide: "Side-by-side copy and original", condensed: "Condensed story form" };
+  const TABS = [
+    { id: "cards", title: "Cards", groups: [["Card style", ["cardStyle"]], ["On every card", ["points", "sizeBar", "enhTitle", "projectOnCards", "checklists", "rollover"]], ["Text", ["wrapTitle", "wrapNote", "ageColors"]], ["", ["missing"]]] },
+    { id: "totals", title: "Totals", groups: [["On the board", ["totals", "sprintTotal", "capacityRings"]], ["Capacity", ["@capacity"]]] },
+    { id: "view", title: "Card view", groups: [["When you open a card", ["cvFacts", "cvSplit"]]] },
+    { id: "rollover", title: "Rollover", groups: [["While rolling a story over", ["sideBySide", "condensed"]]] }
+  ];
+  const STYLE_PREVIEW = { none: [[5, 4], [11, 4]], quiet: [[4, 20], [9, 4], [15, 12]], metric: [[5, 15], [11, 15]] };
+  const KEY_TAB = "sn_spm_settings_tab";
+  const infoDot = (text, title) => {
+    const i = el("span", "i", `flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:50%;` +
+      `border:1px solid ${C.border};color:${C.muted};font:600 10px ${FONT};cursor:help`);
+    i.className = "spm-info";
+    i.setAttribute("aria-label", text);
+    hoverTip(i, () => showListTip(i, title, [text]));
+    return i;
+  };
+  const switchRow = (d) => {
+    const row = el("label", "", "display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid #f0f3f5;cursor:pointer");
+    row.dataset.key = d.key;
+    const cb = el("input"); cb.type = "checkbox"; cb.className = "spm-switch"; cb.checked = !!settings()[d.key];
+    cb.addEventListener("change", () => setSetting(d.key, cb.checked));
+    row.append(cb, el("span", SHORT[d.key] || d.label, "flex:1"));
+    if (d.hint) row.append(infoDot(d.hint, SHORT[d.key] || d.label));
+    return row;
+  };
+  const styleRow = (d) => {
+    const box = el("div", "", `display:flex;border:1px solid ${C.border};border-radius:6px;overflow:hidden`);
+    box.dataset.key = d.key;
+    box.setAttribute("role", "radiogroup");
+    const names = { none: "Board", quiet: "Quiet", metric: "Metric rail" };
+    for (const [value, text] of d.options) {
+      const opt = el("label", "", "flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;cursor:pointer;font-size:12px");
+      opt.className = "spm-style-opt";
+      opt.title = text;
+      const rb = el("input"); rb.type = "radio"; rb.name = `spm-${d.key}`; rb.value = value; rb.className = "spm-visually-hidden";
+      rb.checked = settings()[d.key] === value;
+      rb.addEventListener("change", () => { if (rb.checked) { setSetting(d.key, value); box.querySelectorAll(".spm-style-opt").forEach((o) => o.classList.toggle("spm-on", o.contains(rb))); } });
+      opt.classList.toggle("spm-on", rb.checked);
+      const thumb = el("span", "", `position:relative;display:block;width:46px;height:22px;border:1px solid ${C.border};border-radius:3px;background:#fff`);
+      for (const [top, right] of STYLE_PREVIEW[value] || []) thumb.append(el("span", "", `position:absolute;left:4px;right:${right}px;top:${top}px;height:2px;background:#9fb3c2`));
+      if (value === "metric") thumb.append(el("span", "", `position:absolute;right:0;top:0;bottom:0;width:11px;border-left:1px solid ${C.border};background:#f4f6f8`));
+      opt.append(rb, thumb, el("span", names[value] || text));
+      box.append(opt);
+    }
+    const wrap = el("div");
+    wrap.append(box);
+    return wrap;
+  };
+  // Flag when empty: the master switch, then the fields as chips (click: on/off; ×: remove your own)
+  const requiredFieldsBox = () => {
+    const box = el("div", "", "padding:4px 0 2px;border-top:1px solid #f0f3f5");
+    box.className = "spm-required-fields";
+    const save = (list) => {
+      setSetting("cardFields", list.map(({ field, label, icon, on, builtIn }) => ({ field, label, icon, on, builtIn: !!builtIn })));
+      for (const k of Object.keys(cardInfo)) delete cardInfo[k];
+      absentFields.clear();
+      box.replaceWith(requiredFieldsBox());
+    };
+    const d = SETTINGS.find((x) => x.key === "missing");
+    box.append(switchRow(d));
+    const list = allCardFields();
+    const chips = el("div", "", "display:flex;flex-wrap:wrap;gap:5px;padding:4px 0 2px 36px");
+    list.forEach((m, i) => {
+      const chip = el("label", "", `display:inline-flex;align-items:center;gap:4px;border:1px solid ${C.border};border-radius:12px;padding:1px 8px 1px 2px;font-size:12px;cursor:pointer`);
+      chip.className = "spm-chip" + (m.on === false ? " spm-chip-off" : "");
+      chip.dataset.field = m.field;
+      chip.title = `${m.label || m.field} (field ${m.field}): ${m.on === false ? "not flagged" : "flagged when empty"}. Click to switch.`;
+      const cb = el("input"); cb.type = "checkbox"; cb.className = "spm-visually-hidden"; cb.checked = m.on !== false;
+      cb.addEventListener("change", () => { list[i] = { ...m, on: cb.checked }; save(list); });
+      chip.append(cb, el("span", m.icon, `display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 3px;border-radius:9px;` +
+        `background:${m.on === false ? C.muted : C.red};color:#fff;font:700 9.5px ${FONT}`), el("span", m.label || m.field));
+      if (!m.builtIn) {
+        const x = smallButton("×", (e) => { e.preventDefault(); list.splice(i, 1); save(list); });
+        x.title = `Remove ${m.label || m.field}`;
+        x.style.cssText = "border:0;background:none;padding:0 0 0 2px;color:inherit;cursor:pointer;font-size:13px;line-height:1";
+        chip.append(x);
+      }
+      chips.append(chip);
+    });
+    const form = el("div", "", "display:none;gap:4px;align-items:center;padding:4px 0 0 36px");
+    form.className = "spm-add-field";
+    const plus = smallButton("+ Field", () => { form.style.display = "flex"; plus.style.display = "none"; inField.focus(); });
+    plus.style.cssText = `border:1px dashed ${C.border};border-radius:12px;background:none;padding:1px 8px;font-size:12px;color:${C.original};cursor:pointer`;
+    chips.append(plus);
+    const inField = el("input", "", "width:6.5em;padding:2px 5px;font-size:12px"); inField.placeholder = "field name"; inField.className = "spm-input";
+    const inIcon = el("input", "", "width:3em;padding:2px 5px;font-size:12px"); inIcon.placeholder = "Ep"; inIcon.maxLength = 2; inIcon.className = "spm-input";
+    const inLabel = el("input", "", "width:6em;padding:2px 5px;font-size:12px"); inLabel.placeholder = "label"; inLabel.className = "spm-input";
+    const msg = el("div", "", `color:${C.red};font-size:11px;padding-left:36px`);
+    const addBtn = smallButton("Add", () => {
+      const field = inField.value.trim(), icon = inIcon.value.trim(), label = inLabel.value.trim() || field;
+      if (!FIELD_RE.test(field)) { msg.textContent = "Field: letters, digits and underscores only, starting with a letter."; return; }
+      if (!icon) { msg.textContent = "Give it a letter or two for the tag."; return; }
+      if (list.some((m) => m.field === field)) { msg.textContent = `"${field}" is already in the list.`; return; }
+      list.push({ field, label, icon, on: true });
+      save(list);
+    });
+    form.append(inField, inIcon, inLabel, addBtn);
+    box.append(chips, form, msg);
+    return box;
+  };
+  const capacityGroup = () => {
+    const box = el("div");
+    const row = el("label", "", "display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid #f0f3f5");
+    row.dataset.key = "capacity";
+    const cap = el("input", "", "width:4em;padding:2px 6px;font-size:12px;text-align:right"); cap.type = "number"; cap.min = "1"; cap.step = "1";
+    cap.className = "spm-input"; cap.value = String(capacity());
+    cap.addEventListener("change", () => { const v = Number(cap.value); if (v > 0) setSetting("capacity", v); else cap.value = String(capacity()); });
+    row.append(el("span", "Per person", "flex:1"), cap, el("span", "pts", `color:${C.muted}`),
+      infoDot("One person's capacity for a sprint. Cards and their size bars are measured against it, and so are the totals when one person is selected.", "Per person"));
+    let team = null;
+    try { team = window.top.__spmTeamCap || null; } catch {}
+    const trow = el("div", "", "display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid #f0f3f5");
+    trow.dataset.key = "teamCapacity";
+    const what = !team ? "shown on a single-sprint board" : team.why === "sprint" ? `from the sprint · ${team.cap} pts`
+      : team.why === "estimate" ? `estimated · ${team.people} × ${capacity()} = ${team.cap} pts` : team.why === "selected" ? `${team.people} selected · ${team.cap} pts` : `one person · ${team.cap} pts`;
+    trow.append(el("span", "Team", "flex:1"), el("span", what, `color:${C.muted};font-size:12px`),
+      infoDot("The sprint total and column totals are measured against the team's pooled capacity: the sprint record's capacity field, or an estimate of people × per-person capacity. With people selected in the board's filter, their capacities instead.", "Team"));
+    box.append(row, trow);
+    return box;
+  };
+  // Problems: one banner when there are any; Details opens the list with Copy details
+  const healthSection = () => {
+    const list = healthList(), problems = list.filter((x) => x.level === "problem");
+    if (!list.length) return null;
+    const box = el("div", "", problems.length
+      ? "margin:0 12px 8px;background:#fff4d6;border:1px solid #f0d58a;color:#6b4700;border-radius:5px;padding:5px 8px;font-size:12px"
+      : `margin:0 12px 8px;background:#f4f6f8;border:1px solid ${C.line};color:${C.muted};border-radius:5px;padding:5px 8px;font-size:12px`);
+    box.className = "spm-health";
+    const head = el("div", "", "display:flex;gap:6px;align-items:center");
+    head.append(el("span", problems.length ? `⚠ ${problems.length} problem${problems.length === 1 ? "" : "s"} on this page` : `ℹ ${list.length} note${list.length === 1 ? "" : "s"} on this page`, "flex:1"));
+    const details = el("div", "", "display:none;margin-top:5px");
+    const toggle = smallButton("Details", () => { const open = details.style.display === "none"; details.style.display = open ? "block" : "none"; toggle.textContent = open ? "Hide" : "Details"; });
+    toggle.style.cssText = "border:0;background:none;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font-size:12px";
+    head.append(toggle);
+    for (const x of list) {
+      const row = el("div", "", "display:flex;gap:6px;padding:2px 0;line-height:1.35");
+      row.append(el("span", x.level === "problem" ? "⚠" : "ℹ", "flex:0 0 auto"), el("span", x.msg));
+      details.append(row);
+    }
+    const copy = smallButton("Copy details", () => {
+      const text = [`Sprint Plan Mode v${VERSION}`, `Page: ${location.pathname}`, ...list.map((x) =>
+        `${x.level === "problem" ? "Problem" : "Note"} (${x.where}, ${new Date(x.at).toLocaleTimeString()}): ${x.msg}`)].join("\n");
+      (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => { copy.textContent = "Copied"; }, () => { window.prompt("Copy these details:", text); });
+    });
+    copy.style.marginTop = "4px";
+    details.append(copy, Object.assign(el("div", "Also in the browser console (F12) as [Sprint Plan Mode] warnings."), { className: "spm-hint" }));
+    box.append(head, details);
+    return box;
+  };
+  const openSettings = () => {
+    const open = document.getElementById("sn-spm-settings");
+    if (open) { open.remove(); return; }
+    ensureStyles();
+    const panel = el("div", "", "position:fixed;bottom:66px;right:22px;z-index:2147483647;width:340px;max-height:calc(100vh - 90px);overflow-y:auto;" +
+      "padding:0;border-radius:8px");
+    panel.id = "sn-spm-settings";
+    panel.className = "spm-ui spm-box";
+    const head = el("div", "", "display:flex;align-items:center;gap:8px;padding:10px 12px 8px");
+    const close = smallButton("✕", () => panel.remove());
+    close.setAttribute("aria-label", "Close settings");
+    head.append(el("b", "Sprint Plan Mode", "flex:1;font-size:14px"), el("span", `v${VERSION}`, `font-size:11px;color:${C.muted}`), close);
+    panel.appendChild(head);
+    const health = healthSection();
+    if (health) panel.appendChild(health);
+    const tabs = el("div", "", `display:flex;gap:16px;padding:0 12px;border-bottom:1px solid ${C.line}`);
+    tabs.setAttribute("role", "tablist");
+    const body = el("div", "", "padding:6px 12px 4px;min-height:250px");
+    let current = sessionStorage.getItem(KEY_TAB) || "cards";
+    if (!TABS.some((t) => t.id === current)) current = "cards";
+    const show = (id) => {
+      current = id;
+      sessionStorage.setItem(KEY_TAB, id);
+      for (const t of tabs.children) { const on = t.dataset.tab === id; t.classList.toggle("spm-tab-on", on); t.setAttribute("aria-selected", String(on)); }
+      body.replaceChildren();
+      const tab = TABS.find((t) => t.id === id);
+      body.dataset.tab = id;
+      for (const [title, keys] of tab.groups) {
+        if (title) body.append(el("div", title, `font-size:11px;font-weight:700;color:${C.muted};text-transform:uppercase;letter-spacing:.05em;margin:8px 0 5px`));
+        for (const k of keys) {
+          if (k === "@capacity") { body.append(capacityGroup()); continue; }
+          const d = SETTINGS.find((x) => x.key === k);
+          if (!d) continue;
+          body.append(d.type === "choice" ? styleRow(d) : k === "missing" ? requiredFieldsBox() : switchRow(d));
+        }
+      }
+    };
+    for (const t of TABS) {
+      const b = el("button", t.title, "border:0;background:none;padding:6px 0;font:600 13px inherit;cursor:pointer;border-bottom:2px solid transparent");
+      b.type = "button";
+      b.className = "spm-tab";
+      b.dataset.tab = t.id;
+      b.setAttribute("role", "tab");
+      b.addEventListener("click", () => show(t.id));
+      tabs.append(b);
+    }
+    panel.append(tabs, body);
+    const foot = el("div", "", `display:flex;padding:6px 12px 10px;font-size:11px;color:${C.muted}`);
+    const help = el("a", "Help", `margin-left:auto;color:${C.original}`);
+    help.href = "https://github.com/cozmomk/playground/tree/main/servicenow-sprint-plan-mode#readme";
+    help.target = "_blank";
+    help.rel = "noopener noreferrer";
+    foot.append(el("span", "Saved in this browser"), help);
+    panel.append(foot);
+    document.body.appendChild(panel);
+    show(current);
+  };
+
+  const ensureToggle = () => {
+    if (window !== window.top || !document.body) return;
+    if (!document.getElementById("sn-spm-controls")) {
+      ensureStyles();
+      document.getElementById("sn-spm-toggle-v2")?.remove();   // pre-3.4 standalone button
+      const wrap = el("div", "", "position:fixed;bottom:18px;right:22px;z-index:2147483647;display:flex;gap:6px;align-items:center");
+      wrap.id = "sn-spm-controls";
+      const gear = document.createElement("button");
+      gear.id = "sn-spm-gear";
+      gear.type = "button";
+      gear.textContent = "⚙";
+      gear.title = "Sprint Plan Mode settings: choose what's shown";
+      gear.style.cssText = `width:34px;height:34px;border-radius:50%;border:0;color:#fff;background:${C.navy};` +
+        `font:17px ${FONT};cursor:pointer;box-shadow:0 4px 14px rgba(3,45,66,.3)`;
+      gear.addEventListener("click", (e) => { if (e.isTrusted) openSettings(); });
+      const btn = document.createElement("button");
+      btn.id = "sn-spm-toggle-v2";
+      btn.type = "button";
+      btn.style.cssText = `padding:8px 16px;border-radius:18px;border:0;color:#fff;font:600 13px ${FONT};` +
+        "cursor:pointer;box-shadow:0 4px 14px rgba(3,45,66,.3)";
+      btn.addEventListener("click", (e) => {
+        if (!e.isTrusted) return log("ignored a scripted click on the toggle button");
+        toggle("button");
+      });
+      wrap.append(gear, btn);
+      document.body.appendChild(wrap);
+    }
+    const btn = document.getElementById("sn-spm-toggle-v2");
+    btn.textContent = isOn() ? "● Sprint Plan Mode: ON" : "○ Sprint Plan Mode: OFF";
+    btn.style.backgroundColor = isOn() ? C.copy : C.navy;
+  };
+
+  function toggle(source) {
+    setOn(!isOn());
+    resetWf();
+    handledKey = null;
+    clearInterval(countdown);
+    log("mode", isOn() ? "ON" : "OFF", "via", source);
+    ensureToggle();
+    if (!isOn()) cleanupUi();
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (e.isTrusted && e.altKey && e.shiftKey && e.code === "KeyS") { e.preventDefault(); toggle("Alt+Shift+S"); }
+  }, true);
+
+  // ---- ServiceNow helpers --------------------------------------------------
+  const gf = () => W.g_form;
+
+  const onStoryForm = () => {
+    const g = gf();
+    try { return g && g.getTableName && g.getTableName() === CFG.table; } catch { return false; }
+  };
+
+  const recordId = () => {
+    try { return (gf().getUniqueValue && gf().getUniqueValue()) || ""; } catch { return ""; }
+  };
+  const storyNumber = () => (gf().getValue("number") || "").trim();
+
+  const updateButton = () =>
+    document.getElementById("sysverb_update") || document.getElementById("sysverb_update_bottom");
+
+  const findCopyLink = () =>
+    Array.from(document.querySelectorAll("a, button, input[type=button], input[type=submit]"))
+      .find((el) => CFG.copyLinkText.includes((el.textContent || el.value || "").trim().toLowerCase()));
+
+  const setClosedState = () => {
+    const sel = gf().getControl("state");
+    if (!sel || !sel.options) return false;
+    for (const label of CFG.closedStateLabels) {
+      const opt = Array.from(sel.options).find((o) => o.text.trim().toLowerCase() === label);
+      if (opt) {
+        const from = sel.options[sel.selectedIndex]?.text.trim() || "(empty)";
+        gf().setValue("state", opt.value);
+        highlight(sel, "green");
+        return { from, to: opt.text.trim() };
+      }
+    }
+    return false;
+  };
+
+  // Table API call using the session token ServiceNow exposes as g_ck
+  const api = async (path) => {
+    const r = await fetch(path, {
+      credentials: "same-origin",
+      headers: { Accept: "application/json", "X-UserToken": W.g_ck || "" }
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status} for ${path}`);
+    return (await r.json()).result;
+  };
+
+  // "BA 2026-12-14" -> "BA 2026-12-28"
+  const nameplus14 = (label) => {
+    const m = (label || "").trim().match(/^(.*?)(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    const d = new Date(Date.UTC(+m[2], +m[3] - 1, +m[4] + 14));
+    return m[1] + d.toISOString().slice(0, 10);
+  };
+
+  // Next sprint = same assignment group, earliest start_date after the current one.
+  // Fallback: sprint whose name is the current name's date + 14 days.
+  const findNextSprint = async () => {
+    const curId = gf().getValue(CFG.sprintField);
+    const curName = gf().getDisplayBox(CFG.sprintField)?.value || "";
+    const F = "sys_id,short_description,start_date,end_date,assignment_group";
+
+    if (curId) {
+      const cur = await api(`/api/now/table/rm_sprint/${curId}?sysparm_fields=${F}&sysparm_exclude_reference_link=true`);
+      if (cur && cur.start_date) {
+        let q = `start_date>${cur.start_date}^ORDERBYstart_date`;
+        if (cur.assignment_group) q = `assignment_group=${cur.assignment_group}^` + q;
+        const next = await api(`/api/now/table/rm_sprint?sysparm_query=${encodeURIComponent(q)}&sysparm_limit=1&sysparm_fields=${F}&sysparm_exclude_reference_link=true`);
+        if (next && next[0]) return { id: next[0].sys_id, name: next[0].short_description, from: curName };
+      }
+    }
+    const guess = nameplus14(curName);
+    if (guess) {
+      const hit = await api(`/api/now/table/rm_sprint?sysparm_query=${encodeURIComponent("short_description=" + guess)}&sysparm_limit=1&sysparm_fields=${F}`);
+      if (hit && hit[0]) return { id: hit[0].sys_id, name: hit[0].short_description, from: curName };
+    }
+    return null;
+  };
+
+  // ---- Required fields (outlined red when empty; never blocks) --------------
+  // A field can be dismissed per story ("not needed"), e.g. stories without a project.
+  const KEY_DISMISS = "sn_spm_dismissed";
+  const INSTANCE = Math.random().toString(36).slice(2);   // this page's script run
+  const getDismissed = () => { try { return JSON.parse(localStorage.getItem(KEY_DISMISS)) || {}; } catch { return {}; } };
+  const isDismissed = (num, f) => !!getDismissed()[`${num}:${f}`];
+  const dismissField = (num, f) => {
+    const d = getDismissed();
+    d[`${num}:${f}`] = Date.now();
+    const keys = Object.keys(d).sort((a, b) => d[b] - d[a]).slice(0, 300);   // keep the newest 300
+    localStorage.setItem(KEY_DISMISS, JSON.stringify(Object.fromEntries(keys.map((k) => [k, d[k]]))));
+    checkRequired();
+  };
+  const apiValues = {};   // sys_id -> values of required fields that aren't on this form view
+  const checkRequired = () => {
+    ensureStyles();   // red outlines need the stylesheet in this form's own document
+    const g = gf();
+    const num = storyNumber();
+    const missing = [];   // { f, label }
+    const offForm = [];
+    for (const f of CFG.requiredFields) {
+      let ctl = null, label = f;
+      try { ctl = g.getDisplayBox(f) || g.getControl(f); } catch {}
+      try { label = (g.getLabelOf(f) || f).trim(); } catch {}
+      if (ctl) {
+        const empty = !String(g.getValue(f) || "").trim() && !isDismissed(num, f);
+        ctl.classList.toggle("sn-spm-missing", empty);
+        if (empty) missing.push({ f, label });
+      } else {
+        offForm.push(f);
+      }
+    }
+    // Fields not on this form view: read the saved record once
+    const id = recordId();
+    if (offForm.length && id && id !== "-1") {
+      if (!apiValues[id]) {
+        apiValues[id] = "loading";
+        api(`/api/now/table/${CFG.table}/${id}?sysparm_fields=${offForm.join(",")}&sysparm_exclude_reference_link=true`)
+          .then((r) => { apiValues[id] = r || {}; })
+          .catch((e) => { apiValues[id] = { _error: e.message }; });
+      } else if (typeof apiValues[id] === "object" && !apiValues[id]._error) {
+        for (const f of offForm) {
+          if (!String(apiValues[id][f] || "").trim() && !isDismissed(num, f)) {
+            missing.push({ f, label: `${f[0].toUpperCase()}${f.slice(1)} (not on this form view)` });
+          }
+        }
+      }
+    }
+    const noteId = isRefFrame() ? "sn-spm-missing-ref" : "sn-spm-missing-main";
+    const note = H().getElementById(noteId);
+    if (!missing.length) { note?.remove(); return; }
+    const text = `${num}:${missing.map((m) => m.f).join(",")}`;
+    if (note && note.dataset.text === text && note.dataset.inst === INSTANCE) return;
+    const n = dockBox(noteId, true);
+    const doc = H();
+    n.dataset.text = text;
+    n.dataset.inst = INSTANCE;
+    n.replaceChildren(mk(doc, "span", `⚠ ${num} is missing `));
+    for (const m of missing) {
+      const chip = mk(doc, "span", "", "display:inline-flex;align-items:center;gap:4px;margin:2px 6px 2px 0;" +
+        `padding:1px 4px 1px 8px;border:1px solid #e3b4b4;border-radius:10px;background:#fff`);
+      chip.appendChild(mk(doc, "b", m.label));
+      const x = smallButton("✕ not needed", () => dismissField(num, m.f), doc);
+      x.style.cssText = "border:0;background:none;padding:0 4px;color:#7f1d1d;font-size:11px;cursor:pointer";
+      x.title = `${m.label} isn't needed on ${num}: stop flagging it`;
+      chip.appendChild(x);
+      n.appendChild(chip);
+    }
+    n.appendChild(mk(doc, "div", "Fill these in before saving, or mark them not needed. This never blocks saving.",
+      "font-size:12px;margin-top:2px"));
+  };
+
+  // A "Copy Story" button in the form header, next to Update (the real one is in a menu)
+  const addCopyButton = (onClick) => {
+    if (document.getElementById("sn-spm-copy-btn")) return;
+    const b = document.createElement("button");
+    b.id = "sn-spm-copy-btn";
+    b.type = "button";
+    b.textContent = "Copy Story";
+    const upd = updateButton();
+    b.className = upd ? upd.className.replace(/\baction_context\b/g, "") : "btn btn-default";
+    b.style.setProperty("margin-right", "4px");
+    highlight(b, "yellow");
+    b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); onClick(); });
+    if (upd && upd.parentNode) upd.parentNode.insertBefore(b, upd);
+    else { b.style.cssText += ";position:fixed;top:8px;right:8px;z-index:2147483647"; document.body.appendChild(b); }
+  };
+
+  // ---- Side-by-side view + label bars -------------------------------------
+  // COPY (complete: work that was done) is always on the LEFT, ORIGINAL (work planned) on the
+  // RIGHT. Whichever story this form is stays editable; the other one loads in a reference panel.
+  const ROLE = {
+    COPY: { color: C.copy, tag: "COPY", title: "Complete — work that was done", side: "left" },
+    ORIGINAL: { color: C.original, tag: "ORIGINAL", title: "Work planned", side: "right" }
+  };
+  const KEY_SPLIT = "sn_spm_split";   // "0" = user hid the side-by-side view (this tab)
+  const splitWanted = () => CFG.sideBySide && settings().sideBySide && sessionStorage.getItem(KEY_SPLIT) !== "0";
+  const isRefFrame = () => {
+    try { return !!window.frameElement && window.frameElement.id === "sn-spm-ref-frame"; } catch { return false; }
+  };
+  const quoted = (t) => (t ? ` "${t}"` : "");
+
+  const cardHead = (role, num, sd, extra, doc = document) => {
+    const h = mk(doc, "div"); h.className = "spm-head";
+    const tag = mk(doc, "span", ROLE[role].tag); tag.className = "spm-tag";
+    const title = mk(doc, "span", ROLE[role].title); title.className = "spm-title";
+    const sub = mk(doc, "span", `${num}${quoted(sd)}`); sub.className = "spm-sub"; sub.title = sub.textContent;
+    h.append(tag, title, sub);
+    if (extra) h.appendChild(extra);
+    return h;
+  };
+
+  // ServiceNow's story popup: the dialog (or first positioned box) holding this frame
+  const popupNode = () => {
+    try {
+      const fe = window.frameElement;
+      if (!fe) return null;
+      const pw = fe.ownerDocument.defaultView;
+      for (let n = fe.parentElement; n && n !== fe.ownerDocument.body; n = n.parentElement) {
+        if (n.matches(".modal-dialog, [role=dialog]")) return n;
+        const pos = pw.getComputedStyle(n).position;
+        if (pos === "fixed" || pos === "absolute") return n;
+      }
+    } catch {}
+    return null;
+  };
+
+  // Move ServiceNow's popup to its half of the board and return where the second one goes.
+  // The popup's own style and size are kept on the element, so later pages can restore them.
+  const placePopups = (mainSide) => {
+    const pop = popupNode();
+    if (!pop) return null;
+    const pd = pop.ownerDocument;
+    const pw = pd.defaultView;
+    if (pop.dataset.snSpmCss === undefined) {
+      const r = pop.getBoundingClientRect();
+      pop.dataset.snSpmCss = pop.style.cssText;
+      pop.dataset.snSpmRect = JSON.stringify({ top: r.top, width: r.width, height: r.height });
+    }
+    const r0 = JSON.parse(pop.dataset.snSpmRect);
+    sessionStorage.setItem(KEY_GEO, JSON.stringify(r0));
+    const W = pw.innerWidth, gap = 16;
+    const w = Math.min(r0.width, (W - 3 * gap) / 2);
+    const leftX = Math.max(gap, W / 2 - gap / 2 - w);
+    const rightX = W / 2 + gap / 2;
+    pop.style.cssText = pop.dataset.snSpmCss +
+      `;position:fixed !important;left:${leftX}px !important;top:${r0.top}px !important;` +
+      `width:${w}px !important;height:${r0.height}px !important;margin:0 !important;` +
+      "transform:none !important;max-width:none !important";
+    if (mainSide === "right") pop.style.setProperty("left", `${rightX}px`, "important");
+    // ServiceNow's popup sits in a full-board layer (div.modal, position:fixed, z-index 1060).
+    // The second popup goes inside that layer, so it is drawn on top of the board like the
+    // first one and ServiceNow treats it as part of the popup (focus, clicks).
+    let layer = null, zMax = 0;
+    for (let n = pop.parentElement; n && n !== pd.body; n = n.parentElement) {
+      const cs = pw.getComputedStyle(n);
+      const z = parseInt(cs.zIndex, 10);
+      if (Number.isFinite(z)) zMax = Math.max(zMax, z);
+      if (!layer && cs.position === "fixed") layer = n;
+    }
+    return { pd, layer, x: mainSide === "left" ? rightX : leftX, top: r0.top, w, h: r0.height,
+      z: layer ? 1 : Math.max(zMax, 1050) + 1 };
+  };
+  const restorePopups = (doc) => {
+    try {
+      for (const n of doc.querySelectorAll("[data-sn-spm-css]")) {
+        n.style.cssText = n.dataset.snSpmCss;
+        delete n.dataset.snSpmCss;
+        delete n.dataset.snSpmRect;
+      }
+    } catch {}
+  };
+
+  // The second popup lives in the board's document; it is removed when its story frame stops
+  // checking in (popup closed) or when the mode is turned off.
+  // ---- Copy deleted: keep the original open --------------------------------------
+  // Deleting the copy closes ServiceNow's popup layer, which also holds the second popup
+  // (the original). The board frame notices, checks with ServiceNow that the copy is really
+  // gone, and reopens the original on its own, where ServiceNow's popup usually sits.
+  const KEY_GEO = "sn_spm_popup_geo";
+  const isBoardFrame = () => {
+    try { return !onStoryForm() && (location.pathname.includes("vtb.do") || !!document.querySelector(".sn-vtb, .sn-vtb-body")); }
+    catch { return false; }
+  };
+  const openSolo = (wf, note) => {
+    document.getElementById("sn-spm-solo-popup")?.remove();
+    ensureStyles();
+    const geo = JSON.parse(sessionStorage.getItem(KEY_GEO) || "null") ||
+      { top: 30, width: Math.min(900, innerWidth - 40), height: innerHeight - 60 };
+    const w = Math.min(geo.width, innerWidth - 32);
+    const sp = mk(document, "div", "",
+      `position:fixed;left:${Math.max(16, (innerWidth - w) / 2)}px;top:${geo.top}px;width:${w}px;height:${geo.height}px;` +
+      "z-index:1061;display:flex;flex-direction:column;gap:8px;background:#fff;border-radius:4px;" +
+      "box-shadow:0 5px 15px rgba(0,0,0,.45);overflow:hidden");
+    sp.id = "sn-spm-solo-popup";
+    sp.className = "spm-ui";
+    const head = mk(document, "div", "", "margin:8px 8px 0"); head.className = "spm-card";
+    head.style.setProperty("--spm-c", ROLE.ORIGINAL.color);
+    const tools = mk(document, "span", "", "display:flex;gap:8px;align-items:center");
+    const hint = mk(document, "span", note); hint.className = "spm-hint";
+    const x = smallButton("✕ Close", () => sp.remove());
+    tools.append(hint, x);
+    head.appendChild(cardHead("ORIGINAL", wf.orig, wf.origSd, tools));
+    const f = mk(document, "iframe", "", "flex:1;border:0;width:100%;background:#fff");
+    f.id = "sn-spm-solo-frame";
+    f.src = `/${CFG.table}.do?sys_id=${encodeURIComponent(wf.origId)}` + (wf.view ? `&sysparm_view=${encodeURIComponent(wf.view)}` : "");
+    sp.append(head, f);
+    document.body.appendChild(sp);
+  };
+  let rescueBusy = false;
+  const rescueOriginal = () => {
+    if (rescueBusy || !document.body || !isBoardFrame()) return;
+    const wf = getWf();
+    if (wf.step !== "COPY_OPEN" || !wf.copyDeleted || !wf.origId) return;
+    const rp = document.getElementById("sn-spm-ref-popup");
+    if (rp && Date.now() - Number(rp.dataset.beat || 0) < 1500) return;   // the copy's popup is still up
+    rescueBusy = true;
+    const finish = (deleted) => {
+      rescueBusy = false;
+      const w = getWf();
+      if (!deleted) { setWf({ ...w, copyDeleted: false, deleting: null }); return; }   // copy still exists
+      rp?.remove();
+      restorePopups(document);
+      unmarkCopied(w.orig);   // no copy any more: it may be copied again
+      logEvent(`${w.copyNum || "The copy"} deleted (Delete pressed on the COPY)`, `deleted:${w.copyNum}`);
+      const note = w.origDone
+        ? "copy deleted — this was already saved with the next sprint; change Sprint back if it isn't rolling over"
+        : "copy deleted — kept open, unchanged";
+      logEvent(`${w.orig} kept open after the copy was deleted` + (w.origDone ? " (it was already saved with the next sprint)" : ""));
+      resetWf();
+      openSolo(w, note);
+    };
+    api(`/api/now/table/${CFG.table}/${wf.copyId}?sysparm_fields=sys_id`)
+      .then((r) => finish(!r || !r.sys_id))
+      .catch((err) => finish(/HTTP 404/.test(err.message)));
+  };
+
+  const reapRefPopup = (force) => {
+    const rp = document.getElementById("sn-spm-ref-popup");
+    if (!rp) return;
+    if (force || Date.now() - Number(rp.dataset.beat || 0) > 4000) {
+      rp.remove();
+      restorePopups(document);
+    }
+  };
+  let refDoc = null;   // board document holding our second popup
+  const beatRefPopup = () => {
+    const rp = refDoc && refDoc.getElementById("sn-spm-ref-popup");
+    if (rp) rp.dataset.beat = String(Date.now());
+  };
+  const removeSplit = () => {
+    const pop = popupNode();
+    const pd = (pop && pop.ownerDocument) || refDoc;
+    if (pd) {
+      pd.getElementById("sn-spm-ref-popup")?.remove();
+      restorePopups(pd);
+    }
+    refDoc = null;
+  };
+  const addSplit = (role, other) => {
+    const place = placePopups(ROLE[role].side);
+    if (!place) {   // not in a ServiceNow popup (e.g. a full-page form): nothing to place
+      if (window.frameElement) warnOnce("popup", "Story popup (.modal-dialog / role=dialog) not found; side-by-side view skipped");
+      return;
+    }
+    const { pd } = place;
+    refDoc = pd;
+    ensureStyles(pd);
+    let rp = pd.getElementById("sn-spm-ref-popup");
+    if (rp && rp.dataset.sysId !== other.id) { rp.remove(); rp = null; }
+    if (!rp) {
+      rp = mk(pd, "div");
+      rp.id = "sn-spm-ref-popup";
+      rp.className = "spm-ui";
+      rp.dataset.sysId = other.id;
+      const head = mk(pd, "div", "", "margin:8px 8px 0"); head.className = "spm-card";
+      head.style.setProperty("--spm-c", ROLE[other.role].color);
+      const ro = mk(pd, "span", "reference"); ro.className = "spm-hint";
+      head.appendChild(cardHead(other.role, other.num, other.sd, ro, pd));
+      const f = mk(pd, "iframe", "", "flex:1;border:0;width:100%;background:#fff");
+      f.id = "sn-spm-ref-frame";
+      let view = "";
+      try { view = gf().getViewName() || ""; } catch {}
+      view = view || new URLSearchParams(location.search).get("sysparm_view") ||
+        document.getElementById("sysparm_view")?.value || "";
+      f.src = `/${CFG.table}.do?sys_id=${encodeURIComponent(other.id)}` + (view ? `&sysparm_view=${encodeURIComponent(view)}` : "");
+      rp.append(head, f);
+    }
+    const host = place.layer || pd.body;
+    if (rp.parentElement !== host) host.appendChild(rp);
+    rp.style.cssText = `position:fixed;left:${place.x}px;top:${place.top}px;width:${place.w}px;height:${place.h}px;` +
+      `z-index:${place.z};display:flex;flex-direction:column;gap:8px;background:#fff;border-radius:4px;` +
+      "box-shadow:0 5px 15px rgba(0,0,0,.45);overflow:hidden";
+    rp.dataset.beat = String(Date.now());
+  };
+
+  // ---- Condensed view ------------------------------------------------------------
+  // Hides fields outside CFG.condensedFields and brings Work notes and Enhancement up under
+  // Description. Everything is put back with "Show all fields", when the mode is turned off,
+  // or when the page leaves. Applies to both popups.
+  const KEY_CONDENSED = "sn_spm_condensed";   // "0" = show all fields (this tab)
+  const condensedWanted = () => {
+    const tab = sessionStorage.getItem(KEY_CONDENSED);   // this tab's "Show all fields" / "Condensed view"
+    return tab === null ? !!settings().condensed : tab !== "0";
+  };
+  let condensed = null;   // { hidden: [[node, display, prio]], moved: Map(field -> [node, parent, next]) }
+
+  // The box (label + input) of a field. Normal fields have a container "element.rm_story.<field>";
+  // Work notes on this form sits in the activity area of the Notes tab without one, so for it we
+  // walk up from its input to the smallest box that also holds its label.
+  const fieldBox = (f) => {
+    const byId = document.getElementById(`element.${CFG.table}.${f}`);
+    if (byId) return byId;
+    let ctl = null, label = "";
+    try { ctl = gf().getControl(f); label = (gf().getLabelOf(f) || "").trim().toLowerCase(); } catch {}
+    if (!ctl || !label) return null;
+    for (let n = ctl.parentElement; n && n !== document.body; n = n.parentElement) {
+      const hasLabel = [...n.querySelectorAll("label, .control-label, span, div")]
+        .some((x) => x.childElementCount === 0 && x.textContent.trim().toLowerCase().startsWith(label));
+      if (hasLabel) return n;
+    }
+    return null;
+  };
+  const descriptionBox = () => fieldBox("description") || fieldBox("short_description");
+
+  // Bring CFG.moveUnderDescription fields up under Description, in order. Runs on every check,
+  // so a field that appears later (Work notes loads after the form) is still moved.
+  const moveUp = () => {
+    const desc = descriptionBox();
+    if (!desc) return;
+    let after = desc;
+    for (const f of CFG.moveUnderDescription) {
+      let box = condensed.moved.get(f)?.[0];
+      if (!box) {
+        box = fieldBox(f);
+        if (!box || box === after || box.contains(desc) || desc.contains(box)) continue;
+        condensed.moved.set(f, [box, box.parentNode, box.nextSibling]);
+        if (box.style.display === "none") box.style.removeProperty("display");
+        log(`moved ${f} under Description`);
+      }
+      if (after.nextElementSibling !== box) after.after(box);
+      after = box;
+    }
+  };
+  const applyCondensed = () => {
+    if (condensed) { moveUp(); return; }
+    const prefix = `element.${CFG.table}.`;
+    const boxes = [...document.querySelectorAll(`[id^="${prefix}"]`)];
+    if (!boxes.length) return;
+    const keep = new Set(CFG.condensedFields);
+    condensed = { hidden: [], moved: new Map() };
+    for (const box of boxes) {
+      if (keep.has(box.id.slice(prefix.length))) continue;
+      condensed.hidden.push([box, box.style.getPropertyValue("display"), box.style.getPropertyPriority("display")]);
+      box.style.setProperty("display", "none", "important");
+    }
+    moveUp();
+  };
+  const restoreCondensed = () => {
+    if (!condensed) return;
+    for (const [node, parent, next] of [...condensed.moved.values()].reverse()) {
+      try { parent.insertBefore(node, next && next.parentNode === parent ? next : null); } catch {}
+    }
+    for (const [node, val, prio] of condensed.hidden) {
+      val ? node.style.setProperty("display", val, prio) : node.style.removeProperty("display");
+    }
+    condensed = null;
+  };
+
+  // ---- Enhancement details -------------------------------------------------
+  // When an Enhancement is selected, its short description is shown right under the field.
+  const enhCache = {};   // sys_id -> "short description" (or "" while loading)
+  const showEnhancementInfo = () => {
+    if (!document.body || !onStoryForm()) return;
+    const g = gf();
+    let id = "", dbox = null;
+    try { id = g.getValue("enhancement") || ""; dbox = g.getDisplayBox("enhancement"); } catch {}
+    let info = document.getElementById("sn-spm-enh-info");
+    if (!isOn() || !id || !dbox) { info?.remove(); return; }
+    if (enhCache[id] === undefined) {
+      enhCache[id] = "";
+      api(`/api/now/table/${CFG.enhancementTable}/${id}?sysparm_fields=number,short_description`)
+        .then((r) => { enhCache[id] = (r && r.short_description) || "(no short description)"; })
+        .catch(() => { enhCache[id] = "(details unavailable)"; });
+    }
+    const text = enhCache[id];
+    if (!text) return;
+    const anchor = dbox.closest(".input-group") || dbox;
+    if (!info) {
+      ensureStyles();
+      info = el("div", "", `margin-top:3px;font:13px ${FONT};color:${C.muted}`);
+      info.id = "sn-spm-enh-info";
+    }
+    if (info.previousElementSibling !== anchor) anchor.after(info);
+    if (info.textContent !== text) { info.textContent = text; info.title = `Enhancement: ${text}`; }
+  };
+
+  const syncCondensed = () => {
+    if (!document.body || !onStoryForm()) return;
+    isOn() && condensedWanted() ? applyCondensed() : restoreCondensed();
+  };
+  const condensedButton = () => {
+    const label = () => (condensedWanted() ? "Show all fields" : "Condensed view");
+    const b = smallButton(label(), () => {
+      sessionStorage.setItem(KEY_CONDENSED, condensedWanted() ? "0" : "1");
+      syncCondensed();
+      b.textContent = label();
+    });
+    b.title = "Switch between the condensed form and all fields (both popups)";
+    return b;
+  };
+
+  // ---- Notes on the copy ------------------------------------------------------
+  // The copy's notes go in the form's own Work notes field, which ServiceNow saves with Update.
+  // Only if the form view has no Work notes field does the label bar get a notes box, which is
+  // then saved as a work note through the Table API just before the Update goes through.
+  let noteBox = null;
+  let bypassSave = false;
+  const hasPending = () => !!(noteBox && noteBox.value.trim());
+
+  const apiPatch = async (id, body) => {
+    const r = await fetch(`/api/now/table/${CFG.table}/${id}`, {
+      method: "PATCH",
+      credentials: "same-origin",
+      headers: { Accept: "application/json", "Content-Type": "application/json", "X-UserToken": W.g_ck || "" },
+      body: JSON.stringify(body)
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  };
+  const saveNote = async (num) => {
+    if (!hasPending()) return true;
+    const note = noteBox.value.trim();
+    banner("saving your notes as a work note…");
+    try { await apiPatch(recordId(), { [CFG.notesField]: note }); } catch (err) {
+      banner(`your notes couldn't be saved (${err.message}), so nothing was saved. Try Update again.`);
+      return false;
+    }
+    logEvent(`${num} work note added (${note.length} characters)`);
+    noteBox.value = "";
+    return true;
+  };
+  const interceptUpdate = (num) => {
+    const upd = updateButton();
+    if (!upd || upd.dataset.snSpmIntercept) return;
+    upd.dataset.snSpmIntercept = "1";
+    upd.addEventListener("click", (e) => {
+      if (bypassSave || !isOn() || !hasPending()) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      saveNote(num).then((ok) => { if (!ok) return; bypassSave = true; upd.click(); bypassSave = false; });
+    }, { capture: true });
+  };
+  const NOTES_LABEL = "Notes on progress or actions taken";
+  const notesControl = () => { try { return gf().getControl(CFG.notesField); } catch { return null; } };
+  // Label bar for this form; role = what THIS form is; other = the reference panel's story
+  const showStory = (role, num, sd, other) => {
+    ensureStyles();
+    document.getElementById("sn-spm-card")?.remove();
+    const card = el("div", "", "margin:6px 8px");
+    card.id = "sn-spm-card";
+    card.className = "spm-ui spm-card";
+    card.style.setProperty("--spm-c", ROLE[role].color);
+
+    let toggleBtn = null;
+    if (other && other.id) {
+      const name = ROLE[other.role].tag.toLowerCase();
+      const label = () => (splitWanted() ? `Hide ${name}` : `Show ${name} side-by-side`);
+      toggleBtn = smallButton(label(), () => {
+        sessionStorage.setItem(KEY_SPLIT, splitWanted() ? "0" : "1");
+        splitWanted() ? addSplit(role, other) : removeSplit();
+        toggleBtn.textContent = label();
+      });
+    }
+    const tools = el("span", "", "display:flex;gap:6px");
+    tools.appendChild(condensedButton());
+    if (toggleBtn) tools.appendChild(toggleBtn);
+    card.appendChild(cardHead(role, num, sd, tools));
+
+    // The copy's notes: its own Work notes field, which can load a moment after the form, so
+    // it is looked for on every check (ensureCopyNotes) before falling back to a notes box.
+    copyNotes = role === "COPY" ? { num, card, since: Date.now() } : null;
+    document.body.prepend(card);
+    ensureCopyNotes();
+
+    if (other && other.id && splitWanted()) addSplit(role, other);
+    else removeSplit();
+  };
+
+  let copyNotes = null;   // { num, card, since } while the copy is open
+  const ensureCopyNotes = () => {
+    if (!copyNotes || isRefFrame() || !isOn()) return;
+    const wn = notesControl();
+    if (wn) {
+      if (!wn.dataset.snSpmNotes) {   // use the form's own Work notes field
+        wn.dataset.snSpmNotes = "1";
+        wn.placeholder = `${NOTES_LABEL} (Work notes, internal only)`;
+        highlight(wn, "yellow");
+      }
+      if (noteBox && !noteBox.value.trim()) {   // fallback box no longer needed
+        noteBox.closest(".spm-body")?.remove();
+        noteBox = null;
+      }
+      return;
+    }
+    if (noteBox || Date.now() - copyNotes.since < 6000) return;
+    warnOnce("notes", "Work notes field not found on the copy; showing the fallback notes box");
+    {
+        // Still no Work notes on this form view: offer a box that is saved as a work note on Update
+        const { num, card } = copyNotes;
+        const body = el("div"); body.className = "spm-body";
+        const lab = el("label"); lab.className = "spm-label"; lab.htmlFor = "sn-spm-notes";
+        lab.append(el("div", "Notes on progress"), el("div", "or actions taken"));
+        const col = el("div");
+        noteBox = el("textarea"); noteBox.className = "spm-input"; noteBox.id = "sn-spm-notes";
+        noteBox.placeholder = "What was done this sprint, what's left, blockers…";
+        const hint = el("div", "Saved as a Work note (internal only) when you click Update.", "margin-top:3px");
+        hint.className = "spm-hint";
+        col.append(noteBox, hint);
+        body.append(lab, col);
+        card.appendChild(body);
+        interceptUpdate(num);
+    }
+  };
+
+  // ---- The ORIGINAL in the second popup (copy step) --------------------------
+  // While the copy is open on the left, the original on the right moves to the next sprint and
+  // its Points follow the copy's. Its Save button keeps the popup open (Update acts as Save).
+  // Once it is saved there, the copy's Update finishes the rollover without moving it again.
+  const KEY_COPY_PTS = "sn_spm_copy_points";
+  const KEY_COPY_FIELDS = "sn_spm_copy_fields";   // the copy's CFG.syncToOriginal values
+
+  // Field values (with display values for reference fields) of the form in this frame
+  const readSyncFields = () => {
+    const g = gf(), out = {};
+    for (const f of CFG.syncToOriginal) {
+      try {
+        const value = String(g.getValue(f) || "");
+        const box = g.getDisplayBox && g.getDisplayBox(f);
+        out[f] = { value, display: (box && box.value) || value };
+      } catch {}
+    }
+    return out;
+  };
+  // Fill the original's empty fields from the copy. A field is only ever filled if it was empty
+  // when the original opened here, and is left alone once someone changes it by hand.
+  let origEmpty = null;
+  const lastSynced = {};
+  const fillFromCopy = (num, copy) => {
+    const g = gf();
+    if (!origEmpty) {
+      origEmpty = {};
+      for (const f of CFG.syncToOriginal) { try { origEmpty[f] = !String(g.getValue(f) || "").trim(); } catch {} }
+    }
+    for (const f of CFG.syncToOriginal) {
+      const c = copy && copy[f];
+      if (!origEmpty[f] || !c || !c.value) continue;
+      let cur = "";
+      try { cur = String(g.getValue(f) || ""); } catch { continue; }
+      if (cur === c.value) continue;
+      if (cur && cur !== lastSynced[f]) continue;   // changed by hand on the original: leave it
+      try {
+        const box = g.getDisplayBox && g.getDisplayBox(f);   // reference field: pass its display value too
+        box ? g.setValue(f, c.value, c.display) : g.setValue(f, c.value);
+      } catch { continue; }
+      lastSynced[f] = c.value;
+      highlight((g.getDisplayBox && g.getDisplayBox(f)) || g.getControl(f), "yellow");
+      let label = f;
+      try { label = (g.getLabelOf(f) || f).trim(); } catch {}
+      logEvent(`${num} ${label} set to ${c.display} from the copy (it was empty; not saved yet)`, `fill:${num}:${f}:${c.value}`);
+    }
+  };
+
+  let refHandled = null;
+  let lastSyncedPts = null;
+  const refFrameStep = (num) => {
+    const wf = getWf();
+    if (wf.step !== "COPY_OPEN" || num !== wf.orig) return;   // copy shown during the sprint step: view only
+    if (!wf.origDone) {
+      const copyPts = sessionStorage.getItem(KEY_COPY_PTS);
+      if (copyPts !== null && copyPts !== lastSyncedPts) {
+        if (String(gf().getValue(CFG.pointsField) || "") !== copyPts) gf().setValue(CFG.pointsField, copyPts);
+        highlight(gf().getControl(CFG.pointsField), "yellow");
+        lastSyncedPts = copyPts;
+      }
+      try { fillFromCopy(num, JSON.parse(sessionStorage.getItem(KEY_COPY_FIELDS) || "{}")); } catch {}
+    }
+    if (refHandled === num) return;
+    refHandled = num;
+    if (wf.origDone) return;   // saved here already: nothing more to change
+
+    const save = document.getElementById("sysverb_update_and_stay");
+    const upd = updateButton();
+    if (save) {
+      highlight(save, "yellow");
+      save.addEventListener("click", () => {
+        const w = getWf();
+        if (!isOn() || w.step !== "COPY_OPEN" || w.orig !== num) return;
+        const sprintName = gf().getDisplayBox(CFG.sprintField)?.value || "";
+        const pts = gf().getValue(CFG.pointsField) || "";
+        setWf({ ...w, origDone: true });
+        logEvent(`${num} saved with sprint ${sprintName} and ${pts || "no"} points (Save pressed on the ORIGINAL)`, `origsaved:${num}`);
+      }, { capture: true });
+      if (upd) {
+        upd.addEventListener("click", (e) => {   // Update would leave this popup: save instead
+          if (!isOn()) return;
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          save.click();
+        }, { capture: true });
+      }
+    }
+    findNextSprint()
+      .then((next) => {
+        if (!next) { highlight(gf().getDisplayBox(CFG.sprintField), "yellow"); return; }
+        gf().setValue(CFG.sprintField, next.id, next.name);
+        highlight(gf().getDisplayBox(CFG.sprintField), "green");
+        logEvent(`${num} sprint changed from ${next.from || "(empty)"} to ${next.name} (not saved yet)`, `sprint:${num}:${next.id}`);
+      })
+      .catch((err) => {
+        console.error(TAG, err);
+        highlight(gf().getDisplayBox(CFG.sprintField), "yellow");
+      });
+  };
+
+  // Copy frame: share the copy's points with the ORIGINAL popup, and update the instruction
+  // once the original has been saved there.
+  let copyFollowUpDone = false;
+  const copyStepTick = () => {
+    if (isRefFrame() || !onStoryForm()) return;
+    const wf = getWf();
+    if (wf.step !== "COPY_OPEN" || storyNumber() === wf.orig) return;
+    sessionStorage.setItem(KEY_COPY_PTS, String(gf().getValue(CFG.pointsField) || ""));
+    sessionStorage.setItem(KEY_COPY_FIELDS, JSON.stringify(readSyncFields()));
+    if (wf.origDone && !copyFollowUpDone) {
+      copyFollowUpDone = true;
+      banner(`click Update (yellow) on the COPY (left) to save and close it. That finishes ${wf.orig}.`);
+    }
+  };
+
+  // ---- Board cards: points badge + "Copy to next sprint" ----------------------
+  // Runs in the board frame. Cards are found by their STRY number text, so it doesn't depend on
+  // the board's markup. Points: double-click to edit, Enter saves to the story, Esc cancels.
+  // The ⇥ icon opens the card and starts Copy Story there (not shown on Complete/Closed/Cancelled).
+  const KEY_AUTOCOPY = "sn_spm_autocopy";   // { num, ts }: copy this story when its form opens
+  const cardInfo = {};                       // number -> { id, points, state, stateLabel }
+  let cardFetchAt = 0, cardFetching = false;
+  const NUM_RE = /^STRY\d{5,}$/;
+
+  const findCards = () => {
+    const out = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+      const num = t.nodeValue.trim();
+      if (!NUM_RE.test(num)) continue;
+      const leaf = t.parentElement;
+      if (!leaf || leaf.closest(".spm-ui, .modal, #sn-spm-solo-popup")) continue;
+      // the card: nearest ancestor that looks like one, else the first box of card size
+      // The board's cards are li.vtb-card. Otherwise the nearest box that looks like a card,
+      // starting above the number itself (its own class can contain "card", e.g. "card-number").
+      let card = leaf.closest("li.vtb-card") ||
+        (leaf.parentElement && leaf.parentElement.closest('[class*="card"]:not([class*="cards"]):not([class*="component"]), li, [draggable="true"]'));
+      if (!card) {
+        for (let n = leaf.parentElement; n && n !== document.body; n = n.parentElement) {
+          const r = n.getBoundingClientRect();
+          if (r.width >= 150 && r.height >= 40) { card = n; break; }
+        }
+      }
+      if (card) out.push({ num, leaf, card });
+    }
+    return out;
+  };
+
+  const absentFields = new Set();
+  let cardFieldsSig = null;
+  const FIELD_USE = { story_points: "points badges and all point totals", state: "done/doing/to-do colours, finished-story checks",
+    assigned_to: "capacity rings and the one-person capacity", sprint: "the sprint total's capacity and the several-sprints check",
+    enhancement: "the E icon", theme: "the T icon", product: "the P icon", project: "the Project line" };
+  const fetchCardInfo = (nums) => {
+    if (cardFetching || !nums.length) return;
+    cardFetching = true;
+    cardFetchAt = Date.now();
+    const extra = cardFields().map((m) => m.field).join(",");
+    const chunks = [];
+    for (let k = 0; k < nums.length; k += 150) chunks.push(nums.slice(k, k + 150));
+    chunks.reduce((prev, chunk) => prev.then(() => {
+      const q = encodeURIComponent(`numberIN${chunk.join(",")}`);
+      // enhancement.short_description: dot-walked, so one request covers the Enhancement text too
+      return api(`/api/now/table/${CFG.table}?sysparm_query=${q}&sysparm_fields=sys_id,number,story_points,state,${CFG.sprintField},assigned_to,sys_created_on,sys_updated_on,${extra},enhancement.short_description,project,project.short_description,project.sys_class_name` +
+        `&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=${chunk.length}`)
+        .then((rows) => {
+          // A field that comes back on no row at all was renamed, removed, or isn't readable for this
+          // user: say so, and don't treat it as empty (that would flag every card as missing it)
+          if (rows && rows.length) {
+            for (const f of ["story_points", "state", CFG.sprintField, "assigned_to", ...cardFields().map((m) => m.field), "project"]) {
+              if (absentFields.has(f) || rows.some((r) => f in r)) continue;
+              absentFields.add(f);
+              const own = cardFields().find((m) => m.field === f);
+              warnOnce(`field-${f}`, `The story field "${f}" isn't returned (renamed, removed, or not readable for you?), so what depends on it is left off: ` +
+                (FIELD_USE[f] || (own ? `the ${own.icon} tag (${own.label}); check the name in ⚙ > Fields every story should have` : "its icons and totals")));
+            }
+          }
+          for (const r of rows || []) {
+            const v = (f) => (r[f] && typeof r[f] === "object" ? r[f].value : r[f]) || "";
+            const d = (f) => (r[f] && typeof r[f] === "object" ? r[f].display_value : r[f]) || "";
+            cardInfo[v("number")] = { id: v("sys_id"), points: v("story_points"), state: v("state"), stateLabel: d("state"),
+              empty: cardFields().filter((m) => !absentFields.has(m.field) && !String(v(m.field)).trim()).map((m) => m.field),
+              enhancement: d("enhancement"), enhancementText: d("enhancement.short_description") || v("enhancement.short_description"),
+              project: d("project"), projectId: v("project"), projectTable: v("project.sys_class_name"), projectText: d("project.short_description") || v("project.short_description") || (v("project") ? d("project") : ""),
+              sprint: v(CFG.sprintField), sprintLabel: d(CFG.sprintField), assignee: v("assigned_to"), assigneeName: d("assigned_to"),
+              created: parseUtc(v("sys_created_on")), updated: parseUtc(v("sys_updated_on")) };
+          }
+        });
+    }), Promise.resolve())
+      .catch((err) => warnOnce("card-lookup", `Couldn't read the stories on the board (${err.message}); badges, icons and totals can't be filled in`))
+      .finally(() => { cardFetching = false; });
+  };
+
+  const unit = (n) => (Number(n) === 1 ? "pt" : "pts");
+  const fmtPts = (p) => (p === "" || p == null ? "– pts" : `${String(p).replace(/\.0+$/, "")} ${unit(p)}`);
+  // Points pill with an optional size bar: the share of the sprint capacity (80 by default) the
+  // story takes. Neutral up to 10%, amber up to 25%, red above, along the bottom of the pill.
+  const setPill = (pill, points, busy) => {
+    const p = parseFloat(points);
+    const has = Number.isFinite(p);
+    const cap = capacity();
+    const text = busy ? "saving…" : fmtPts(points);
+    const share = has ? (p / cap) * 100 : 0;
+    const bar = settings().sizeBar && has && !busy && p > 0 && pill.dataset.noBar !== "1";
+    const key = `${text}|${bar ? share.toFixed(1) : ""}|${cap}`;
+    if (pill.dataset.key === key) return;
+    pill.dataset.key = key;
+    const nm = /^(\S+)(\s.*)$/.exec(text);   // "5 pts": the number and its unit, so styles can weigh them
+    const label = mk(document, "span");   // one inline box, so the space between number and unit is kept
+    if (nm && !busy) label.append(Object.assign(mk(document, "span", nm[1]), { className: "spm-n" }), Object.assign(mk(document, "span", nm[2]), { className: "spm-u" }));
+    else label.textContent = text;
+    pill.replaceChildren(label);
+    if (bar) {
+      const color = share > 25 ? "#c62828" : share > 10 ? "#e0a800" : "currentColor";
+      pill.append(
+        mk(document, "span", "", "position:absolute;left:0;right:0;bottom:0;height:.22em;background:currentColor;opacity:.12"),
+        mk(document, "span", "", `position:absolute;left:0;bottom:0;height:.22em;width:${Math.min(100, Math.max(share, 3))}%;` +
+          `background:${color};opacity:${color === "currentColor" ? 0.55 : 1}`));
+    }
+    pill.title = busy ? "Saving…" : has
+      ? `${text} · ${Math.round(share)}% of ${/^(8|11|18)/.test(String(cap)) ? "an" : "a"} ${cap}-point sprint. Double-click to edit.`
+      : "No story points. Double-click to add.";
+  };
+  const stopCardEvents = (node) => {
+    for (const ev of ["click", "dblclick", "mousedown", "mouseup", "pointerdown", "dragstart"]) {
+      node.addEventListener(ev, (e) => e.stopPropagation());
+    }
+  };
+
+  const editPoints = (num, pill) => {
+    const info = cardInfo[num];
+    if (!info) return;
+    const input = mk(document, "input", "", "width:52px;font:12px inherit;padding:0 4px;border:1px solid #278efc;border-radius:3px");
+    input.type = "number"; input.step = "any"; input.min = "0";
+    input.value = info.points;
+    stopCardEvents(input);
+    let finished = false;
+    const done = (save) => {
+      if (finished) return;   // Enter, then the blur caused by removing the input
+      finished = true;
+      input.replaceWith(pill);
+      const val = input.value.trim();
+      if (!save || val === String(info.points)) return;
+      pill.dataset.busy = "1";
+      setPill(pill, val, true);
+      apiPatch(info.id, { [CFG.pointsField]: val })
+        .then(() => {
+          logEvent(`${num} points changed from ${info.points || "(empty)"} to ${val || "(empty)"} on the board`);
+          info.points = val;
+          pill.dataset.busy = "";
+          setPill(pill, val);
+        })
+        .catch((err) => { pill.dataset.busy = ""; setPill(pill, info.points); alert(`Points for ${num} weren't saved (${err.message}).`); });
+    };
+    input.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter") done(true);
+      if (e.key === "Escape") done(false);
+    });
+    input.addEventListener("blur", () => done(true));
+    pill.replaceWith(input);
+    input.focus();
+    input.select();
+  };
+
+  // The only ng-click the ⇥ button will act on (the board's STRY number link)
+  const NG_CLICK_FN = "openClassicFormDialog";
+  const NG_CLICK_OK = /^\s*openClassicFormDialog\(\s*\$event\s*\)\s*;?\s*$/;
+
+  const openRecordLink = (a) => {
+    const $ = W.jQuery;
+    try {   // 1) the link's own click handlers, without bubbling to the card
+      const events = $ && $._data && $._data(a, "events");
+      if (events && events.click) {
+        $(a).triggerHandler("click");
+        log("⇥ opened the story through its number link's own click handler");
+        return true;
+      }
+    } catch (err) { log("⇥ link handler failed:", err.message); }
+    try {   // 2) the link's ng-click, only if it is exactly openClassicFormDialog($event).
+      // The attribute is never evaluated: the script calls that one named function on the link's
+      // scope itself, so nothing else written in the page's markup can be run through here.
+      const ng = W.angular, expr = a.getAttribute("ng-click");
+      if (ng && expr) {
+        if (!NG_CLICK_OK.test(expr)) {
+          warnOnce("ng-click", `The STRY number link's ng-click isn't ${NG_CLICK_FN}($event) any more, so it isn't run`);
+          return false;
+        }
+        const el = ng.element(a);
+        const scope = el && (el.scope() || el.isolateScope());
+        if (scope && typeof scope[NG_CLICK_FN] === "function") {
+          const ev = $ ? $.Event("click") : { type: "click", preventDefault() {}, stopPropagation() {} };
+          ev.target = ev.currentTarget = a;
+          scope.$apply(() => scope[NG_CLICK_FN](ev));
+          log("⇥ opened the story through the link's ng-click function");
+          return true;
+        }
+      }
+    } catch (err) { log("⇥ ng-click failed:", err.message); }
+    return false;
+  };
+
+  const startRollover = (num, leaf) => {
+    if (!isOn()) return;   // ⇥ is disabled while Sprint Plan Mode is off
+    const prev = copiedAt(num);
+    if (prev && !confirm(`${num} was already copied at ${new Date(prev).toLocaleTimeString()}. Copy it again?`)) return;
+    sessionStorage.setItem(KEY_AUTOCOPY, JSON.stringify({ num, ts: Date.now() }));
+    logEvent(`Copy to next sprint clicked on ${num} (board)`);
+    // Open the story's form the way its STRY number link does. On the board that link has
+    // ng-click="openClassicFormDialog($event)" (bound through jQuery), while the card itself has a
+    // jQuery click handler that opens the quick view. A simulated click bubbles up to the card, so
+    // instead run only the link's own handler; never a click the card can see.
+    const link = leaf.closest("a") || leaf.querySelector("a") || leaf;
+    if (!openRecordLink(link)) {   // last resort (no jQuery/Angular on this page)
+      warnOnce("open-link", "Couldn't run the STRY number link's own handler (jQuery/ng-click); fell back to a click, which may open the quick view");
+      link.click();
+    }
+  };
+
+  const boardCards = () => {
+    if (!CFG.boardCards || !document.body || !isBoardFrame()) return;
+    ensureStyles();
+    // the fields to check changed (⚙ in the top frame): read the stories again with the new list
+    const sig = cardFields().map((m) => m.field).join(",");
+    if (sig !== cardFieldsSig) {
+      if (cardFieldsSig !== null) { for (const k of Object.keys(cardInfo)) delete cardInfo[k]; absentFields.clear(); cardFetchAt = 0; }
+      cardFieldsSig = sig;
+    }
+    const cards = findCards();
+    if (cards.length && !cards.some((c) => c.card.matches("li.vtb-card"))) {
+      warnOnce("cards", "Board cards aren't li.vtb-card any more; badges, icons and subheaders may be placed wrongly");
+    }
+    const unknown = cards.map((c) => c.num).filter((n) => !cardInfo[n]);
+    if (unknown.length && !cardFetching) fetchCardInfo([...new Set(unknown)]);
+    else if (Date.now() - cardFetchAt > 20000 && cards.length) fetchCardInfo([...new Set(cards.map((c) => c.num))]);
+    for (const { num, leaf, card } of cards) {
+      const info = cardInfo[num];
+      if (!info) continue;
+      // The badge always sits right before the number. Look for it there (not by searching the
+      // card), and remove any extra copies next to the number.
+      const siblings = leaf.parentElement ? [...leaf.parentElement.children].filter((n) => n.classList.contains("spm-card-tools")) : [];
+      let tools = leaf.previousElementSibling && leaf.previousElementSibling.classList.contains("spm-card-tools")
+        ? leaf.previousElementSibling : null;
+      for (const extra of siblings) if (extra !== tools) extra.remove();
+      if (!tools || tools.dataset.num !== num || tools.dataset.inst !== INSTANCE) {
+        tools?.remove();
+        tools = mk(document, "span", "", "display:inline-flex;align-items:center;gap:.3em;margin-right:.45em;vertical-align:middle");
+        tools.className = "spm-ui spm-card-tools";
+        tools.dataset.num = num;
+        tools.dataset.inst = INSTANCE;
+        stopCardEvents(tools);
+        const pill = mk(document, "span", "", "position:relative;overflow:hidden;display:inline-block;min-width:3.8em;" +
+          "text-align:center;border:1px solid color-mix(in srgb, currentColor 45%, transparent);border-radius:1em;" +
+          "padding:0 .6em .15em;font-size:1em;line-height:1.35;color:inherit;background:transparent;cursor:text;white-space:nowrap");
+        pill.className = "spm-pts";
+        pill.title = "Story points: double-click to edit";
+        pill.addEventListener("dblclick", (e) => { e.preventDefault(); editPoints(num, pill); });
+        const miss = mk(document, "span", "", "display:inline-flex;gap:.15em");
+        miss.className = "spm-miss";
+        tools.append(miss, pill);
+        leaf.before(tools);
+      }
+      renderMissing(tools.querySelector(".spm-miss"), num, info);
+      const pill = tools.querySelector(".spm-pts");
+      if (pill) {
+        pill.style.display = settings().points ? "" : "none";
+        if (pill.isConnected && pill.dataset.busy !== "1") setPill(pill, info.points);
+      }
+      const go = rolloverButton(card, num, leaf);
+      if (go) {   // only while the mode is on, and not on finished stories
+        const show = isOn() && settings().rollover && !CFG.noRolloverStates.test(info.stateLabel || "") && !isCopyCard(card);
+        go.style.display = show ? "" : "none";
+        go.hidden = !show;   // the sketch layout's stylesheet sets display, so hide with [hidden] too
+        go.disabled = !show;
+      }
+      card.classList.toggle("spm-wrap-title", !!settings().wrapTitle);
+      card.classList.toggle("spm-wrap-note", !!settings().wrapNote);
+      card.classList.toggle("spm-flat-ages", settings().ageColors === false);
+      enhancementSubheader(card, leaf, info);
+      if (settings().sketchCards) sketchCard(card, leaf, num, info);
+      else unsketch(card);
+    }
+    if (settings().sketchCards) {
+      const ids = [...new Set(cards.map((c) => (cardInfo[c.num] || {}).id).filter(Boolean))];
+      const missing = ids.filter((id) => !noteInfo[id]);
+      if (missing.length) fetchNotes(missing);
+      else if (Date.now() - notesAt > 60000) fetchNotes(ids);
+      if (settings().quietCards) { fetchNoteTexts(ids); fetchStateDates(ids); }
+      const withList = settings().checklists === false ? [] : [...new Set(cards.filter((c) => c.card.querySelector(".vtb-checklist-compact, .sn-card-component_checklist"))
+        .map((c) => (cardInfo[c.num] || {}).id).filter(Boolean))];
+      const unread = withList.filter((id) => !checkInfo[id]);
+      if (unread.length) fetchChecklists(unread);
+      else if (withList.length && Date.now() - checksAt > 60000) fetchChecklists(withList);
+    }
+  };
+
+  // Missing-field icons (fields marked "not needed" for this story are left out)
+  const missingList = (num, info) => (CFG.noRolloverStates.test(info.stateLabel || "") || !settings().missing ? []
+    : cardFields().filter((m) => (info.empty || []).includes(m.field) && !isDismissed(num, m.field)));
+  const renderMissing = (miss, num, info) => {
+    if (!miss) return;
+    const list = missingList(num, info);
+    const key = list.map((m) => m.field).join(",");
+    if (miss.dataset.key === key) return;
+    miss.dataset.key = key;
+    miss.replaceChildren(...list.map((m) => {
+      const i = mk(document, "span", m.icon, "display:inline-flex;align-items:center;justify-content:center;" +
+        `width:1.65em;height:1.65em;border-radius:50%;background:${C.red};color:#fff;font:700 .68em ${FONT};cursor:help`);
+      i.title = `Missing ${m.label}`;
+      return i;
+    }));
+    miss.title = list.length ? `Missing ${list.map((m) => m.label).join(", ")}` : "";
+  };
+
+  // A story made by Copy Story ("Copy of …"): no ⇥ on it
+  const isCopyCard = (card) => {
+    const h = card.querySelector(".sn-card-component_headline");
+    return CFG.copyTitle.test((h && h.textContent) || card.getAttribute("aria-label") || "");
+  };
+
+  // ---- Work-note counts (sketch card layout only) ----------------------------------------
+  // Read-only: the number of work notes on each story on the board and when the newest was
+  // written. Only counts and dates are requested, never the notes' text. Tries the Aggregate API
+  // (one row per story), then the Table API (dates only); if both are refused, it gives up.
+  const noteInfo = {};
+  let notesAt = 0, notesBusy = false, notesOff = false;
+  const parseUtc = (t) => { const ms = Date.parse(String(t || "").replace(" ", "T") + "Z"); return Number.isFinite(ms) ? ms : 0; };
+  const fetchNotes = (ids) => {
+    ids = ids.filter((id) => /^\w+$/.test(id));
+    if (notesOff || notesBusy || !ids.length) return;
+    notesBusy = true;
+    notesAt = Date.now();
+    const chunks = [];
+    for (let k = 0; k < ids.length; k += 100) chunks.push(ids.slice(k, k + 100));
+    const base = (chunk) => `element=${CFG.notesField}^element_idIN${chunk.join(",")}`;
+    chunks.reduce((prev, chunk) => prev.then(() =>
+      api(`/api/now/stats/${CFG.journalTable}?sysparm_query=${encodeURIComponent(base(chunk))}` +
+        "&sysparm_count=true&sysparm_group_by=element_id&sysparm_max_fields=sys_created_on")
+        .then((rows) => {
+          for (const id of chunk) noteInfo[id] = { count: 0, last: 0 };
+          for (const r of rows || []) {
+            const id = ((r.groupby_fields || []).find((g) => g.field === "element_id") || {}).value;
+            if (!id) continue;
+            const st = r.stats || {};
+            noteInfo[id] = { count: Number(st.count) || 0, last: parseUtc((st.max || {}).sys_created_on) };
+          }
+        })
+        .catch(() => api(`/api/now/table/${CFG.journalTable}?sysparm_query=${encodeURIComponent(base(chunk) + "^ORDERBYDESCsys_created_on")}` +
+          "&sysparm_fields=element_id,sys_created_on&sysparm_limit=2000")
+          .then((rows) => {
+            for (const id of chunk) noteInfo[id] = { count: 0, last: 0 };
+            for (const r of rows || []) {
+              const n = noteInfo[r.element_id];
+              if (!n) continue;
+              n.count++;
+              n.last = Math.max(n.last, parseUtc(r.sys_created_on));
+            }
+          }))), Promise.resolve())
+      .catch((err) => {
+        notesOff = true;
+        noteOnce("note-counts", `Couldn't read work-note counts from ${CFG.journalTable} (${err.message}); the count and age are left off the cards`);
+      })
+      .finally(() => { notesBusy = false; });
+  };
+
+  // ---- Last work note tooltip (sketch card layout only) ----------------------------------
+  // Hovering (or focusing) the work-note pill shows the newest work note: who wrote it, when, and
+  // its text (up to 400 characters). Read only at that moment, for that one story, and kept in
+  // memory for this page only; it's shown as plain text, never as HTML.
+  const lastNote = {};   // story sys_id -> { at, by, text } | { error }
+  let noteTip = null, noteTipFor = null;
+  const plainNote = (v) => {
+    const t = String(v || "").replace(/\[\/?code\]/gi, "");
+    if (!/[<&]/.test(t)) return t.trim();
+    try { return (new DOMParser().parseFromString(t, "text/html").body.textContent || "").trim(); } catch { return t.trim(); }
+  };
+  // Newest entry of a journal field's display value, as the Table API gives it for the story:
+  // "<date time> - <name> (Work notes)\n<text>\n\n<older entries…>"
+  const newestJournalEntry = (display) => {
+    const t = String(display || "");
+    // "<date time> - <name> (Work notes)", also with a bracketed note inside: "(Work notes (Internal Only))"
+    // (the date part must hold a digit, so a note line such as "Status - waiting (see ticket)" isn't taken for a header)
+    const re = /^([^\n]*?\d[^\n]*?) - (.+?) \((?:[^()\n]|\([^()\n]*\))*\)\s*$/gm;
+    const first = re.exec(t);
+    if (!first) return t.trim() ? { by: "", text: plainNote(t.split(/\n\s*\n/)[0]) } : null;
+    const second = re.exec(t);
+    return { by: first[2].trim(), text: plainNote(t.slice(first.index + first[0].length, second ? second.index : undefined)) };
+  };
+  // The journal row first; when that's empty or refused (some roles can count journal entries but
+  // not read them), the story's own Work notes field, which the user can read on the form anyway
+  const fetchLastNote = (id) => api(`/api/now/table/${CFG.journalTable}?sysparm_query=` +
+      encodeURIComponent(`element=${CFG.notesField}^element_id=${id}^ORDERBYDESCsys_created_on`) +
+      "&sysparm_fields=value,sys_created_on,sys_created_by&sysparm_limit=1")
+    .then((rows) => { const r = (rows || [])[0]; return r && String(r.value || "").trim() ? { at: parseUtc(r.sys_created_on), by: String(r.sys_created_by || ""), text: plainNote(r.value) } : null; })
+    .catch(() => null)
+    .then((n) => n || api(`/api/now/table/${CFG.table}/${id}?sysparm_fields=${CFG.notesField}&sysparm_display_value=true&sysparm_exclude_reference_link=true`)
+      .then((r) => { const e = newestJournalEntry(r && r[CFG.notesField]); return e ? { at: 0, by: e.by, text: e.text } : { at: 0, by: "", text: "" }; }));
+  // One tooltip at a time, for all of the sketch layout's hover details (never also a native title)
+  const hideNoteTip = (anchor) => { if (!anchor || noteTipFor === anchor) { noteTip?.remove(); noteTip = null; noteTipFor = null; } };
+  const openTip = (anchor) => {
+    hideNoteTip();
+    document.querySelectorAll(".spm-note-tip").forEach((t) => t.remove());
+    noteTipFor = anchor;
+    noteTip = mk(document, "div", "", "position:fixed;z-index:2147483646;max-width:24em;padding:6px 9px;background:#fff;color:" + C.text +
+      `;border:1px solid ${C.border};border-radius:4px;box-shadow:0 2px 8px rgba(3,45,66,.2);font:12px/1.4 ${FONT};` +
+      "white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none");
+    noteTip.className = "spm-ui spm-note-tip";
+    noteTip.setAttribute("role", "tooltip");
+    document.body.appendChild(noteTip);
+    return noteTip;
+  };
+  const placeTip = (anchor) => {
+    if (!noteTip || noteTipFor !== anchor) return;
+    const r = anchor.getBoundingClientRect(), t = noteTip.getBoundingClientRect();
+    const top = r.bottom + 6 + t.height > innerHeight ? r.top - 6 - t.height : r.bottom + 6;
+    noteTip.style.left = `${Math.max(4, Math.min(r.left, innerWidth - t.width - 4))}px`;
+    noteTip.style.top = `${Math.max(4, top)}px`;
+  };
+  // A simple tooltip: a bold first line, then one line each
+  const showListTip = (anchor, head, lines) => {
+    const tip = openTip(anchor);
+    tip.replaceChildren(mk(document, "div", head, "font-weight:600;margin-bottom:2px"), ...lines.map((l) => mk(document, "div", l)));
+    placeTip(anchor);
+  };
+  // Hover shows the details; keyboard focus too. A mouse click goes through to the board's own
+  // card click (its default view), and closes the tooltip.
+  const hoverTip = (el, show) => {
+    el.tabIndex = 0;
+    el.addEventListener("mouseenter", show);
+    el.addEventListener("focus", () => { if (el.matches(":focus-visible")) show(); });
+    el.addEventListener("mouseleave", () => hideNoteTip(el));
+    el.addEventListener("blur", () => hideNoteTip(el));
+    el.addEventListener("mousedown", () => hideNoteTip());
+  };
+  addEventListener("scroll", () => hideNoteTip(), true);
+
+  // Title tooltip (Quiet / Metric rail): the story's title and its Description. The Description is
+  // read when you hover, for that one story, and kept until the page reloads; plain text only.
+  const descInfo = {};   // story sys_id -> { text } | { error }
+  const showTitleTip = (anchor, num) => {
+    const info = cardInfo[num];
+    const id = info && info.id;
+    const title = (anchor.textContent || "").trim();
+    const tip = openTip(anchor);
+    const fill = (d) => {
+      if (!noteTip || noteTipFor !== anchor) return;
+      const body = mk(document, "div", "", "margin-top:3px");
+      if (!d) body.textContent = "Loading the description…";
+      else if (d.error) body.textContent = `Couldn't read the description (${d.error}).`;
+      else body.textContent = d.text ? (d.text.length > 700 ? d.text.slice(0, 700).trimEnd() + "…" : d.text) : "(no description)";
+      if (d && !d.text) body.style.color = C.muted;
+      tip.replaceChildren(mk(document, "div", title, "font-weight:600"), body,
+        mk(document, "div", `${num} · click to open`, "margin-top:4px;color:" + C.muted));
+      placeTip(anchor);
+    };
+    if (!id || !/^\w+$/.test(id)) { fill({ text: "" }); return; }
+    if (descInfo[id]) { fill(descInfo[id]); return; }
+    fill(null);
+    api(`/api/now/table/${CFG.table}/${id}?sysparm_fields=description&sysparm_exclude_reference_link=true`)
+      .then((r) => { descInfo[id] = { text: plainNote(r && r.description) }; fill(descInfo[id]); })
+      .catch((err) => { descInfo[id] = { error: err.message }; fill(descInfo[id]); });
+  };
+  // The board's own title tooltip is set aside while the card is restyled (two tooltips at once
+  // otherwise) and put back when the board default style returns
+  const TITLE_ATTRS = [["title", "spmTitle"], ["data-original-title", "spmOrigTitle"]];
+  const titleTooltip = (card, headline, num) => {
+    for (const [attr, key] of TITLE_ATTRS) {
+      const v = headline.getAttribute(attr);
+      if (v) { headline.dataset[key] = v; headline.setAttribute(attr, ""); }
+    }
+    if (headline.dataset.spmTip === INSTANCE) return;
+    headline.dataset.spmTip = INSTANCE;
+    headline.addEventListener("mouseenter", () => { if (card.classList.contains("spm-quiet")) showTitleTip(headline, num); });
+    headline.addEventListener("mouseleave", () => hideNoteTip(headline));
+    headline.addEventListener("mousedown", () => hideNoteTip());
+  };
+  const restoreTitleTooltip = (card) => {
+    for (const h of card.querySelectorAll(".sn-card-component_headline")) {
+      for (const [attr, key] of TITLE_ATTRS) if (h.dataset[key]) { h.setAttribute(attr, h.dataset[key]); delete h.dataset[key]; }
+    }
+  };
+  const showNoteTip = (anchor, num) => {
+    const info = cardInfo[num];
+    const id = info && info.id;
+    if (!id || !/^\w+$/.test(id)) { log("last-note tooltip: no record id yet for", num); return; }
+    log("last-note tooltip for", num);
+    openTip(anchor);
+    const place = () => {
+      if (!noteTip) return;
+      const r = anchor.getBoundingClientRect(), t = noteTip.getBoundingClientRect();
+      const top = r.bottom + 6 + t.height > innerHeight ? r.top - 6 - t.height : r.bottom + 6;
+      noteTip.style.left = `${Math.max(4, Math.min(r.left, innerWidth - t.width - 4))}px`;
+      noteTip.style.top = `${Math.max(4, top)}px`;
+    };
+    const ni = noteInfo[id] || {};
+    const fill = (n) => {
+      if (!noteTip || noteTipFor !== anchor) return;
+      const when = n && n.at ? new Date(n.at) : ni.last ? new Date(ni.last) : null;
+      const days = when ? Math.max(0, Math.floor((Date.now() - when) / 864e5)) : null;
+      const body = mk(document, "div");
+      if (!n) body.textContent = "Loading…";
+      else if (n.error) body.textContent = `Couldn't read the note's text (${n.error}).`;
+      else body.textContent = n.text ? (n.text.length > 600 ? n.text.slice(0, 600).trimEnd() + "…" : n.text) : "(no text)";
+      const foot = mk(document, "div", "", "margin-top:4px;color:" + C.muted);
+      // the display name the note line shows, when known (the journal row only has the user ID)
+      const by = (noteTexts[id] && noteTexts[id].by) || (n && n.by);
+      foot.textContent = [by, when && when.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }),
+        ni.count > 1 ? `${ni.count} work notes` : ""].filter(Boolean).join(" · ");
+      noteTip.replaceChildren(body, ...(foot.textContent ? [foot] : []));
+      place();
+    };
+    const cached = lastNote[id];
+    if (cached && (cached.error || !ni.last || cached.at >= ni.last)) { fill(cached); return; }
+    fill(null);
+    fetchLastNote(id)
+      .then((n) => { lastNote[id] = n; fill(n); })
+      .catch((err) => { lastNote[id] = { error: err.message }; fill(lastNote[id]); });
+  };
+
+  // ---- Checklist item names (sketch card layout only) -------------------------------------
+  // Read-only: the names of each story's checklist items and whether they're done, for the boxes'
+  // tooltips. Only for cards that show a checklist. If refused, the boxes keep working unnamed.
+  const checkInfo = {};
+  const checkEdited = {};   // story sys_id -> when a box was last ticked from the drawer
+  let checksAt = 0, checksBusy = false, checksOff = false;
+  // Tick or untick one checklist item from the card's drawer: one PATCH of its "complete" field,
+  // as the user, the same change as ticking it on the story form
+  const setCheckItem = (itemId, done) => fetch(`/api/now/table/${CFG.checklistItemTable}/${itemId}`, {
+    method: "PATCH", credentials: "same-origin",
+    headers: { Accept: "application/json", "Content-Type": "application/json", "X-UserToken": W.g_ck || "" },
+    body: JSON.stringify({ complete: done ? "true" : "false" })
+  }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); });
+  const fetchChecklists = (ids) => {
+    ids = ids.filter((id) => /^\w+$/.test(id));
+    if (checksOff || checksBusy || !ids.length) return;
+    checksBusy = true;
+    checksAt = Date.now();
+    const chunks = [];
+    for (let k = 0; k < ids.length; k += 100) chunks.push(ids.slice(k, k + 100));
+    chunks.reduce((prev, chunk) => prev.then(() =>
+      api(`/api/now/table/${CFG.checklistItemTable}?sysparm_query=${encodeURIComponent(`checklist.documentIN${chunk.join(",")}^ORDERBYorder`)}` +
+        "&sysparm_fields=sys_id,checklist.document,name,complete,order&sysparm_exclude_reference_link=true&sysparm_limit=2000")
+        .then((rows) => {
+          const got = {};
+          for (const r of rows || []) {
+            const doc = r["checklist.document"];
+            const id = doc && typeof doc === "object" ? doc.value : doc;
+            if (!id) continue;
+            (got[id] = got[id] || []).push({ id: /^\w+$/.test(r.sys_id || "") ? r.sys_id : "", name: String(r.name || "").trim(), done: String(r.complete) === "true" });
+          }
+          // a box just ticked in the drawer keeps its new state until the read catches up
+          for (const id of chunk) {
+            const mine = checkEdited[id] && Date.now() - checkEdited[id] < 5 * 60 * 1000 ? checkInfo[id] : null;
+            checkInfo[id] = mine && got[id] && mine.length === got[id].length ? mine : got[id] || [];
+          }
+        })), Promise.resolve())
+      .catch((err) => {
+        checksOff = true;
+        noteOnce("checklists", `Couldn't read checklist item names from ${CFG.checklistItemTable} (${err.message}); the boxes show without names`);
+      })
+      .finally(() => { checksBusy = false; });
+  };
+
+  // ---- Latest work note on the card, and days in this step (Quiet / Metric rail) ---------
+  // The note's text comes from each story's own Work notes field (the display value: the user can
+  // read it on the form; journal rows aren't always readable), re-read only when the note counts
+  // show a newer note. Shown as plain text.
+  const noteTexts = {};   // story sys_id -> { text, by, at } (at: the newest note's date when read)
+  let noteTextsBusy = false;
+  const fetchNoteTexts = (ids) => {
+    if (noteTextsBusy) return;
+    const want = ids.filter((id) => /^\w+$/.test(id) && noteInfo[id] && noteInfo[id].count &&
+      (!noteTexts[id] || (noteInfo[id].last && noteTexts[id].at < noteInfo[id].last)));
+    if (!want.length) return;
+    noteTextsBusy = true;
+    const chunks = [];
+    for (let k = 0; k < want.length; k += 50) chunks.push(want.slice(k, k + 50));
+    chunks.reduce((prev, chunk) => prev.then(() =>
+      api(`/api/now/table/${CFG.table}?sysparm_query=${encodeURIComponent(`sys_idIN${chunk.join(",")}`)}` +
+        `&sysparm_fields=sys_id,${CFG.notesField}&sysparm_display_value=true&sysparm_exclude_reference_link=true&sysparm_limit=${chunk.length}`)
+        .then((rows) => {
+          for (const r of rows || []) {
+            const id = r.sys_id, e = newestJournalEntry(r[CFG.notesField]);
+            if (id) noteTexts[id] = { text: e ? e.text : "", by: e ? e.by : "", at: (noteInfo[id] && noteInfo[id].last) || Date.now() };
+          }
+        })), Promise.resolve())
+      .catch((err) => noteOnce("note-texts", `Couldn't read the latest work notes for the cards (${err.message}); the note line shows the age only`))
+      .finally(() => { noteTextsBusy = false; });
+  };
+  // Days in this step: when the state last changed. Read from the audit history (state changes
+  // only); if that isn't readable, from the record history the form's activity stream shows
+  // (sys_history_set / sys_history_line); a story never moved counts from its creation. If neither
+  // is readable, the card shows the story's age instead, labelled as such.
+  const stateDates = {};   // story sys_id -> ms (0: never moved, counts from creation; null: not known)
+  let stateDatesBusy = false, stateDatesAt = 0, stepMode = "audit";   // audit | history | age
+  const stepQueries = {
+    audit: (chunk) => api(`/api/now/table/sys_audit?sysparm_query=${encodeURIComponent(`tablename=${CFG.table}^fieldname=state^documentkeyIN${chunk.join(",")}^ORDERBYDESCsys_created_on`)}` +
+      `&sysparm_fields=documentkey,sys_created_on&sysparm_limit=${chunk.length * 10}`)
+      .then((rows) => {
+        if (!(rows || []).length && Object.keys(stateDates).length === 0) throw new Error("no rows (not readable?)");
+        const out = {};
+        for (const id of chunk) out[id] = 0;
+        for (const r of rows || []) { const t = parseUtc(r.sys_created_on); if (r.documentkey in out && t > out[r.documentkey]) out[r.documentkey] = t; }
+        return out;
+      }),
+    history: (chunk) => api(`/api/now/table/sys_history_set?sysparm_query=${encodeURIComponent(`table=${CFG.table}^idIN${chunk.join(",")}`)}` +
+      `&sysparm_fields=sys_id,id&sysparm_exclude_reference_link=true&sysparm_limit=${chunk.length * 3}`)
+      .then((sets) => {
+        // An empty answer isn't a refusal (that's an HTTP error): those stories just have no history
+        // kept yet, and show their age
+        const out = {}, bySet = {};
+        const val = (x) => (x && typeof x === "object" ? x.value : x) || "";   // a link object on some instances
+        for (const id of chunk) out[id] = null;   // no history kept for it yet: not known
+        for (const st of sets || []) {
+          const id = val(st.id), sid = val(st.sys_id);
+          if (id in out && /^\w+$/.test(sid)) { out[id] = 0; bySet[sid] = id; }
+        }
+        const setIds = Object.keys(bySet);
+        if (!setIds.length) return out;
+        return api(`/api/now/table/sys_history_line?sysparm_query=${encodeURIComponent(`setIN${setIds.join(",")}^field=state`)}` +
+          `&sysparm_fields=set,update_time&sysparm_exclude_reference_link=true&sysparm_limit=${setIds.length * 10}`)
+          .then((lines) => {
+            for (const l of lines || []) {
+              const setId = l.set && typeof l.set === "object" ? l.set.value : l.set, id = bySet[setId], t = parseUtc(l.update_time);
+              if (id && t > out[id]) out[id] = t;
+            }
+            return out;
+          });
+      })
+  };
+  const fetchStateDates = (ids) => {
+    if (stateDatesBusy || stepMode === "age") return;
+    const want = ids.filter((id) => /^\w+$/.test(id) && !(id in stateDates));
+    if (!want.length && Date.now() - stateDatesAt < 5 * 60 * 1000) return;
+    const ask = want.length ? want : ids.filter((id) => /^\w+$/.test(id));
+    if (!ask.length) return;
+    stateDatesBusy = true;
+    stateDatesAt = Date.now();
+    const mode = stepMode, chunks = [];
+    for (let k = 0; k < ask.length; k += 50) chunks.push(ask.slice(k, k + 50));
+    chunks.reduce((prev, chunk) => prev.then(() => stepQueries[mode](chunk).then((out) => Object.assign(stateDates, out))), Promise.resolve())
+      .catch((err) => {
+        if (mode === "audit") { stepMode = "history"; stateDatesAt = 0; return; }   // try the record history next
+        stepMode = "age";
+        noteOnce("step-days", `Couldn't read when stories changed state (audit history and record history: ${err.message}); the cards show each story's age instead`);
+      })
+      .finally(() => { stateDatesBusy = false; });
+  };
+  const daysSince = (ms) => (ms ? Math.max(0, Math.floor((Date.now() - ms) / 864e5)) : null);
+  const SPEECH_PLUS = "M2 1h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H7l-4 3v-3H2a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1z";
+  const speechPlusIcon = () => {
+    const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("width", "15"); svg.setAttribute("height", "14"); svg.setAttribute("viewBox", "0 0 16 15"); svg.setAttribute("aria-hidden", "true");
+    for (const [d, fill] of [[SPEECH_PLUS, "none"], ["M8 3.3v4.4M5.8 5.5h4.4", "none"]]) {
+      const path = document.createElementNS(NS, "path");
+      path.setAttribute("d", d); path.setAttribute("fill", fill); path.setAttribute("stroke", "currentColor"); path.setAttribute("stroke-width", "1.3");
+      svg.append(path);
+    }
+    return svg;
+  };
+  // Writing a work note on the card itself (Quiet): the speech bubble opens a box under the note
+  // line. Only Save writes, to the story's Work notes field (the same field the form saves, as
+  // you); Cancel or Esc closes it and writes nothing.
+  const openComposer = (box, num) => {
+    let comp = box.querySelector(".spm-sk-composer");
+    if (comp) { comp.querySelector("textarea").focus(); return; }
+    hideNoteTip();
+    comp = mk(document, "div");
+    comp.className = "spm-sk-composer";
+    stopCardEvents(comp);
+    for (const ev of ["keydown", "keyup", "keypress"]) comp.addEventListener(ev, (e) => e.stopPropagation());   // not the board's shortcuts
+    const ta = mk(document, "textarea");
+    ta.rows = 2;
+    ta.placeholder = "Add a work note…";
+    ta.setAttribute("aria-label", `Work note for ${num}`);
+    const bar = mk(document, "div"); bar.className = "spm-sk-compbar";
+    const msg = mk(document, "span", "Saves to Work notes"); msg.className = "spm-sk-compmsg";
+    const cancel = mk(document, "button", "Cancel"); cancel.type = "button"; cancel.className = "spm-sk-compbtn";
+    const save = mk(document, "button", "Save"); save.type = "button"; save.className = "spm-sk-compbtn spm-sk-compsave";
+    bar.append(msg, cancel, save);
+    comp.append(ta, bar);
+    box.append(comp);
+    box.classList.add("spm-sk-writing");
+    const close = () => { comp.remove(); box.classList.remove("spm-sk-writing"); };
+    const busy = (on) => { save.disabled = cancel.disabled = on; ta.readOnly = on; };
+    const submit = async () => {
+      const text = ta.value.trim();
+      if (save.disabled) return;
+      if (!text) { ta.focus(); return; }
+      const info = cardInfo[num];
+      if (!info || !info.id) { msg.textContent = "Not saved: the story isn't known yet. Try again in a moment."; msg.classList.add("spm-sk-comperr"); return; }
+      busy(true);
+      msg.classList.remove("spm-sk-comperr");
+      msg.textContent = "Saving…";
+      try { await apiPatch(info.id, { [CFG.notesField]: text }); } catch (err) {
+        busy(false);
+        msg.textContent = `Not saved (${err.message}). Your text is still here; try again.`;
+        msg.classList.add("spm-sk-comperr");
+        ta.focus();
+        return;
+      }
+      const ni = noteInfo[info.id] || { count: 0, last: 0 };
+      noteInfo[info.id] = { count: ni.count + 1, last: Date.now() };
+      // Shown at once; re-read on the next pass for the name and text as the story has them
+      noteTexts[info.id] = { text, by: "You", at: 0 };
+      logEvent(`${num} work note added from the card (${text.length} characters)`);
+      close();
+      const row = box.querySelector(".spm-sk-noterow");
+      if (row) row.dataset.key = "";
+    };
+    save.addEventListener("click", (e) => { e.preventDefault(); submit(); });
+    cancel.addEventListener("click", (e) => { e.preventDefault(); close(); });
+    ta.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); close(); }
+      else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit(); }
+    });
+    ta.focus();
+  };
+  const NOTE_WRAP_CHARS = 140;
+  // "Kevin Kramer" -> "KK"; one word (a user ID) stays as it is; your own note just saved -> "you"
+  const initials = (name) => {
+    if (name === "You") return "you";
+    const w = String(name).trim().split(/\s+/).filter((x) => /^\p{L}/u.test(x));
+    return w.length > 1 ? (w[0][0] + w[w.length - 1][0]).toUpperCase() : String(name).trim().slice(0, 12);
+  };
+  const noteRow = (card, leaf, num, info, meta) => {
+    const ni = noteInfo[info.id];
+    let box = card.querySelector(".spm-sk-notebox");
+    card.querySelectorAll(".spm-sk-noterow").forEach((r) => { if (r.parentElement !== box) r.remove(); });
+    if (!ni || !meta) { box?.remove(); return; }
+    if (!box) {
+      box = mk(document, "div");
+      box.className = "spm-ui spm-sk-notebox";
+      stopCardEvents(box);
+    }
+    if (box.nextElementSibling !== meta) meta.before(box);
+    let row = box.querySelector(".spm-sk-noterow");
+    if (!row || row.dataset.inst !== INSTANCE) {
+      row?.remove();
+      row = mk(document, "div");
+      row.className = "spm-sk-noterow";
+      row.dataset.inst = INSTANCE;
+      row.tabIndex = 0;
+      row.setAttribute("role", "button");
+      const chip = mk(document, "span"); chip.className = "spm-sk-chip";
+      const text = mk(document, "span"); text.className = "spm-sk-notetext";
+      const q = mk(document, "span"); q.className = "spm-sk-noteq";
+      const who = mk(document, "span"); who.className = "spm-sk-notewho";   // initials, kept whole; the quote shortens instead
+      text.append(q, who);
+      const icon = mk(document, "span"); icon.className = "spm-sk-noteicon"; icon.append(speechPlusIcon());
+      icon.tabIndex = 0;
+      icon.setAttribute("role", "button");
+      icon.setAttribute("aria-label", `Write a work note on ${num}`);
+      row.append(chip, text, icon);
+      stopCardEvents(row);
+      const open = (e) => { e.preventDefault(); hideNoteTip(); const link = leaf.closest("a") || leaf; if (!openRecordLink(link)) link.click(); };
+      row.addEventListener("click", open);
+      row.addEventListener("keydown", (e) => { if (e.target === row && (e.key === "Enter" || e.key === " ")) open(e); });
+      row.addEventListener("mouseenter", () => { if (noteInfo[info.id] && noteInfo[info.id].count) showNoteTip(row, num); });
+      row.addEventListener("mouseleave", () => hideNoteTip(row));
+      const write = (e) => { e.preventDefault(); e.stopPropagation(); openComposer(box, num); };
+      icon.addEventListener("click", write);
+      icon.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") write(e); });
+      icon.addEventListener("mouseenter", () => showListTip(icon, "Write a work note", ["Right here on the card"]));
+      icon.addEventListener("mouseleave", () => { hideNoteTip(icon); if (row.matches(":hover") && noteInfo[info.id] && noteInfo[info.id].count) showNoteTip(row, num); });
+      box.prepend(row);
+    }
+    const days = daysSince(ni.last), t = noteTexts[info.id];
+    const expected = !CFG.notesNotExpected.test(info.stateLabel || "");
+    const empty = !ni.count;
+    const due = expected && (empty || (days !== null && days >= CFG.nudgeNoteDays));
+    const chip = row.querySelector(".spm-sk-chip"), text = row.querySelector(".spm-sk-notetext");
+    const chipText = empty ? "" : days === null ? "" : days === 0 ? "today" : `${days}d`;
+    // Wrapped, a long note is cut at a word to about three lines of this card's width, so the
+    // initials still follow it (the tooltip has the whole note); on one line the quote shortens
+    // with "…" instead
+    const wrap = card.classList.contains("spm-wrap-note");
+    let body = t && t.text ? t.text.replace(/\s+/g, " ").trim() : "";
+    let cap = 0;
+    if (wrap) {
+      const w = text.clientWidth, fs = parseFloat(getComputedStyle(text).fontSize) || 12;
+      cap = w > 0 ? Math.max(30, Math.floor(w / (fs * 0.55)) * 3 - 10) : NOTE_WRAP_CHARS;
+      if (body.length > cap) body = body.slice(0, cap).replace(/\s+\S*$/, "") + "…";
+    }
+    const quote = body ? `“${body}”` : "";
+    const by = !empty && t && t.by ? t.by : "";
+    const key = `${chipText}|${quote}|${by}|${due}|${empty}|${cap}`;
+    if (row.dataset.key !== key) {
+      row.dataset.key = key;
+      chip.textContent = chipText;
+      chip.style.display = chipText ? "" : "none";
+      row.querySelector(".spm-sk-noteq").textContent = empty ? "No work notes yet" : quote || "Latest work note";
+      row.querySelector(".spm-sk-notewho").textContent = by ? `– ${initials(by)}` : "";
+      row.classList.toggle("spm-sk-due", due);
+      row.classList.toggle("spm-sk-empty", empty);
+      const label = empty ? "No work notes yet" : `Latest work note${days !== null ? `, ${chipText === "today" ? "today" : `${days} days ago`}` : ""}`;
+      row.setAttribute("aria-label", `${label}${by ? `, by ${by}` : ""}${due ? ", an update is due" : ""}. Opens the story`);
+      if (empty) row.title = "Add the first work note"; else row.removeAttribute("title");
+    }
+  };
+  // Quiet: the story's Project as a small folder with the indicators at the bottom right (in the
+  // Metric rail, with its E/T/P tags); the details show on hover
+  const FOLDER_PATH = "M1 2.2A1.2 1.2 0 0 1 2.2 1h3.6l1.6 1.7h6.4A1.2 1.2 0 0 1 15 3.9v6.9a1.2 1.2 0 0 1-1.2 1.2H2.2A1.2 1.2 0 0 1 1 10.8z";
+  // Its hover: name, number and phase, the project manager, and how long ago it started. Read on
+  // the first hover, through the story's own Project field (no project table assumed), and kept
+  // until the page reloads.
+  const projInfo = {};   // project sys_id -> { phase, manager, start, startLabel } | { error }
+  const ageText = (ms) => {
+    const days = Math.max(0, Math.floor((Date.now() - ms) / 864e5));
+    if (days < 60) return days === 1 ? "1 day" : `${days} days`;
+    const months = Math.round(days / 30.44);
+    if (months < 24) return `${months} months`;
+    const years = Math.round(days / 365.25 * 10) / 10;
+    return `${years} years`;
+  };
+  const statusHue = (s) => {
+    const t = String(s || "").toLowerCase();
+    return /green/.test(t) ? "rgb(var(--now-color_alert--positive-2, 46, 125, 50))" : /yellow|amber/.test(t) ? "rgb(var(--now-color_alert--warning-2, 224, 168, 0))"
+      : /red/.test(t) ? "rgb(var(--now-color_alert--critical-2, 198, 40, 40))" : "";
+  };
+  const showProjectTip = (anchor, num) => {
+    const info = cardInfo[num] || {};
+    const name = (info.projectText || "").trim(), pid = info.projectId;
+    const tip = openTip(anchor);
+    const fill = (p) => {
+      if (!noteTip || noteTipFor !== anchor) return;
+      const lines = [];
+      const idLine = [info.project && info.project !== name ? info.project : "", p && p.phase ? `Phase: ${p.phase}` : ""].filter(Boolean).join(" · ");
+      if (idLine) lines.push(mk(document, "div", idLine));
+      if (p && p.state) lines.push(mk(document, "div", `State: ${p.state}`));
+      if (p && p.manager) lines.push(mk(document, "div", `Project manager: ${p.manager}`));
+      if (p && p.start) lines.push(mk(document, "div", `${p.startLabel} ${fmtDay(p.start)} (${ageText(p.start)} ago)`));
+      if (p && p.end) lines.push(mk(document, "div", `Planned end: ${fmtDay(p.end)}`));
+      if (!p) lines.push(mk(document, "div", "Loading…", "color:" + C.muted));
+      else if (p.error) lines.push(mk(document, "div", `Couldn't read the project's details (${p.error}).`, "color:" + C.muted));
+      // The status (Green / Yellow / Red) as a coloured dot before the name; the word is kept for screen readers
+      const head = mk(document, "div", "", "font-weight:600;display:flex;align-items:center;gap:6px");
+      const hue = p && p.status ? statusHue(p.status) : "";
+      if (hue) {
+        head.append(Object.assign(mk(document, "span", "", `flex:0 0 auto;width:9px;height:9px;border-radius:50%;background:${hue}`), { className: "spm-proj-dot" }),
+          Object.assign(mk(document, "span", `Status ${p.status}: `), { className: "spm-visually-hidden" }));
+        head.lastChild.style.position = "absolute";
+      }
+      head.append(mk(document, "span", name || "Project"));
+      tip.replaceChildren(head, ...lines,
+        mk(document, "div", "Project · click to open", "margin-top:4px;color:" + C.muted));
+      placeTip(anchor);
+    };
+    if (!pid || !/^\w+$/.test(pid) || !info.id || !/^\w+$/.test(info.id)) { fill({}); return; }
+    if (projInfo[pid]) { fill(projInfo[pid]); return; }
+    fill(null);
+    // status: the project's Green / Yellow / Red field, "status" or "overall_health" depending on the instance
+    const F = ["project.phase", "project.state", "project.status", "project.overall_health", "project.project_manager", "project.work_start", "project.start_date",
+      "project.end_date", "project.sys_created_on"];
+    api(`/api/now/table/${CFG.table}/${info.id}?sysparm_fields=${F.join(",")}&sysparm_display_value=all&sysparm_exclude_reference_link=true`)
+      .then((r) => {
+        const v = (f) => (r && r[f] && typeof r[f] === "object" ? r[f].value : r && r[f]) || "";
+        const dv = (f) => (r && r[f] && typeof r[f] === "object" ? r[f].display_value : r && r[f]) || "";
+        const started = parseUtc(v("project.work_start")), planned = parseUtc(v("project.start_date")), created = parseUtc(v("project.sys_created_on"));
+        const start = started || planned || created;
+        const status = [dv("project.status"), dv("project.overall_health")].find((x) => statusHue(x)) || "";
+        projInfo[pid] = { phase: dv("project.phase"), state: dv("project.state"), status, manager: dv("project.project_manager"), start,
+          startLabel: started ? "Started" : planned ? "Start date" : "Created", end: parseUtc(v("project.end_date")) };
+        fill(projInfo[pid]);
+      })
+      .catch((err) => { projInfo[pid] = { error: err.message }; fill(projInfo[pid]); });
+  };
+  // Opens the project's form in a new tab (the board stays as it is)
+  const openProject = (num) => {
+    const info = cardInfo[num] || {};
+    if (!info.projectId || !/^\w+$/.test(info.projectId)) return;
+    const table = /^\w+$/.test(info.projectTable || "") ? info.projectTable : "pm_project";
+    W.open(`/nav_to.do?uri=${encodeURIComponent(`${table}.do?sys_id=${info.projectId}`)}`, "_blank", "noopener");
+  };
+  const projIcon = (card, info, quiet, num) => {
+    const all = card.querySelectorAll(".spm-sk-projicon");
+    for (let k = 1; k < all.length; k++) all[k].remove();
+    let el = all[0] || null;
+    const rail = card.classList.contains("spm-rail-on") && card.querySelector(":scope > .spm-rail .spm-rail-miss");
+    const foot = card.querySelector(".spm-sk-foot");
+    const proj = quiet && (rail || foot) && settings().projectOnCards ? (info.projectText || "").trim() : "";
+    if (!proj) { el?.remove(); return; }
+    if (!el || el.dataset.inst !== INSTANCE) {
+      el?.remove();
+      el = mk(document, "span");
+      el.className = "spm-ui spm-sk-projicon";
+      el.dataset.inst = INSTANCE;
+      el.setAttribute("role", "link");
+      const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
+      svg.setAttribute("width", "13"); svg.setAttribute("height", "11"); svg.setAttribute("viewBox", "0 0 16 13"); svg.setAttribute("aria-hidden", "true");
+      const path = document.createElementNS(NS, "path"); path.setAttribute("d", FOLDER_PATH); path.setAttribute("fill", "currentColor");
+      svg.append(path);
+      el.append(svg);
+      hoverTip(el, () => showProjectTip(el, num));
+      stopCardEvents(el);
+      const go = (e) => { e.preventDefault(); hideNoteTip(); openProject(num); };
+      el.addEventListener("click", go);
+      el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") go(e); });
+    }
+    if (rail) { if (el.parentElement !== rail || el.nextElementSibling) rail.append(el); }
+    else {
+      const before = foot.querySelector(":scope > .spm-sk-misstext");
+      if (el.parentElement !== foot || el.nextElementSibling !== before) before ? before.before(el) : foot.append(el);
+    }
+    const number = info.project && info.project !== proj ? info.project : "";
+    if (el.dataset.name !== proj || (el.dataset.number || "") !== number) {
+      el.dataset.name = proj; el.dataset.number = number; el.setAttribute("aria-label", `Project: ${proj}`);
+    }
+  };
+  // The column a card sits in (by position) and its header's name, without the count
+  const columnName = (card) => {
+    const r = card.getBoundingClientRect(), x = (r.left + r.right) / 2;
+    for (const h of document.querySelectorAll("li.v-lane-header-item")) {
+      const hr = h.getBoundingClientRect();
+      if (x >= hr.left && x <= hr.right) { const t = h.querySelector(".vtb-lane-header-title"); return t ? ownText(t).trim() : ""; }
+    }
+    return "";
+  };
+  // Time in this step (Quiet): a clock with "41d" on the top line, tinted amber when it's been
+  // CFG.nudgeNoteDays or more on a story not finished; hover tells the step, since when, and the
+  // story's age. When the state history isn't readable: the story's age, "9mo old", instead.
+  const shortAge = (ms) => {
+    const days = daysSince(ms);
+    if (days === null) return "";
+    if (days < 60) return `${days}d`;
+    const mo = Math.round(days / 30.44);
+    return mo < 24 ? `${mo}mo` : `${Math.round((days / 365.25) * 10) / 10}y`;
+  };
+  const fmtDay = (ms) => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  const clockIcon = () => {
+    const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("width", "10"); svg.setAttribute("height", "10"); svg.setAttribute("viewBox", "0 0 12 12"); svg.setAttribute("aria-hidden", "true");
+    const c = document.createElementNS(NS, "circle"); c.setAttribute("cx", "6"); c.setAttribute("cy", "6"); c.setAttribute("r", "5");
+    const p = document.createElementNS(NS, "path"); p.setAttribute("d", "M6 3v3l2 1.3");
+    for (const e of [c, p]) { e.setAttribute("fill", "none"); e.setAttribute("stroke", "currentColor"); e.setAttribute("stroke-width", "1.4"); svg.append(e); }
+    return svg;
+  };
+  // Time in this step for one story: { kind: "step" | "age" | "" (still being read), text, due, tip }
+  const stepFacts = (info) => {
+    const state = (info.stateLabel || "").trim();
+    const known = stepMode !== "age" && info.id in stateDates && stateDates[info.id] !== null;
+    const waiting = stepMode !== "age" && !(info.id in stateDates);   // still being read: nothing yet
+    const kind = known ? "step" : waiting ? "" : "age";
+    const since = kind === "step" ? (stateDates[info.id] || info.created) : info.created;
+    const d = kind ? daysSince(since) : null;
+    const closed = CFG.noRolloverStates.test(state);
+    const due = kind === "step" && !closed && d !== null && d >= CFG.nudgeNoteDays;
+    const text = d === null ? "" : kind === "step" ? shortAge(since) : `${shortAge(since)} old`;
+    if (!text) return { kind: "", text: "", due: false, tip: null };
+    const opened = info.created ? `Story opened ${fmtDay(info.created)} (${ageText(info.created)} ago)` : "";
+    const tip = kind === "step"
+      ? { head: `${state || "In this step"} for ${d} day${d === 1 ? "" : "s"}`,
+          lines: [stateDates[info.id] ? `since ${fmtDay(since)}` : "since it was opened", opened].filter(Boolean) }
+      : { head: info.created ? `Story opened ${fmtDay(info.created)}` : "Story age", lines: [info.created ? `${ageText(info.created)} ago` : "", "Time in this step isn't readable for your account"].filter(Boolean) };
+    return { kind, text, due, tip };
+  };
+  const stepAge = (card, num, info) => {
+    const top = card.querySelector(".spm-sk-top");
+    if (!top) return;
+    let box = top.querySelector(".spm-sk-stepbox");
+    if (!box) {
+      box = mk(document, "span", "", "display:inline-flex;align-items:center;gap:.4em;min-width:0");
+      box.className = "spm-sk-stepbox";
+      const status = mk(document, "span"); status.className = "spm-sk-status";
+      const step = mk(document, "span"); step.className = "spm-sk-step";
+      hoverTip(step, () => step._spmTip && showListTip(step, step._spmTip.head, step._spmTip.lines));
+      box.append(status, step);
+    }
+    const num0 = top.querySelector(".spm-sk-num");
+    if (num0 && box.previousElementSibling !== num0) num0.after(box);
+    // the state only when the column doesn't already say it
+    const col = columnName(card), state = (info.stateLabel || "").trim();
+    const showState = !!state && col.toLowerCase() !== state.toLowerCase();
+    const { kind, text, due, tip } = stepFacts(info);
+    const key = `${showState ? state : ""}|${kind}|${text}|${due}|${state}`;
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    const [statusEl, stepEl] = box.children;
+    statusEl.textContent = showState ? state : "";
+    statusEl.style.display = showState ? "" : "none";
+    stepEl.replaceChildren(...(text ? [...(kind === "step" ? [clockIcon()] : []), mk(document, "span", text)] : []));
+    stepEl.dataset.kind = text ? kind : "";
+    stepEl.classList.toggle("spm-sk-due", due);
+    stepEl.removeAttribute("title");
+    if (!text) { stepEl._spmTip = null; stepEl.removeAttribute("aria-label"); return; }
+    stepEl._spmTip = tip;
+    stepEl.setAttribute("aria-label", `${stepEl._spmTip.head}${stepEl._spmTip.lines.length ? ", " + stepEl._spmTip.lines.join(", ") : ""}`);
+  };
+
+  // ---- The board's card view (its "default view", opened by a card click) ---------------------
+  // ServiceNow's own dialog (div.vtb-card-details-modal): header with the STRY link, title,
+  // description, one activity stream with work notes and field changes mixed, and a side panel
+  // (details, assignees, labels, attachments, checklist). The script only adds its own parts and
+  // hides with a stylesheet; it never moves or removes the board's elements.
+  //  - Key facts strip under the header (⚙ Card view > Key facts strip)
+  //  - Notes / Field changes above the activity (⚙ Card view > Work notes apart from field changes)
+  let cvStream = "notes";   // which part of the activity shows: notes | changes (this page only)
+  const cardView = () => {
+    const modal = document.querySelector(".vtb-card-details-modal.in, .vtb-card-details-modal[style*='block']");
+    document.querySelectorAll(".spm-cv-facts, .spm-cv-tabs").forEach((n) => { if (!modal || !modal.contains(n)) n.remove(); });
+    if (!modal) return;
+    const link = modal.querySelector("header .modal-title a, .modal-header .modal-title a");
+    const num = link ? link.textContent.trim() : "";
+    if (!NUM_RE.test(num)) { if (link) warnOnce("cv-number", "The card view's header doesn't show the story number; the key facts strip is left off"); }
+    const info = NUM_RE.test(num) ? cardInfo[num] : null;
+    // Key facts
+    const header = modal.querySelector(".modal-header");
+    let facts = modal.querySelector(".spm-cv-facts");
+    if (settings().cvFacts === false || !info || !header) facts?.remove();
+    else {
+      if (!facts || facts.dataset.num !== num) {
+        facts?.remove();
+        facts = mk(document, "div");
+        facts.className = "spm-ui spm-cv-facts";
+        facts.dataset.num = num;
+        facts.setAttribute("role", "group");
+        facts.setAttribute("aria-label", "Key facts");
+      }
+      if (facts.previousElementSibling !== header) header.after(facts);
+      const st = stepFacts(info);
+      const pv = parseFloat(info.points), share = Number.isFinite(pv) && pv > 0 ? Math.round((pv / capacity()) * 100) : null;
+      const items = checkInfo[info.id] || [], ckDone = items.filter((i) => i.done).length;
+      const proj = settings().projectOnCards ? (info.projectText || "").trim() : "";
+      const key = [info.stateLabel, st.text, st.due, info.points, share, info.assigneeName, info.sprintLabel, items.length, ckDone, proj, settings().checklists].join("|");
+      if (facts.dataset.key !== key) {
+        facts.dataset.key = key;
+        const fact = (label, ...value) => { const f = mk(document, "div"); f.className = "spm-cv-fact";
+          const v = mk(document, "div"); v.className = "spm-cv-fv"; v.append(...value);
+          f.append(Object.assign(mk(document, "div", label), { className: "spm-cv-fl" }), v); return f; };
+        const parts = [];
+        const stateEl = Object.assign(mk(document, "span", info.stateLabel || "—"), { className: "spm-sk-status" });
+        const stepEl = mk(document, "span");
+        if (st.text) {
+          stepEl.className = "spm-sk-step" + (st.due ? " spm-sk-due" : "");
+          if (st.kind === "step") stepEl.append(clockIcon());
+          stepEl.append(mk(document, "span", st.kind === "step" ? `${st.text} in this step` : st.text));
+          if (st.tip) { hoverTip(stepEl, () => showListTip(stepEl, st.tip.head, st.tip.lines)); stepEl.setAttribute("aria-label", `${st.tip.head}, ${st.tip.lines.join(", ")}`); }
+        }
+        parts.push(fact("State", stateEl, ...(st.text ? [stepEl] : [])));
+        if (settings().points) parts.push(fact("Points", Object.assign(mk(document, "span", info.points || "—"), { className: "spm-cv-big" }),
+          ...(share !== null ? [mk(document, "small", `${share}% of the sprint`)] : [])));
+        parts.push(fact("Assigned to", mk(document, "span", info.assigneeName || "—")));
+        if (info.sprintLabel) parts.push(fact("Sprint", mk(document, "span", info.sprintLabel)));
+        if (settings().checklists !== false && items.length) {
+          const f = fact("Checklist", mk(document, "span", `${ckDone} of ${items.length}`));
+          const bar = mk(document, "div"); bar.className = "spm-cv-bar"; bar.append(mk(document, "i", "", `width:${Math.round((100 * ckDone) / items.length)}%`));
+          f.append(bar); parts.push(f);
+        }
+        if (proj) {
+          const p = mk(document, "span", proj); p.className = "spm-cv-proj"; p.setAttribute("role", "link");
+          hoverTip(p, () => showProjectTip(p, num));
+          p.addEventListener("click", (e) => { e.preventDefault(); hideNoteTip(); openProject(num); });
+          p.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); openProject(num); } });
+          parts.push(fact("Project", p));
+        }
+        facts.replaceChildren(...parts);
+      }
+    }
+    // Work notes apart from field changes
+    const stream = modal.querySelector(".vtb-card-details-stream .sn-stream, .sn-stream");
+    let tabs = modal.querySelector(".spm-cv-tabs");
+    if (!stream || settings().cvSplit === false) {
+      tabs?.remove();
+      stream?.classList.remove("spm-cv-notes", "spm-cv-changes");
+      return;
+    }
+    const entries = [...stream.querySelectorAll("li.h-card")];
+    const changes = entries.filter((e) => e.querySelector(".sn-card-component_records")).length, notes = entries.length - changes;
+    if (!tabs) {
+      tabs = mk(document, "div");
+      tabs.className = "spm-ui spm-cv-tabs";
+      tabs.setAttribute("role", "group");
+      tabs.setAttribute("aria-label", "Show in the activity");
+      for (const [k, label] of [["notes", "Work notes"], ["changes", "Field changes"]]) {
+        const b = mk(document, "button"); b.type = "button"; b.className = "spm-cv-tab"; b.dataset.k = k; b.dataset.label = label;
+        b.addEventListener("click", (e) => { e.preventDefault(); cvStream = k; tabs.dataset.key = ""; cardView(); });
+        tabs.append(b);
+      }
+      tabs.append(Object.assign(mk(document, "div"), { className: "spm-cv-empty", hidden: true }));
+    }
+    const pad = stream.querySelector(":scope > .record-inputs-pad") || stream.querySelector(":scope > .record-inputs");
+    if (pad) { if (tabs.previousElementSibling !== pad) pad.after(tabs); }
+    else if (stream.firstElementChild !== tabs) stream.prepend(tabs);
+    stream.classList.toggle("spm-cv-notes", cvStream === "notes");
+    stream.classList.toggle("spm-cv-changes", cvStream === "changes");
+    const key = `${cvStream}|${notes}|${changes}`;
+    if (tabs.dataset.key !== key) {
+      tabs.dataset.key = key;
+      for (const b of tabs.querySelectorAll(".spm-cv-tab")) {
+        b.textContent = `${b.dataset.label} ${b.dataset.k === "notes" ? notes : changes}`;
+        b.setAttribute("aria-pressed", String(b.dataset.k === cvStream));
+      }
+      const empty = tabs.querySelector(".spm-cv-empty");
+      const none = cvStream === "notes" ? notes === 0 : changes === 0;
+      empty.hidden = !none || !entries.length;
+      empty.textContent = cvStream === "notes" ? "No work notes yet. Write the first one above." : "No field changes.";
+      empty.style.flexBasis = "100%";
+    }
+  };
+  // ---- Checklist drawer (Quiet / Metric rail) --------------------------------------------------
+  // Clicking the checklist bar opens a drawer at the bottom of the card, in the card's own flow
+  // (the cards below move down; nothing is laid over the board). Each item has a checkbox: one click
+  // saves that item (optimistic, put back if the save fails). Adding, renaming, removing and
+  // reordering stay on the story form, one click away.
+  const checklistPlusIcon = () => {
+    const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("width", "15"); svg.setAttribute("height", "13"); svg.setAttribute("viewBox", "0 0 17 14"); svg.setAttribute("aria-hidden", "true");
+    for (const dd of ["M1.5 2.5l1.2 1.2 2-2.2", "M1.5 8l1.2 1.2 2-2.2", "M7 3h5M7 8.5h3", "M13.5 8.5v5M11 11h5"]) {
+      const p = document.createElementNS(NS, "path"); p.setAttribute("d", dd); p.setAttribute("fill", "none"); p.setAttribute("stroke", "currentColor");
+      p.setAttribute("stroke-width", "1.4"); p.setAttribute("stroke-linecap", "round"); p.setAttribute("stroke-linejoin", "round"); svg.append(p);
+    }
+    return svg;
+  };
+  const toggleDrawer = (card, leaf, num) => {
+    const open = card.querySelector(".spm-sk-ckdrawer");
+    if (open) { open.remove(); card.querySelector(".spm-sk-prog")?.setAttribute("aria-expanded", "false"); card.querySelector(".spm-sk-prog")?.focus(); return; }
+    const meta = card.querySelector(".vtb-card-component-meta-wrapper");
+    if (!meta) return;
+    const dr = mk(document, "div");
+    dr.className = "spm-ui spm-sk-ckdrawer";
+    dr.dataset.num = num;
+    stopCardEvents(dr);
+    for (const ev of ["keydown", "keyup", "keypress"]) dr.addEventListener(ev, (e) => e.stopPropagation());
+    dr.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); toggleDrawer(card, leaf, num); } });
+    const head = mk(document, "div"); head.className = "spm-sk-ckhead";
+    const close = mk(document, "button", "×"); close.type = "button"; close.className = "spm-sk-ckclose"; close.setAttribute("aria-label", "Close the checklist");
+    close.addEventListener("click", (e) => { e.preventDefault(); toggleDrawer(card, leaf, num); });
+    head.append(mk(document, "span", "Checklist"), mk(document, "span", "", "font-weight:400"), close);
+    const list = mk(document, "div"); list.className = "spm-sk-cklist"; list.setAttribute("role", "group"); list.setAttribute("aria-label", "Checklist");
+    const err = mk(document, "div"); err.className = "spm-sk-ckerr"; err.hidden = true;
+    const foot = mk(document, "div"); foot.className = "spm-sk-ckfoot";
+    const edit = mk(document, "a", "Add, rename or reorder in the story ↗"); edit.href = "#";
+    edit.addEventListener("click", (e) => { e.preventDefault(); const link = leaf.closest("a") || leaf; if (!openRecordLink(link)) link.click(); });
+    foot.append(edit);
+    dr.append(head, list, err, foot);
+    meta.after(dr);
+    card.querySelector(".spm-sk-prog")?.setAttribute("aria-expanded", "true");
+    const info = cardInfo[num];
+    if (info && info.id && !(checkInfo[info.id] && checkInfo[info.id].some((i) => i.id))) fetchChecklists([info.id]);   // ids for saving
+    drawerFill(card, num, info, null, true);
+    setTimeout(() => dr.querySelector("input:not(:disabled)")?.focus(), 0);
+  };
+  const drawerFill = (card, num, info, ckState, force) => {
+    const dr = card.querySelector(".spm-sk-ckdrawer");
+    if (!dr || !info) return;
+    const meta = card.querySelector(".vtb-card-component-meta-wrapper");
+    if (meta && dr.previousElementSibling !== meta) meta.after(dr);
+    const items = checkInfo[info.id] || [];
+    const key = items.map((i) => `${i.id}:${i.done ? 1 : 0}:${i.name}`).join("\u0001") + `|${checksOff}`;
+    if (!force && dr.dataset.key === key) return;
+    dr.dataset.key = key;
+    const list = dr.querySelector(".spm-sk-cklist"), count = dr.querySelector(".spm-sk-ckhead > span:nth-child(2)");
+    const done = items.filter((i) => i.done).length;
+    count.textContent = items.length ? `${done} of ${items.length}` : "";
+    if (!items.length) {
+      list.replaceChildren(mk(document, "div", checksOff ? "The checklist items can't be read here; open the story to see them." : "Loading…",
+        "color:color-mix(in srgb, currentColor 55%, transparent);padding:3px 0"));
+      return;
+    }
+    const focused = document.activeElement && dr.contains(document.activeElement) ? document.activeElement.dataset.item : "";
+    list.replaceChildren(...items.map((it, i) => {
+      const row = mk(document, "label"); row.className = "spm-sk-ckrow" + (it.done ? " spm-sk-ckdone" : "");
+      const box = mk(document, "input"); box.type = "checkbox"; box.checked = it.done; box.dataset.item = it.id || `n${i}`;
+      if (!it.id) { box.disabled = true; row.title = "This item can't be changed here; open the story"; }
+      const name = mk(document, "span", it.name || `Item ${i + 1}`);
+      row.append(box, name);
+      box.addEventListener("change", () => {
+        const want = box.checked, err = dr.querySelector(".spm-sk-ckerr");
+        err.hidden = true;
+        it.done = want; checkEdited[info.id] = Date.now();
+        row.classList.toggle("spm-sk-ckdone", want); row.classList.add("spm-sk-ckbusy"); box.disabled = true;
+        const refresh = () => { const c = card.querySelector(".spm-sk-check"); if (c) c.dataset.key = ""; dr.dataset.key = ""; };
+        refresh();
+        setCheckItem(it.id, want).then(() => {
+          logEvent(`${num} checklist item ${want ? "checked" : "unchecked"} from the card`);
+        }).catch((e) => {
+          it.done = !want; box.checked = !want; row.classList.toggle("spm-sk-ckdone", !want); refresh();
+          err.textContent = `Not saved (${e.message}). Try again, or change it in the story.`; err.hidden = false;
+        }).finally(() => { row.classList.remove("spm-sk-ckbusy"); box.disabled = false; if (dr.isConnected && !dr.contains(document.activeElement)) box.focus(); });
+      });
+      return row;
+    }));
+    if (focused) list.querySelector(`input[data-item="${focused}"]`)?.focus();
+  };
+
+  // ---- Sketch card layout ---------------------------------------------------------------
+  // #2076 before the title · Enhancement and Project lines · checklist boxes · footer: avatar and
+  // points as one pill, work-note count, days since the last work note, E/T/P on the right ·
+  // the story's share of the sprint capacity as a meter on the card's left edge · ⇥ as a corner.
+  // The board's own parts are hidden with a stylesheet, never moved, so Angular keeps working.
+  const SK_NODES = ".spm-sk-num, .spm-sk-check, .spm-sk-foot, .spm-sk-meter, .spm-sk-tabs, .spm-sk-top, .spm-rail, .spm-sk-notebox, .spm-sk-noterow, .spm-sk-projicon, .spm-sk-ckdrawer";
+  const unsketch = (card) => {
+    if (!card.classList.contains("spm-sketch")) return;
+    card.classList.remove("spm-sketch", "spm-sk-avatar", "spm-sk-tabbed", "spm-quiet", "spm-metric", "spm-rail-on");
+    card.querySelectorAll(SK_NODES).forEach((n) => n.remove());
+    restoreTitleTooltip(card);
+  };
+  // Dark or white text, whichever reads better on a label's colour
+  const inkOn = (color) => {
+    const m = /(\d+)\D+(\d+)\D+(\d+)/.exec(String(color || ""));
+    if (!m) return C.text;
+    const [r, g, b] = m.slice(1, 4).map((v) => { v = Number(v) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? C.text : "#fff";
+  };
+  const shortNum = (num) => num.replace(/^\D+0*/, "") || "0";
+  const shareColor = (share) => (share > 25 ? "#c62828" : share > 10 ? "#e0a800" : "currentColor");
+  const sketchCard = (card, leaf, num, info) => {
+    if (!card.matches("li.vtb-card")) return;
+    card.classList.add("spm-sketch");
+    card.classList.toggle("spm-quiet", !!settings().quietCards);
+    card.classList.toggle("spm-metric", !!settings().metricCards);
+    if (getComputedStyle(card).position === "static") card.classList.add("spm-pos");
+
+    const quiet = !!settings().quietCards;
+    if (!quiet) restoreTitleTooltip(card);
+    // Quiet style: a top line with the #number on the left and the labels on the right, right above
+    // the title, in the card's own flow (no extra room added at the top of the card)
+    const head = card.querySelector(".vtb-card-header-wrapper");
+    const headline = head && head.querySelector(".sn-card-component_headline");
+    const tops = card.querySelectorAll(".spm-sk-top");
+    for (let k = 1; k < tops.length; k++) tops[k].remove();
+    let top = tops[0] || null;
+    if (quiet && headline) titleTooltip(card, headline, num);
+    if (!quiet || !head) top?.remove();
+    else {
+      if (!top) {
+        top = mk(document, "div", "", "display:flex;align-items:center;justify-content:flex-start;gap:.5em;min-width:0;" +
+          "line-height:1.25;margin:0 44px .05em 0");
+        top.className = "spm-ui spm-sk-top";
+        stopCardEvents(top);
+      }
+      if (top.nextElementSibling !== head) head.before(top);
+    }
+    // #number: on the top line (quiet) or before the title; opens the story like the STRY number link
+    if (!headline) warnOnce("sk-title", "Card title (.vtb-card-header-wrapper) not found; the #number is left off");
+    else {
+      // Look anywhere in the card: in the quiet style it lives on the top line, not in the title row
+      const nums = card.querySelectorAll(".spm-sk-num");
+      for (let k = 1; k < nums.length; k++) nums[k].remove();
+      let n = nums[0] || null;
+      if (!n || n.dataset.num !== num) {
+        n?.remove();
+        n = mk(document, "a", "#" + shortNum(num), "flex:0 0 auto;color:inherit;text-decoration:none;cursor:pointer;opacity:.7;font-weight:inherit");
+        n.className = "spm-ui spm-sk-num";
+        n.dataset.num = num;
+        n.href = "#";
+        n.title = `${num}: open the story`;
+        stopCardEvents(n);
+        n.addEventListener("click", (e) => {
+          e.preventDefault();
+          const link = leaf.closest("a") || leaf;
+          if (!openRecordLink(link)) { warnOnce("open-link", "Couldn't run the STRY number link's own handler; fell back to a click"); link.click(); }
+        });
+      }
+      if (quiet && top) { if (n.parentElement !== top) top.prepend(n); }
+      else if (n.parentElement !== head || n.nextElementSibling !== headline) head.insertBefore(n, headline);
+    }
+
+    // Labels as tabs hanging from the card's top edge, from the board's own label dots (their
+    // colour and name). They're drawn inside the card, in room made at its top: the card's own
+    // overflow is never changed, because the board relies on it to size the card (v3.14.0 broke that).
+    const labBox = card.querySelector(".sn-card-component_labels");
+    const labels = labBox ? [...labBox.querySelectorAll(".sn-card-component-label")].map((e) => ({
+      name: (e.getAttribute("aria-label") || e.getAttribute("data-original-title") || e.getAttribute("title") || "").trim(),
+      bg: e.style.backgroundColor || getComputedStyle(e).backgroundColor, border: e.style.borderColor || "" })) : [];
+    const more = labBox ? [...labBox.children].filter((e) => !e.classList.contains("sn-card-component-label") && e.textContent.trim())
+      .map((e) => e.textContent.trim()).join(" ") : "";
+    const allTabs = card.querySelectorAll(".spm-sk-tabs");   // on the card or on the quiet top line
+    for (let k = 1; k < allTabs.length; k++) allTabs[k].remove();
+    let tabs = allTabs[0] || null;
+    if (!labels.length) { tabs?.remove(); card.classList.remove("spm-sk-tabbed"); }
+    else if (quiet && top && tabs && tabs.parentElement !== top) top.appendChild(tabs);
+    else if (!(quiet && top) && tabs && tabs.parentElement !== card) card.appendChild(tabs);
+    else {
+      if (!tabs) {
+        tabs = mk(document, "div", "", "position:absolute;top:0;left:.5em;right:2.6em;display:flex;gap:.2em;overflow:hidden;" +
+          "align-items:flex-start;pointer-events:auto");
+        tabs.className = "spm-ui spm-sk-tabs";
+        stopCardEvents(tabs);
+        (quiet && top ? top : card).appendChild(tabs);
+      }
+      const key = JSON.stringify([labels, more]);
+      if (tabs.dataset.key !== key) {
+        tabs.dataset.key = key;
+        tabs.replaceChildren(...labels.map((l) => {
+          const t = mk(document, "span", l.name, `flex:0 1 auto;min-width:1.4em;max-width:10em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;` +
+            `padding:.08em .55em;font-size:.75em;line-height:1.3;border:1px solid ${l.border || l.bg};border-top:0;` +
+            `border-radius:0 0 .4em .4em;background:${l.bg};color:${inkOn(l.bg)}`);
+          t.className = "spm-sk-tab";
+          t.style.setProperty("--spm-lc", l.bg);
+          t.title = l.name;
+          return t;
+        }), ...(more ? [Object.assign(mk(document, "span", more, "flex:0 0 auto;padding:.08em .45em;font-size:.75em;line-height:1.3;" +
+          "border:1px solid currentColor;border-top:0;border-radius:0 0 .4em .4em;opacity:.75"), { className: "spm-sk-tab spm-sk-tab-more" })] : []));
+      }
+      card.classList.add("spm-sk-tabbed");
+    }
+
+    // Checklist boxes, from the board's own "N of M" checklist text (no extra request)
+    const src = card.querySelector(".vtb-checklist-compact, .sn-card-component_checklist .checklist-text-value .checklist-text-value");
+    const m = src && /(\d+)\D+(\d+)/.exec(src.textContent);
+    let ck = card.querySelector(".spm-sk-check");
+    let ckState = null;   // for the quiet style's footer progress bar
+    const checklistsOn = settings().checklists !== false;
+    if (!checklistsOn) card.querySelector(".spm-sk-ckdrawer")?.remove();
+    if (!checklistsOn || !m || !Number(m[2])) ck?.remove();
+    else {
+      const total = Number(m[2]), saved = checkInfo[info.id];
+      const local = !!(saved && checkEdited[info.id] && Date.now() - checkEdited[info.id] < 5 * 60 * 1000 && saved.length === total);
+      const done = local ? saved.filter((i) => i.done).length : Math.min(Number(m[1]), total);
+      if (!ck) {
+        ck = mk(document, "div", "", "display:flex;flex-wrap:wrap;gap:.25em;align-items:center;margin:.3em 0");
+        ck.className = "spm-ui spm-sk-check";
+      }
+      // Item names (and which ones are done) when they've been read and match the board's count;
+      // otherwise the first N boxes are ticked, as the board's "N of M" says
+      const items = checkInfo[info.id];
+      const named = !!(items && items.length === total && items.filter((i) => i.done).length === done);
+      const list = named ? items : Array.from({ length: total }, (_, i) => ({ name: "", done: i < done }));
+      const all = done === total;
+      ckState = { done, total, list, all };
+      const key = `${done}/${total}|${named ? list.map((i) => (i.done ? "1" : "0") + i.name).join("\u0001") : ""}`;
+      if (ck.dataset.key !== key) {
+        ck.dataset.key = key;
+        const shown = Math.min(total, 12);
+        ck.replaceChildren(...list.slice(0, shown).map((it, i) => {
+          const box = mk(document, "span", it.done ? "✓" : "", "display:inline-flex;align-items:center;justify-content:center;" +
+            "width:1.05em;height:1.05em;border:1.5px solid currentColor;border-radius:.18em;font-size:.95em;line-height:1;cursor:help;" +
+            (all ? `background:${C.copy};border-color:${C.copy};color:#fff` : "opacity:.8"));
+          box.className = it.done ? "spm-sk-box spm-sk-done" : "spm-sk-box";
+          box.title = (it.name || `Checklist item ${i + 1} of ${total}`) + (it.done ? " (done)" : "");
+          return box;
+        }), ...(total > shown ? [Object.assign(mk(document, "span", `+${total - shown}`, "opacity:.7"),
+          { title: list.slice(shown).map((it) => (it.done ? "✓ " : "☐ ") + (it.name || "item")).join("\n") })] : []));
+        ck.classList.toggle("spm-sk-complete", all);
+        ck.setAttribute("aria-label", all ? `Checklist complete (${total} of ${total})` : `Checklist: ${done} of ${total} done`);
+      }
+      const subs = card.querySelectorAll(".spm-card-sub");
+      const anchor = subs.length ? subs[subs.length - 1] : head;
+      if (anchor && ck.previousElementSibling !== anchor) anchor.after(ck);
+    }
+
+    // Footer: [avatar | points] [work notes] [age] … [E T P]
+    const meta = card.querySelector(".vtb-card-component-meta-wrapper");
+    if (!meta) warnOnce("sk-footer", "Card footer (.vtb-card-component-meta-wrapper) not found; the sketch footer is left off");
+    else {
+      const av = meta.querySelector(":scope > .vtb-card-assignees-meta");
+      card.classList.toggle("spm-sk-avatar", !!(settings().points && av && av.querySelector(".avatar-container, .avatar")));
+      let foot = meta.querySelector(":scope > .spm-sk-foot");
+      if (!foot || foot.dataset.num !== num || foot.dataset.inst !== INSTANCE) {
+        foot?.remove();
+        // position + z-index: above anything the board lays over the card, so hovering reaches the pills
+        foot = mk(document, "span", "", "position:relative;z-index:3;display:flex;align-items:center;gap:.5em;flex:1 1 auto;min-width:0;white-space:nowrap");
+        foot.className = "spm-ui spm-sk-foot";
+        foot.dataset.num = num;
+        foot.dataset.inst = INSTANCE;
+        // Clicks on the footer go through to the board's own card click (its default view), except
+        // on the points, where a double-click edits them
+        // Slim pills: as tall as the (reduced) avatar, with light borders
+        const pill = mk(document, "span", "", "position:relative;display:inline-flex;align-items:center;align-self:stretch;min-width:3em;" +
+          "justify-content:center;border:1px solid color-mix(in srgb, currentColor 25%, transparent);border-radius:1em;" +
+          "padding:0 .5em;font-size:.9em;color:inherit;cursor:text;white-space:nowrap");
+        pill.className = "spm-pts spm-sk-pts";
+        pill.dataset.noBar = "1";
+        stopCardEvents(pill);
+        pill.addEventListener("dblclick", (e) => { e.preventDefault(); editPoints(num, pill); });
+        // Work notes: [comment bubble with the count] [age], in one pill as tall as the avatar|points pill
+        const act = mk(document, "span", "", "display:none;align-items:center;align-self:stretch;gap:.35em;padding:0 .5em;font-size:.9em;" +
+          "border:1px solid color-mix(in srgb, currentColor 25%, transparent);border-radius:1em;white-space:nowrap;cursor:help");
+        act.className = "spm-sk-activity";
+        hoverTip(act, () => showNoteTip(act, foot.dataset.num));   // the last work note
+        const notes = mk(document, "span", "", "display:none;align-items:center;justify-content:center;min-width:1.4em;padding:0 .3em;" +
+          "border:1px solid color-mix(in srgb, currentColor 35%, transparent);border-radius:.8em .8em .8em .15em;line-height:1.15");
+        notes.className = "spm-sk-notes";
+        const age = mk(document, "span", "", "display:none");
+        age.className = "spm-sk-age";
+        act.append(notes, age);
+        const miss = mk(document, "span", "", "display:inline-flex;gap:.15em;margin-left:auto");
+        miss.className = "spm-miss spm-sk-miss";
+        // Quiet style only (hidden otherwise): the checklist as a bar with "3/5", missing fields as text
+        const prog = mk(document, "span", "", "display:none;align-items:center;gap:.35em;cursor:pointer");
+        prog.className = "spm-sk-prog";
+        prog.setAttribute("role", "button");
+        hoverTip(prog, () => { if (!card.querySelector(".spm-sk-ckdrawer")) prog._spmTip && showListTip(prog, prog._spmTip.head, prog._spmTip.lines); });
+        stopCardEvents(prog);
+        const toggle = (e) => { e.preventDefault(); hideNoteTip(); toggleDrawer(card, leaf, num); };
+        prog.addEventListener("click", toggle);
+        prog.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") toggle(e); });
+        // No checklist: a checklist-plus icon (on hover) that opens the card the board's own way (its
+        // default view, where the checklist is shown and added; the story form doesn't show it)
+        const addCk = mk(document, "span", "", "display:none;align-items:center;cursor:pointer");
+        addCk.className = "spm-sk-addck";
+        addCk.tabIndex = 0;
+        addCk.setAttribute("role", "button");
+        addCk.setAttribute("aria-label", "Add a checklist: opens the card");
+        addCk.append(checklistPlusIcon());
+        for (const ev of ["dblclick", "dragstart"]) addCk.addEventListener(ev, (e) => e.stopPropagation());
+        hoverTip(addCk, () => showListTip(addCk, "Add a checklist", ["Opens the card"]));
+        addCk.addEventListener("click", () => hideNoteTip());   // the click goes on to the board's card click
+        addCk.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); hideNoteTip(); card.click(); } });
+        prog.append(Object.assign(mk(document, "span", "", "position:relative;display:inline-block;width:2.6em;height:.3em;border-radius:.15em;" +
+          "background:color-mix(in srgb, currentColor 18%, transparent);overflow:hidden"), { className: "spm-sk-progbar" }), mk(document, "span"));
+        prog.firstChild.append(mk(document, "span", "", `position:absolute;left:0;top:0;bottom:0;background:${C.copy}`));
+        const missText = mk(document, "span", "", "display:none;margin-left:auto;white-space:nowrap;cursor:help");
+        missText.className = "spm-sk-misstext";
+        hoverTip(missText, () => missText._spmTip && showListTip(missText, "Missing", missText._spmTip));
+        // No work notes yet, on a story in progress: an open slot that opens the form to write one
+        const add = mk(document, "span", "+ Add first note", "display:none;align-items:center;padding:0 .55em;border:1px dashed #d9a441;" +
+          "border-radius:.8em;background:#fff8e6;color:#a15c00;font-weight:600;white-space:nowrap;cursor:pointer;line-height:1.35");
+        add.className = "spm-sk-addnote";
+        add.tabIndex = 0;
+        add.title = "No work notes yet: open the story to add one";
+        stopCardEvents(add);
+        const openForm = (e) => { e.preventDefault(); const link = leaf.closest("a") || leaf; if (!openRecordLink(link)) link.click(); };
+        add.addEventListener("click", openForm);
+        add.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") openForm(e); });
+        // No work notes yet where none are expected (Draft, Ready, finished): quiet text
+        const none = mk(document, "span", "no notes", "display:none;opacity:.6;white-space:nowrap");
+        none.className = "spm-sk-nonote";
+        foot.append(pill, prog, addCk, act, add, none, miss, missText);
+      }
+      const want = av ? av.nextElementSibling : meta.firstElementChild;
+      if (want !== foot) av ? av.after(foot) : meta.prepend(foot);
+      const pill = foot.querySelector(".spm-sk-pts");
+      if (pill) {
+        pill.style.display = settings().points ? "inline-flex" : "none";
+        if (pill.isConnected && pill.dataset.busy !== "1") setPill(pill, info.points);
+      }
+      renderMissing(foot.querySelector(".spm-sk-miss"), num, info);
+      const prog = foot.querySelector(".spm-sk-prog"), missText = foot.querySelector(".spm-sk-misstext");
+      if (prog) {
+        prog.dataset.on = ckState ? "1" : "";
+        if (ckState) {
+          prog.firstChild.firstChild.style.width = `${Math.round((100 * ckState.done) / ckState.total)}%`;
+          prog.lastChild.textContent = ckState.all ? `✓ ${ckState.total}/${ckState.total}` : `${ckState.done}/${ckState.total}`;
+          prog.lastChild.style.color = ckState.all ? C.copy : "";
+          prog._spmTip = { head: ckState.all ? `Checklist complete (${ckState.total} of ${ckState.total})` : `Checklist: ${ckState.done} of ${ckState.total} done`,
+            lines: ckState.list.map((it, i) => `${it.done ? "✓" : "☐"} ${it.name || `Item ${i + 1}`}`) };
+          prog.setAttribute("aria-label", `${prog._spmTip.head}. Opens the checklist`);
+          prog.setAttribute("aria-expanded", card.querySelector(".spm-sk-ckdrawer") ? "true" : "false");
+        }
+      }
+      const addCkEl = foot.querySelector(".spm-sk-addck");
+      if (addCkEl) addCkEl.dataset.on = checklistsOn && !ckState && !(checkInfo[info.id] && checkInfo[info.id].length) ? "1" : "";
+      drawerFill(card, num, info, ckState);
+      if (missText) {
+        const list = missingList(num, info);
+        missText.dataset.on = list.length ? "1" : "";
+        const key = list.map((x) => x.field).join(",");
+        if (missText.dataset.key !== key) {
+          missText.dataset.key = key;
+          missText.replaceChildren(...list.map((x) => Object.assign(mk(document, "span", x.icon), { className: "spm-sk-misstag" })));
+          missText._spmTip = list.map((x) => x.label);
+          if (list.length) missText.setAttribute("aria-label", `Missing ${list.map((x) => x.label).join(", ")}`); else missText.removeAttribute("aria-label");
+        }
+      }
+      const ni = noteInfo[info.id];
+      const notes = foot.querySelector(".spm-sk-notes"), age = foot.querySelector(".spm-sk-age");
+      if (notes) {
+        const c = ni ? ni.count : 0;
+        notes.style.display = c ? "inline-flex" : "none";
+        if (notes.textContent !== String(c)) notes.textContent = String(c);
+        notes.dataset.count = String(c);
+      }
+      if (age) {
+        const days = ni && ni.last ? Math.max(0, Math.floor((Date.now() - ni.last) / 864e5)) : null;
+        age.style.display = days === null ? "none" : "";
+        const txt = days === null ? "" : days === 0 ? "today" : `−${days}d`;
+        if (age.textContent !== txt) age.textContent = txt;
+        // Amber once the newest work note is older than CFG.staleNoteDays
+        const stale = days !== null && days > CFG.staleNoteDays;
+        age.classList.toggle("spm-sk-stale", stale);
+        age.style.display = days === null ? "none" : "";
+        age.style.fontWeight = stale ? "600" : "";
+        const act = age.parentElement;   // the whole pill turns amber
+        if (act) {
+          act.classList.toggle("spm-sk-stale", stale);
+          act.style.background = stale ? "#ffe08a" : "";
+          act.style.color = stale ? "#6b4700" : "";
+          act.style.borderColor = stale ? "#e0a800" : "";
+          act.style.display = (ni && ni.count) || days !== null ? "inline-flex" : "none";
+        }
+        if (act) act.setAttribute("aria-label", `${ni ? ni.count : 0} work notes` + (days === null ? "" : `, the last ${txt === "today" ? "today" : `${days} days ago`}`) +
+          (stale ? `, more than ${CFG.staleNoteDays} days` : "") + ". Hover or focus to read it.");
+        // The ladder: fresh notes look best (green); none at all on a story in progress is an open
+        // slot, at least as noticeable as stale notes; none where they're not expected stays quiet
+        const fresh = days !== null && days <= CFG.freshNoteDays;
+        if (act) act.classList.toggle("spm-sk-fresh", fresh);
+        const known = !!ni, empty = known && !ni.count && days === null;
+        const expected = !CFG.notesNotExpected.test(info.stateLabel || "");
+        const add = foot.querySelector(".spm-sk-addnote"), none = foot.querySelector(".spm-sk-nonote");
+        if (add) add.style.display = empty && expected ? "inline-flex" : "none";
+        if (none) none.style.display = empty && !expected ? "" : "none";
+      }
+    }
+
+    // Quiet / Metric rail: the latest work note as its own line (also the way to add one), and the
+    // time in the current step on the top line, with the state when the column doesn't show it
+    if (quiet) { noteRow(card, leaf, num, info, meta); stepAge(card, num, info); }
+    else { card.querySelectorAll(".spm-sk-notebox, .spm-sk-noterow").forEach((n) => n.remove()); card.querySelector(".spm-sk-stepbox")?.remove(); }
+
+    // Size meter on the left edge: the story's share of the sprint capacity
+    let meter = card.querySelector(":scope > .spm-sk-meter");
+    const p = parseFloat(info.points);
+    if (!settings().sizeBar || !Number.isFinite(p) || p <= 0) meter?.remove();
+    else {
+      if (!meter) {
+        meter = mk(document, "span", "", "position:absolute;left:0;top:0;bottom:0;width:.3em;overflow:hidden;pointer-events:none;" +
+          "border-radius:.25em 0 0 .25em;background:color-mix(in srgb, currentColor 10%, transparent)");
+        meter.className = "spm-ui spm-sk-meter";
+        meter.append(mk(document, "span", "", "position:absolute;left:0;right:0;bottom:0"));
+        card.appendChild(meter);
+      }
+      const share = (p / capacity()) * 100, color = shareColor(share), fill = meter.firstChild;
+      fill.style.height = `${Math.min(100, Math.max(share, 3))}%`;
+      fill.style.background = color;
+      fill.style.opacity = color === "currentColor" ? ".55" : "1";
+      meter.dataset.share = share.toFixed(1);
+    }
+
+    // Metric rail: the points in their own column on the right, large, with the sprint-share bar
+    // under them. Double-click the number to edit, as with the points pill.
+    let rail = card.querySelector(":scope > .spm-rail");
+    card.classList.toggle("spm-rail-on", !!(settings().metricCards && settings().points));
+    if (!settings().metricCards || !settings().points) rail?.remove();
+    else {
+      if (!rail || rail.dataset.num !== num || rail.dataset.inst !== INSTANCE) {
+        rail?.remove();
+        rail = mk(document, "div", "", "position:absolute;top:0;right:0;bottom:0;width:3.6em;display:flex;flex-direction:column;" +
+          "align-items:center;justify-content:center;gap:.3em;border-left:1px solid color-mix(in srgb, currentColor 14%, transparent)");
+        rail.className = "spm-ui spm-rail";
+        rail.dataset.num = num;
+        rail.dataset.inst = INSTANCE;
+        const rp = mk(document, "span", "", "display:inline-flex;cursor:text;color:inherit;line-height:1");
+        rp.className = "spm-pts spm-rail-pts";
+        rp.dataset.noBar = "1";
+        stopCardEvents(rp);
+        rp.addEventListener("dblclick", (e) => { e.preventDefault(); editPoints(num, rp); });
+        const bar = mk(document, "span", "", "position:relative;display:block;width:1.9em;height:.26em;border-radius:.13em;overflow:hidden;" +
+          "background:color-mix(in srgb, currentColor 14%, transparent)");
+        bar.className = "spm-rail-bar";
+        bar.append(mk(document, "span", "", "position:absolute;left:0;top:0;bottom:0"));
+        // Missing fields as small letter tags under the bar (E, T, P), the names on hover
+        const rmiss = mk(document, "span", "", "display:flex;gap:.18em;justify-content:center;min-height:0");
+        rmiss.className = "spm-rail-miss";
+        rail.append(rp, bar, rmiss);
+        card.appendChild(rail);
+      }
+      const rp = rail.querySelector(".spm-rail-pts");
+      if (rp && rp.isConnected && rp.dataset.busy !== "1") setPill(rp, info.points);
+      const pv = parseFloat(info.points), bar = rail.querySelector(".spm-rail-bar");
+      if (bar) {
+        const ok = settings().sizeBar && Number.isFinite(pv) && pv > 0, share = ok ? (pv / capacity()) * 100 : 0, c = shareColor(share);
+        bar.style.display = ok ? "" : "none";
+        bar.firstChild.style.width = `${Math.min(100, Math.max(share, 3))}%`;
+        bar.firstChild.style.background = c === "currentColor" ? "color-mix(in srgb, currentColor 55%, transparent)" : c;
+        rail.dataset.share = share.toFixed(1);
+      }
+      const rmiss = rail.querySelector(".spm-rail-miss");
+      if (rmiss) {
+        const list = missingList(num, info), key = list.map((m) => m.field).join(",");
+        if (rmiss.dataset.key !== key) {
+          rmiss.dataset.key = key;
+          const keep = rmiss.querySelector(".spm-sk-projicon");
+          rmiss.replaceChildren(...list.map((m) => Object.assign(mk(document, "span", m.icon,
+            `display:inline-flex;align-items:center;justify-content:center;min-width:1.25em;height:1.25em;padding:0 .2em;border-radius:.25em;` +
+            `background:${C.red};color:#fff;font:700 .62em ${FONT};letter-spacing:.02em;cursor:help`), { title: `Missing ${m.label}` })));
+          if (keep) rmiss.append(keep);
+          rmiss.title = list.length ? `Missing ${list.map((m) => m.label).join(", ")}` : "";
+        }
+      }
+    }
+    projIcon(card, info, quiet, num);
+    const rm = card.querySelector(":scope > .spm-rail .spm-rail-miss");
+    if (rm) rm.style.display = rm.children.length ? "flex" : "none";
+  };
+
+  // ⇥ Copy to next sprint: in the card's top-right corner, shown when the card is hovered or
+  // focused (the stylesheet fades it in); hidden entirely while the mode is off
+  const rolloverButton = (card, num, leaf) => {
+    let go = card.querySelector(":scope > .spm-roll");
+    if (go && go.dataset.inst === INSTANCE) return go;
+    go?.remove();
+    if (getComputedStyle(card).position === "static") card.classList.add("spm-pos");
+    go = smallButton("⇥", () => startRollover(num, leaf), document);
+    go.className = "spm-ui spm-btn spm-roll";
+    go.dataset.inst = INSTANCE;
+    go.title = "Copy to next sprint: opens this story and starts the rollover side by side";
+    go.setAttribute("aria-label", `Copy ${num} to next sprint`);
+    go.style.cssText = "position:absolute;top:6px;right:14px;z-index:2;min-width:24px;height:24px;padding:0 .35em;font-size:13px;line-height:1;" +
+      "display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;" +
+      "color:inherit;background:inherit;border:1px solid currentColor;border-radius:6px;cursor:pointer";
+    stopCardEvents(go);
+    card.appendChild(go);
+    return go;
+  };
+
+  // The card's title block. Never guessed: if it can't be found, no subheader is shown.
+  //  1) the smallest element whose whole text is the card's title (its aria-label), widened to
+  //     the outermost element holding only that title;
+  //  2) else the first part of the card's content wrapper (div.vtb-card-component-wrapper) that
+  //     has text and isn't the meta section with the date and STRY number.
+  const cardTitleBlock = (card) => {
+    const label = (card.getAttribute("aria-label") || "").trim();
+    if (label) {
+      const hits = [...card.querySelectorAll("*")].filter((n) => !n.closest(".spm-ui") && n.textContent.trim() === label);
+      if (hits.length) {
+        let block = hits[hits.length - 1];   // deepest match
+        // (the script's own parts, such as the sketch layout's #number, don't count as text here)
+        const textOf = (node) => { const c = node.cloneNode(true); c.querySelectorAll(".spm-ui").forEach((x) => x.remove()); return c.textContent.trim(); };
+        while (block.parentElement && block.parentElement !== card &&
+          textOf(block.parentElement) === label) block = block.parentElement;
+        return block;
+      }
+    }
+    const wrap = card.querySelector(".vtb-card-component-wrapper");
+    if (wrap) {
+      for (const part of wrap.children) {
+        if (part.classList.contains("spm-ui") || part.matches(".vtb-card-component-meta-wrapper, [class*='_meta']")) continue;
+        if (part.querySelector("a.open-record-button, .spm-card-tools")) continue;
+        if (part.textContent.trim()) return part;
+      }
+    }
+    return null;
+  };
+  // Subheaders under the card title, in the STRY number's colour: the Enhancement's short
+  // description, then the Project's name, each only when the story has one
+  const subLine = (card, cls, after, text, tip, color) => {
+    let el = card.querySelector(`.${cls}`);
+    if (!text) { el?.remove(); return after; }
+    if (!el || el.previousElementSibling !== after) {
+      el?.remove();
+      el = mk(document, "div");
+      el.className = `spm-ui spm-card-sub ${cls}`;
+      after.after(el);
+    }
+    const css = `color:${color};font-size:.85em;font-weight:400;line-height:1.3;margin-top:.15em;` +
+      "white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
+    if (el.dataset.css !== css) { el.style.cssText = css; el.dataset.css = css; }
+    if (el.textContent !== text) el.textContent = text;
+    if (el.title !== tip) el.title = tip;
+    return el;
+  };
+  const enhancementSubheader = (card, numberLeaf, info) => {
+    const enh = settings().enhTitle ? (info.enhancementText || "").trim() : "";
+    const proj = settings().projectOnCards ? (info.projectText || "").trim() : "";
+    if (!enh && !proj) { card.querySelectorAll(".spm-card-sub").forEach((n) => n.remove()); return; }
+    const title = cardTitleBlock(card);
+    if (!title) warnOnce("card-title", "Card title not found (aria-label / .vtb-card-component-wrapper); Enhancement and Project lines skipped");
+    if (!title) return;
+    const color = getComputedStyle(numberLeaf).color;
+    const after = subLine(card, "spm-enh-sub", title, enh, info.enhancement ? `${info.enhancement}: ${enh}` : enh, color);
+    const pl = subLine(card, "spm-proj-sub", after, proj, info.project && info.project !== proj ? `Project ${info.project}: ${proj}` : `Project: ${proj}`, color);
+    if (pl !== after) pl.setAttribute("aria-label", `Project: ${proj}`);
+  };
+  // ---- Board totals --------------------------------------------------------------
+  // Visual Task Board markup (captured from the live board):
+  //   column headers: li.v-lane-header-item#lane_<id> > header.vtb-lane-header > .vtb-lane-header-title
+  //   swimlanes:      li.swim-lane-li > .swim-lane-header .vtb-swimlane-header-title
+  //                   ... li.vtb-lane#lane_<id> (a column within the swimlane) > ... li.vtb-card
+  //   card number:    a.sn-card-component-detail
+  // Only visible cards count: a card or swimlane hidden by a filter (ng-hide / display:none) is
+  // left out. A collapsed swimlane still counts (its cards are not filtered, just folded away).
+  const isShown = (n) => !n.classList.contains("ng-hide") && getComputedStyle(n).display !== "none";
+  const cardPoints = (card) => {
+    const a = card.querySelector("a.sn-card-component-detail, a.open-record-button");
+    const num = a && a.textContent.trim();
+    const p = num && cardInfo[num] ? parseFloat(cardInfo[num].points) : NaN;
+    return Number.isFinite(p) ? p : 0;
+  };
+  const fmtTotal = (v) => { const r = Math.round(v * 10) / 10; return `${r} ${unit(r)}`; };
+  // Pills take the board's own card colours and font, so they follow the theme.
+  let surface = null, surfaceAt = 0;
+  const cardSurface = () => {
+    if (!surface || Date.now() - surfaceAt > 5000) {
+      const ref = document.querySelector("li.vtb-card:not(.ng-hide)");
+      let bg = "", color = "", font = "";
+      for (const n of ref ? [ref, ...ref.querySelectorAll(":scope > *, :scope > * > *")] : []) {
+        const cs = getComputedStyle(n);
+        if (!bg && cs.backgroundColor && cs.backgroundColor !== "rgba(0, 0, 0, 0)" && cs.backgroundColor !== "transparent") bg = cs.backgroundColor;
+        if (!color) color = cs.color;
+        if (!font) font = cs.fontFamily;
+      }
+      surface = { bg: bg || "#fff", color: color || C.text, font: font || FONT };
+      surfaceAt = Date.now();
+    }
+    return surface;
+  };
+  const pillCss = () => {
+    const s = cardSurface();
+    return `display:inline-block;background:${s.bg};color:${s.color};font:600 .85em ${s.font};line-height:1.35;` +
+      `padding:.08em .7em;border-radius:1em;box-shadow:0 0 0 1px color-mix(in srgb, ${s.color} 18%, transparent);white-space:nowrap`;
+  };
+  // Metric rail: the totals as square boxes like the cards' points column (bold number over a
+  // small PTS), instead of round pills
+  const metricTotals = () => !!(settings().metricCards && settings().points);
+  const boxCss = (vertical) => {
+    const s = cardSurface();
+    return `display:inline-flex;${vertical ? "flex-direction:column;align-items:center;justify-content:center;gap:1px" : "align-items:baseline;gap:.3em"};` +
+      `background:${s.bg};color:${s.color};font:700 .95em ${s.font};line-height:1.1;padding:.2em .45em;border-radius:3px;` +
+      `box-shadow:0 0 0 1px color-mix(in srgb, ${s.color} 18%, transparent);white-space:nowrap;box-sizing:border-box`;
+  };
+  const styleIf = (n, css) => { if (n.dataset.css !== css) { n.style.cssText = css; n.dataset.css = css; } };
+  const fillPill = (pill, kind, value, title) => {
+    if (metricTotals()) {
+      const r = Math.round(value * 10) / 10, key = `m|${kind}|${r}`;
+      if (pill.dataset.key !== key) {
+        pill.dataset.key = key;
+        pill.replaceChildren(...(kind === "cell" ? [] : [mk(document, "span", "Σ", "font-weight:600;opacity:.7")]),
+          Object.assign(mk(document, "span", String(r)), { className: "spm-n" }),
+          Object.assign(mk(document, "span", unit(r).toUpperCase(), "font-size:.62em;font-weight:600;letter-spacing:.07em;opacity:.75"), { className: "spm-u" }));
+      }
+    } else {
+      const text = `${kind === "cell" ? "" : "Σ "}${fmtTotal(value)}`;
+      if (pill.dataset.key || pill.textContent !== text) { delete pill.dataset.key; pill.textContent = text; }
+    }
+    if (pill.title !== title) pill.title = title;
+  };
+  // A column within a swimlane: a pill at the top right of the cell
+  const totalCell = (cell, value, title) => {
+    let t = cell.firstElementChild && cell.firstElementChild.classList.contains("spm-total") ? cell.firstElementChild : null;
+    if (!t) {
+      t = mk(document, "div");
+      t.className = "spm-ui spm-total spm-total-cell";
+      stopCardEvents(t);
+      t.appendChild(mk(document, "span"));
+      cell.prepend(t);
+    }
+    if (metricTotals()) {
+      // over the cards' points column: as wide as it, its right edge on the cards' right edge. Measured
+      // on a card that's shown (a card hidden by a filter measures 0 and pushed the total a column
+      // left); with none shown, on the column's header box
+      const cr = cell.getBoundingClientRect();
+      const card = [...cell.querySelectorAll("li.vtb-card")].find((c) => isShown(c) && c.getBoundingClientRect().width > 0);
+      const rail = card && card.querySelector(":scope > .spm-rail");
+      const hbox = !card && [...document.querySelectorAll("li.v-lane-header-item")].find((h) => cell.id && h.id === cell.id)?.querySelector(".spm-total-colbox");
+      const ref = card ? card.getBoundingClientRect() : hbox ? hbox.getBoundingClientRect() : null;
+      const right = ref && ref.width > 0 ? Math.max(0, Math.min(Math.round(cr.right - ref.right), Math.round(cr.width / 2))) : 6;
+      const width = rail ? Math.round(rail.getBoundingClientRect().width) : hbox ? Math.round(hbox.getBoundingClientRect().width) : 0;
+      styleIf(t, `display:flex;justify-content:flex-end;padding:.3em ${right}px 0 0`);
+      styleIf(t.firstElementChild, boxCss(true) + (width ? `;width:${width}px` : ""));
+    } else {
+      styleIf(t, "display:flex;justify-content:flex-end;padding:.3em .45em 0");
+      styleIf(t.firstElementChild, pillCss());
+    }
+    fillPill(t.firstElementChild, "cell", value, title);
+  };
+  // Swimlane header: a pill right after the header's count
+  const totalLane = (anchor, value, title) => {
+    if (!anchor) return;
+    for (const old of anchor.parentElement ? anchor.parentElement.querySelectorAll(":scope > .spm-total-lane") : []) {
+      if (old !== anchor.nextElementSibling) old.remove();
+    }
+    let t = anchor.nextElementSibling && anchor.nextElementSibling.classList.contains("spm-total-lane") ? anchor.nextElementSibling : null;
+    if (!t) {
+      t = mk(document, "span");
+      t.className = "spm-ui spm-total spm-total-lane";
+      stopCardEvents(t);
+      anchor.after(t);
+    }
+    styleIf(t, (metricTotals() ? boxCss(false) : pillCss()) + ";margin-left:.6em;vertical-align:middle");
+    fillPill(t, "lane", value, title);
+  };
+  // Column header: a pill placed just after the count and centred vertically in the header,
+  // measured from where the count actually is (independent of the header's own layout)
+  const totalColumn = (header, countEl, value, title) => {
+    if (!header || !countEl) return;
+    if (settings().metricCards && settings().points) { header.querySelector(":scope > .spm-total-col")?.remove(); columnBox(header, value, title); return; }
+    header.querySelector(":scope > .spm-total-colbox")?.remove();
+    for (const old of header.querySelectorAll(".spm-total-col")) if (old.parentElement !== header) old.remove();
+    if (getComputedStyle(header).position === "static") header.style.position = "relative";
+    let t = header.querySelector(":scope > .spm-total-col");
+    if (!t) {
+      t = mk(document, "span");
+      t.className = "spm-ui spm-total spm-total-col";
+      stopCardEvents(t);
+      header.appendChild(t);
+    }
+    const hr = header.getBoundingClientRect(), cr = countEl.getBoundingClientRect();
+    // measured live from where the count is now, plus a gap relative to the header's text size
+    const left = Math.round(cr.right - hr.left);
+    styleIf(t, pillCss() + `;position:absolute;top:50%;left:calc(${left}px + .7em);transform:translateY(-50%)`);
+    fillPill(t, "col", value, title);
+  };
+  // Metric rail style: the column's total as a box at the header's right end, lined up with the
+  // cards' points column below it (a column sum you read straight down). The board's own ⋮ menu
+  // makes room on its left through header padding that applies only while the box is there.
+  const columnBox = (header, value, title) => {
+    if (getComputedStyle(header).position === "static") header.style.position = "relative";
+    let box = header.querySelector(":scope > .spm-total-colbox");
+    if (!box) {
+      box = mk(document, "span", "", "position:absolute;top:0;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center;" +
+        "gap:.18em;border-left:1px solid color-mix(in srgb, currentColor 30%, transparent);line-height:1;color:inherit;pointer-events:auto");
+      box.className = "spm-ui spm-total spm-total-colbox";
+      stopCardEvents(box);
+      box.append(Object.assign(mk(document, "span", "", "font-size:1.3em;font-weight:700"), { className: "spm-n" }),
+        Object.assign(mk(document, "span", "", "font-size:.62em;text-transform:uppercase;letter-spacing:.07em;opacity:.8"), { className: "spm-u" }),
+        Object.assign(mk(document, "span", "", "position:relative;display:block;width:1.8em;height:.24em;border-radius:.12em;overflow:hidden;" +
+          "background:color-mix(in srgb, currentColor 25%, transparent)"), { className: "spm-colbox-bar" }));
+      box.lastChild.append(mk(document, "span", "", "position:absolute;left:0;top:0;bottom:0"));
+      header.appendChild(box);
+    }
+    // line up with the points column of a card under this header
+    const hr = header.getBoundingClientRect();
+    const card = [...document.querySelectorAll("li.vtb-card")].find((c) => { const r = c.getBoundingClientRect(), x = (r.left + r.right) / 2; return r.width && x >= hr.left && x <= hr.right; });
+    const rail = card && card.querySelector(":scope > .spm-rail");
+    const right = card ? Math.max(0, Math.round(hr.right - card.getBoundingClientRect().right)) : 0;
+    const width = rail ? Math.round(rail.getBoundingClientRect().width) : 0;
+    const css = `right:${right}px;width:${width ? `${width}px` : "3.6em"}`;
+    if (box.dataset.pos !== css) {
+      box.style.right = `${right}px`; box.style.width = width ? `${width}px` : "3.6em";
+      header.style.setProperty("--spm-colbox-room", `calc(${width ? `${width}px` : "3.6em"} + ${right}px + .5em)`);
+      box.dataset.pos = css;
+    }
+    const v = Math.round(value * 10) / 10, cap = boardCap ? boardCap.cap : capacity(), share = (v / cap) * 100;
+    const key = `${v}|${cap}`;
+    if (box.dataset.key !== key) {
+      box.dataset.key = key;
+      box.querySelector(".spm-n").textContent = String(v);
+      box.querySelector(".spm-u").textContent = unit(v);
+      // a column is measured against the whole sprint: amber over 90%, red over 100% (as the sprint total)
+      const fill = box.querySelector(".spm-colbox-bar").firstChild, c = share > 100 ? C.red : share > 90 ? "#e0a800" : "currentColor";
+      fill.style.width = `${Math.min(100, Math.max(v > 0 ? share : 0, v > 0 ? 3 : 0))}%`;
+      fill.style.background = c === "currentColor" ? "currentColor" : c;
+      box.title = `${title}: ${v} ${unit(v)}, ${Math.round(share)}% of a ${cap}-point sprint`;
+      box.setAttribute("aria-label", box.title);
+    }
+  };
+  // Put header totals after the header's own count ("Draft 27 Σ 120 pts"): skip past numeric
+  // siblings that follow the title (and, if there are none, ones next to its parent).
+  const afterCount = (title) => {
+    if (!title) return null;
+    const numeric = (n) => n && !n.classList.contains("spm-total") && /^\d+$/.test(n.textContent.trim());
+    for (const start of [title, title.parentElement]) {
+      if (!start) continue;
+      let anchor = start, n = start.nextElementSibling;
+      while (numeric(n)) { anchor = n; n = n.nextElementSibling; }
+      if (anchor !== start) return anchor;
+    }
+    return title;
+  };
+  const boardTotals = () => {
+    if (!CFG.boardTotals || !document.body || !isBoardFrame()) return;
+    if (!settings().totals) { document.querySelectorAll(".spm-total, .spm-sprint-total").forEach((n) => n.remove()); clearRings(); return; }
+    const swimlanes = [...document.querySelectorAll("li.swim-lane-li")];
+    const headers = [...document.querySelectorAll("li.v-lane-header-item")];
+    if (!headers.length && document.querySelector("li.vtb-card")) warnOnce("columns", "Column headers (li.v-lane-header-item) not found; column totals skipped");
+    ensureStyles();
+    const colTotals = {};
+    const showColumns = (tip) => {
+      for (const h of headers) {
+        totalColumn(h.querySelector("header.vtb-lane-header") || h, afterCount(h.querySelector(".vtb-lane-header-title")), colTotals[h.id] || 0, tip);
+      }
+    };
+    // A board without swimlanes: each column's own cards. Columns are matched to their headers by
+    // id (lane_<id>, as with swimlanes); if the board's columns carry no ids, by position: the
+    // cards that sit under each header.
+    if (!swimlanes.length) {
+      const cards = [...document.querySelectorAll("li.vtb-card")].filter(isShown);
+      if (!cards.length) return;
+      const cells = [...document.querySelectorAll("li.vtb-lane")].filter((c) => c.id && headers.some((h) => h.id === c.id));
+      if (cells.length) {
+        for (const cell of cells) for (const card of cell.querySelectorAll("li.vtb-card")) if (isShown(card)) colTotals[cell.id] = (colTotals[cell.id] || 0) + cardPoints(card);
+      } else {
+        const cols = headers.map((h) => ({ id: h.id, r: h.getBoundingClientRect() }));
+        for (const card of cards) {
+          const r = card.getBoundingClientRect(), x = (r.left + r.right) / 2;
+          const col = cols.find((c) => x >= c.r.left && x <= c.r.right);
+          if (col) colTotals[col.id] = (colTotals[col.id] || 0) + cardPoints(card);
+        }
+      }
+      showColumns("Points of the visible cards in this column");
+      // Several sprints on one board (columns by sprint, or a board not filtered to one sprint):
+      // no single sprint total and no capacity rings. Decided from the stories' data, not the layout.
+      const sprints = new Set(cards.map(infoOf).filter(Boolean).map((i) => i.sprint).filter(Boolean));
+      if (sprints.size > 1) {
+        document.querySelectorAll(".spm-sprint-total").forEach((n) => n.remove());
+        clearRings();
+        noteOnce("several-sprints", `This board shows stories from ${sprints.size} sprints, so the sprint total and capacity rings are off here (they'd add up several sprints)`);
+        return;
+      }
+      sprintTotal(cards);
+      capacityRings();
+      return;
+    }
+    for (const sl of swimlanes) {
+      const laneShown = isShown(sl);
+      let laneTotal = 0;
+      for (const cell of sl.querySelectorAll("li.vtb-lane")) {
+        let cellTotal = 0;
+        for (const card of cell.querySelectorAll("li.vtb-card")) if (isShown(card)) cellTotal += cardPoints(card);
+        if (laneShown) {
+          colTotals[cell.id] = (colTotals[cell.id] || 0) + cellTotal;
+          laneTotal += cellTotal;
+        }
+        totalCell(cell, cellTotal, "Points of the visible cards in this column of this swimlane");
+      }
+      totalLane(afterCount(sl.querySelector(".vtb-swimlane-header-title")), laneTotal,
+        "Points of the visible cards in this swimlane, all columns");
+    }
+    showColumns("Points of the visible cards in this column, all swimlanes");
+    document.querySelectorAll(".spm-sprint-total").forEach((n) => n.remove());   // several sprints: no single total
+    clearRings();
+    boardCap = null;
+  };
+
+  // ---- Sprint total -------------------------------------------------------------
+  // On a board without swimlanes (one sprint, e.g. the Agile board's sprint tracking): the number
+  // of visible stories, their points, and the share of the sprint capacity (⚙), beside the board's
+  // title. Neutral up to 90%, amber up to 100%, red above. Follows the board's filter, like the
+  // column totals. If no title can be found, it sits on a thin line above the column headers.
+  // The sprint's own capacity: the sprint most of the visible stories are in, read once (refreshed
+  // every 5 minutes); its capacity field is CFG.sprintCapacityField or the first numeric field
+  // named like capacity / velocity. Used for the whole team, i.e. when no card is filtered out.
+  const sprintCaps = {};   // sprint sys_id -> { cap, field, label } | { none } | "loading"
+  const sprintCapacity = (stories) => {
+    const tally = {};
+    for (const c of stories) {
+      const a = c.querySelector("a.sn-card-component-detail, a.open-record-button"), ci = a && cardInfo[a.textContent.trim()];
+      if (ci && ci.sprint) tally[ci.sprint] = (tally[ci.sprint] || 0) + 1;
+    }
+    const id = Object.keys(tally).sort((x, y) => tally[y] - tally[x])[0];
+    if (!id || !/^\w+$/.test(id)) return null;
+    const known = sprintCaps[id];
+    if (!known || (known !== "loading" && Date.now() - known.at > 5 * 60 * 1000)) {
+      sprintCaps[id] = "loading";
+      api(`/api/now/table/rm_sprint/${id}?sysparm_exclude_reference_link=true`).then((r) => {
+        r = r || {};
+        const num = (f) => { const x = parseFloat(r[f]); return Number.isFinite(x) && x > 0 ? x : 0; };
+        const names = CFG.sprintCapacityField ? [CFG.sprintCapacityField]
+          : ["capacity", "team_capacity", "sprint_capacity", "planned_capacity", "velocity", "team_velocity",
+             ...Object.keys(r).filter((f) => /capacity|velocity/i.test(f))];
+        const field = names.find((f) => num(f));
+        sprintCaps[id] = field ? { cap: num(field), field, label: r.short_description || r.number || "", at: Date.now() }
+          : { none: true, at: Date.now() };
+        if (!field) log("sprint capacity: no capacity or velocity field with a value on", r.number || id, "- using the ⚙ capacity");
+      }).catch((err) => { sprintCaps[id] = { none: true, at: Date.now(), error: err.message }; });
+      return null;
+    }
+    return known === "loading" || known.none ? null : known;
+  };
+  let boardCap = null;   // { cap, why, … }: the capacity the board's totals are measured against
+  // Capacity for the column and sprint totals (cards are always measured against one person's
+  // capacity in ⚙): the group's pooled capacity, unless the filter leaves one person's stories:
+  //   - one person selected (cards hidden, all visible stories theirs): that person, the ⚙ capacity
+  //   - otherwise the sprint record's capacity field (sprintCapacity), if it has one
+  //   - otherwise an estimate: ⚙ capacity × the number of people with stories on the board
+  const infoOf = (c) => { const a = c.querySelector("a.sn-card-component-detail, a.open-record-button"); return a && cardInfo[a.textContent.trim()]; };
+  const peopleChips = () => [...document.querySelectorAll("div.vtb-filter-pill_user")];
+  const totalsCapacity = (all, stories, hidden) => {
+    const people = (cards) => new Set(cards.map(infoOf).filter(Boolean).map((i) => i.assignee).filter(Boolean));
+    // the board's own people filter: one selected = that person; several = their capacities added
+    const chips = peopleChips(), selected = chips.filter((c) => c.classList.contains("state-selected")).length;
+    if (chips.length && selected === 1) return { cap: capacity(), why: "individual" };
+    if (chips.length && selected > 1) return { cap: capacity() * selected, why: "selected", people: selected };
+    const shownPeople = people(stories);
+    if (!chips.length && hidden > 0 && shownPeople.size === 1) return { cap: capacity(), why: "individual" };
+    const sc = sprintCapacity(stories.length ? stories : all);
+    if (sc) return { ...sc, why: "sprint" };
+    const everyone = people(all).size;
+    return everyone > 1 ? { cap: capacity() * everyone, why: "estimate", people: everyone } : { cap: capacity(), why: "individual" };
+  };
+
+  // ---- Capacity rings on the people filter -----------------------------------------
+  // Single-sprint boards: each person's chip in the board's filter bar (div.vtb-filter-pill_user,
+  // name in .vtb-filter-pill-label) gets a ring around its avatar (.user-pill): their stories'
+  // points in this sprint against their capacity (⚙), green done, blue doing, grey to do; past
+  // 100% the overflow wraps round in red. Counts every card on the board, filtered or not, so
+  // the rings don't change as you filter. Matched by name to the stories' Assigned to.
+  const RING = { done: C.copy, doing: C.original, todo: "#9fb3c2", free: "#e3e8ec", over: C.red };
+  const ringTotals = () => {
+    const by = {};
+    for (const card of document.querySelectorAll("li.vtb-card")) {
+      const i = infoOf(card);
+      if (!i || !i.assigneeName || CFG.skipStates.test(i.stateLabel || "")) continue;
+      const p = parseFloat(i.points) || 0;
+      const t = (by[i.assigneeName.trim().toLowerCase()] = by[i.assigneeName.trim().toLowerCase()] || { done: 0, doing: 0, todo: 0, n: 0 });
+      const k = CFG.doneStates.test(i.stateLabel || "") ? "done" : CFG.toDoStates.test(i.stateLabel || "") ? "todo" : "doing";
+      t[k] += p; t.n++;
+    }
+    return by;
+  };
+  const clearRings = () => {
+    document.querySelectorAll(".spm-ring").forEach((n) => n.remove());
+    for (const chip of peopleChips()) {
+      chip.classList.remove("spm-ring-chip");
+      for (const n of chip.querySelectorAll("[data-spm-saved-title]")) { n.setAttribute(n.dataset.spmSavedAttr, n.dataset.spmSavedTitle); delete n.dataset.spmSavedTitle; delete n.dataset.spmSavedAttr; }
+      chip.querySelector(".spm-ring-pct")?.remove();
+    }
+  };
+  const capacityRings = () => {
+    if (!settings().capacityRings) { clearRings(); return; }
+    const chips = peopleChips();
+    if (!chips.length) return;
+    const by = ringTotals(), cap = capacity();
+    for (const chip of chips) {
+      const av = chip.querySelector(".user-pill, .avatar-container");
+      const nameEl = chip.querySelector(".vtb-filter-pill-label");
+      if (!av || !nameEl) continue;
+      const name = nameEl.textContent.trim(), t = by[name.toLowerCase()] || { done: 0, doing: 0, todo: 0, n: 0 };
+      const total = t.done + t.doing + t.todo;
+      // the board's own name tooltips step aside while the ring's details show on hover
+      for (const [n, attr] of [[chip.querySelector(".vtb-filter-pill-wrapper"), "data-original-title"], [av, "title"]]) {
+        const v = n && n.getAttribute(attr);
+        if (v) { n.dataset.spmSavedTitle = v; n.dataset.spmSavedAttr = attr; n.setAttribute(attr, ""); }
+      }
+      chip.classList.add("spm-ring-chip");
+      let ring = av.querySelector(":scope > .spm-ring");
+      if (!ring) {
+        ring = mk(document, "span", "", "position:absolute;inset:-3px;border-radius:50%;pointer-events:none;z-index:0;" +
+          "-webkit-mask:radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));mask:radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px))");
+        ring.className = "spm-ui spm-ring";
+        av.appendChild(ring);
+        hoverTip(chip, () => chip._spmTip && showListTip(chip, chip._spmTip.head, chip._spmTip.lines));
+        chip.tabIndex = 0;
+      }
+      const key = `${t.done}|${t.doing}|${t.todo}|${cap}`;
+      if (ring.dataset.key !== key) {
+        ring.dataset.key = key;
+        const deg = (v) => (v / cap) * 360;
+        const seg = []; let a = 0;
+        for (const [k, c] of [["done", RING.done], ["doing", RING.doing], ["todo", RING.todo]]) {
+          if (!t[k]) continue;
+          const end = Math.min(360, a + deg(t[k]));
+          if (end > a) seg.push(`${c} ${a}deg ${end}deg`);
+          a = end;
+        }
+        if (a < 360) seg.push(`${RING.free} ${a}deg 360deg`);
+        let bg = `conic-gradient(${seg.join(",")})`;
+        if (total > cap) { const over = Math.min(360, deg(total - cap)); bg = `conic-gradient(${RING.over} 0deg ${over}deg, transparent ${over}deg 360deg), ${bg}`; }
+        ring.style.background = bg;
+        const pct = Math.round((total / cap) * 100);
+        let badge = chip.querySelector(".spm-ring-pct");
+        if (total > cap) {
+          if (!badge) { badge = mk(document, "span", "", `margin-left:.35em;color:${C.red};font-weight:700;font-size:.8em`); badge.className = "spm-ui spm-ring-pct"; nameEl.after(badge); }
+          badge.textContent = `${pct}%`;
+        } else badge?.remove();
+        const r = (v) => Math.round(v * 10) / 10;
+        chip._spmTip = { head: `${name} · ${r(total)} of ${cap} pts (${pct}%)`,
+          lines: [`Done ${r(t.done)} · Doing ${r(t.doing)} · To do ${r(t.todo)}`, `${t.n} stor${t.n === 1 ? "y" : "ies"} on this board · click to filter (the board's own filter)`] };
+        chip.setAttribute("aria-description", chip._spmTip.head);
+      }
+    }
+  };
+
+  // An element's text without the script's own additions (the sprint total sits inside the title)
+  const ownText = (n) => { const c = n.cloneNode(true); c.querySelectorAll(".spm-ui").forEach((x) => x.remove()); return c.textContent.trim(); };
+  const boardTitle = () => {
+    if (CFG.sprintTotalAnchor) { const n = document.querySelector(CFG.sprintTotalAnchor); if (n) return n; }
+    const cols = document.querySelector(".v-lane-headers, li.v-lane-header-item");
+    const pick = (sel) => {
+      const cands = [...document.querySelectorAll(sel)].filter((n) =>
+        !n.closest(".spm-ui, li.vtb-card, li.v-lane-header-item, li.swim-lane-li, .modal, #sn-spm-settings, a, button, nav, [role='tab'], [role='tablist']") &&
+        isShown(n) && /\bsprint\b/i.test(ownText(n)) && ownText(n).length < 120 &&
+        (!cols || !!(n.compareDocumentPosition(cols) & Node.DOCUMENT_POSITION_FOLLOWING)));
+      // the innermost one: the title itself, not a wrapper around the whole header
+      return cands.find((n) => !cands.some((m) => m !== n && n.contains(m))) || null;
+    };
+    // real headings first; then anything styled as a title
+    return pick("h1, h2, h3, [role='heading']") || pick("[class*='title'], [class*='Title']");
+  };
+  const sprintTotal = (shown) => {
+    let box = document.querySelector(".spm-sprint-total");
+    if (!settings().totals || !settings().sprintTotal) { box?.remove(); return; }
+    const all = [...document.querySelectorAll("li.vtb-card")];
+    const stories = shown.filter((c) => { const a = c.querySelector("a.sn-card-component-detail, a.open-record-button"); return a && NUM_RE.test(a.textContent.trim()); });
+    const pts = Math.round(stories.reduce((t, c) => t + cardPoints(c), 0) * 10) / 10;
+    const hidden = all.length - shown.length;
+    const tc = totalsCapacity(all, stories, hidden);
+    boardCap = tc;
+    try { window.top.__spmTeamCap = tc; } catch {}   // for ⚙ > Totals > Team
+    const cap = tc.cap, share = (pts / cap) * 100;
+    const color = share > 100 ? C.red : share > 90 ? "#e0a800" : "color-mix(in srgb, currentColor 55%, transparent)";
+    const title = boardTitle();
+    const inline = !!title;
+    if (box && box.dataset.inline !== String(inline)) { box.remove(); box = null; }
+    if (!box) {
+      box = mk(document, inline ? "span" : "div", "", inline
+        ? "display:inline-flex;align-items:center;gap:.6em;margin-left:1.2em;padding-left:1em;vertical-align:middle;white-space:nowrap;" +
+          "border-left:1px solid color-mix(in srgb, currentColor 22%, transparent);font-size:.72em;font-weight:400;line-height:1.3"
+        : "display:flex;align-items:center;gap:.6em;padding:.35em .6em;font-size:.95em;white-space:nowrap");
+      box.className = "spm-ui spm-sprint-total";
+      box.dataset.inline = String(inline);
+      box.setAttribute("role", "status");
+    }
+    if (inline && box.parentElement !== title) title.appendChild(box);
+    if (!inline) {
+      const anchor = document.querySelector(".v-lane-headers") || document.querySelector("li.v-lane-header-item")?.parentElement;
+      if (!anchor) { box.remove(); return; }
+      if (box.nextElementSibling !== anchor) anchor.before(box);
+    }
+    // stories in progress with no work notes yet (only once the counts have been read)
+    const silent = stories.filter((c) => {
+      const a = c.querySelector("a.sn-card-component-detail, a.open-record-button"), ci = a && cardInfo[a.textContent.trim()];
+      const ni = ci && noteInfo[ci.id];
+      return ni && !ni.count && !CFG.notesNotExpected.test(ci.stateLabel || "");
+    }).length;
+    const key = `${stories.length}|${pts}|${cap}|${hidden}|${silent}|${tc.why}`;
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    const big = (t) => mk(document, "b", t, "font-size:1.25em;font-weight:700");
+    const muted = (t) => mk(document, "span", t, "opacity:.65");
+    const bar = mk(document, "span", "", "position:relative;display:inline-block;width:7em;height:.42em;border-radius:.21em;overflow:hidden;" +
+      "background:color-mix(in srgb, currentColor 15%, transparent)");
+    bar.append(mk(document, "span", "", `position:absolute;left:0;top:0;bottom:0;width:${Math.min(100, Math.max(share, 2))}%;background:${color}`));
+    const pct = mk(document, "span", `${Math.round(share)}% of ${cap}` +
+      (tc.why === "sprint" ? " (team capacity)" : tc.why === "estimate" ? ` (team: ${tc.people} × ${capacity()})`
+        : tc.why === "selected" ? ` (${tc.people} people × ${capacity()})` : " (one person)"), share > 100 ? `color:${C.red};font-weight:600` : share > 90 ? "color:#a15c00;font-weight:600" : "opacity:.75");
+    box.replaceChildren(
+      mk(document, "span", "", ""), bar, pct);
+    box.firstChild.append(big(String(stories.length)), muted(stories.length === 1 ? " story " : " stories "), big(String(pts)), muted(` ${unit(pts)}`));
+    if (silent > 0) box.append(Object.assign(mk(document, "span", `· ${silent} in progress with no notes`, "color:#a15c00"), { className: "spm-sprint-silent" }));
+    if (hidden > 0) box.append(muted(`(filtered: ${hidden} hidden)`));
+    box.title = `${pts} ${unit(pts)} on ${stories.length} visible stor${stories.length === 1 ? "y" : "ies"}: ${Math.round(share)}% of ` +
+      (tc.why === "sprint" ? `the team's capacity, ${cap} points, from the sprint (${tc.label ? `${tc.label}, ` : ""}field ${tc.field})`
+        : tc.why === "estimate" ? `an estimated team capacity of ${cap} points (${tc.people} people with stories × ${capacity()} in ⚙; the sprint record has no capacity field)`
+        : tc.why === "selected" ? `the capacity of the ${tc.people} people selected in the filter, ${cap} points (${tc.people} × ${capacity()} in ⚙)`
+        : `one person's capacity, ${cap} points (⚙)`) +
+      (hidden > 0 ? `. ${hidden} card${hidden === 1 ? " is" : "s are"} hidden by the board's filter and not counted.` : "");
+  };
+
+  const removeCardTools = () => {
+    document.querySelectorAll("li.vtb-card.spm-wrap-title, li.vtb-card.spm-wrap-note, li.vtb-card.spm-flat-ages").forEach((n) => n.classList.remove("spm-wrap-title", "spm-wrap-note", "spm-flat-ages"));
+    document.querySelectorAll(".spm-card-tools, .spm-card-sub, li.vtb-card > .spm-roll").forEach((n) => n.remove());
+    document.querySelectorAll("li.vtb-card.spm-sketch").forEach(unsketch);
+    document.querySelectorAll("li.vtb-card.spm-pos").forEach((n) => n.classList.remove("spm-pos"));
+  };
+
+  // In the story form: was this story sent here by the board's "Copy to next sprint"?
+  const takeAutoCopy = (num) => {
+    try {
+      const a = JSON.parse(sessionStorage.getItem(KEY_AUTOCOPY) || "null");
+      if (!a || a.num !== num || Date.now() - a.ts > 20000) return false;   // only right after the ⇥ click
+      sessionStorage.removeItem(KEY_AUTOCOPY);   // one copy per click, never again
+      return true;
+    } catch { return false; }
+  };
+
+  // ---- Workflow ------------------------------------------------------------
+  let handledKey = null;   // stops re-running a step on the same page
+  let countdown = null;
+
+  const processForm = () => {
+    if (!isOn() || !document.body || !onStoryForm()) return;
+    const num = storyNumber();
+    if (!num.startsWith("STRY")) return;
+    checkRequired();
+    if (isRefFrame()) { refFrameStep(num); return; }   // the second popup
+
+    const wf = getWf();
+    const key = `${wf.step}:${num}`;
+    if (handledKey === key) return;
+    handledKey = key;
+
+    // A: original story open -> wait for Copy Story to be clicked
+    if (wf.step === "IDLE") {
+      removeSplit();
+      showStory("ORIGINAL", num, gf().getValue("short_description") || "", null);
+      const link = findCopyLink();
+      if (!link) { banner(`${num} has no "Copy Story" action, so it can't be rolled over here.`); return; }
+      const sd = gf().getValue("short_description") || "";
+
+      // Whoever clicks Copy Story (you, the header button, or auto-click), this records it
+      let armed = false;
+      const arm = () => {
+        if (armed) return;
+        armed = true;
+        highlight(link, "yellow");
+        link.addEventListener("click", () => {
+          if (!isOn()) return;
+          clearInterval(countdown);
+          markCopied(num);
+          setWf({ step: "COPY_OPEN", orig: num, origId: recordId(), origSd: sd });
+          logEvent(`Copy Story clicked on ${num}`);
+          banner("wait for ServiceNow to open the copy.");
+        }, { capture: true, once: true });
+      };
+
+      addCopyButton(() => {
+        const prevAt = copiedAt(num);
+        if (prevAt && !confirm(`${num} was already copied at ${new Date(prevAt).toLocaleTimeString()}. Copy it again?`)) return;
+        arm();
+        link.click();
+      });
+
+      if (takeAutoCopy(num)) {   // came from the board's "Copy to next sprint"
+        arm();
+        banner(`copying ${num}…`);
+        link.click();
+        return;
+      }
+
+      const prev = copiedAt(num);
+      if (prev) {
+        banner(`nothing. ${num} was already copied at ${hhmm(prev)}, so it won't be copied again. ` +
+          "Use Copy Story (top bar) only if you really need a second copy.");
+        return;
+      }
+
+      arm();
+      if (!CFG.autoClickCopy) {
+        banner(`click the yellow Copy Story button in the top bar to make a closed copy of ${num}.`);
+        return;
+      }
+
+      const last = Number(localStorage.getItem(KEY_LAST_AUTO)) || 0;
+      if (Date.now() - last < 60 * 1000) {
+        banner(`click Copy Story in the top bar (auto-copy is paused: max one per minute).`);
+        return;
+      }
+      let left = Math.ceil(CFG.copyDelayMs / 1000);
+      const cancel = { label: "Skip this story", onClick: () => { clearInterval(countdown); banner(`nothing; ${num} was skipped.`); } };
+      banner(`copying ${num} in ${left}s…`, cancel);
+      countdown = setInterval(() => {
+        left -= 1;
+        if (left > 0) return banner(`copying ${num} in ${left}s…`, cancel);
+        clearInterval(countdown);
+        localStorage.setItem(KEY_LAST_AUTO, String(Date.now()));
+        link.click();
+      }, 1000);
+      return;
+    }
+
+    // B: the copy is open
+    if (wf.step === "COPY_OPEN") {
+      if (num === wf.orig) {
+        // ServiceNow showed the original again instead of the copy. Never start over by
+        // ourselves (that re-copied in a loop in v2.1); wait for the copy or a manual reset.
+        banner(`open the new copy of ${num} from the board (ServiceNow showed the original again), or Reset to start over.`, {
+          label: "Reset", onClick: () => { resetWf(); handledKey = null; clearBanner(); }
+        });
+        return;
+      }
+      logEvent(`${wf.orig} copied → ${num}`, `copied:${num}`);
+      const st = setClosedState();
+      if (st && st.from !== st.to) logEvent(`${num} state changed from ${st.from} to ${st.to} (not saved yet)`, `state:${num}`);
+      showStory("COPY", num, gf().getValue("short_description") || "",
+        { role: "ORIGINAL", num: wf.orig, sd: wf.origSd, id: wf.origId });
+      const pts = gf().getControl(CFG.pointsField);
+      if (pts) { highlight(pts, "yellow"); pts.focus(); pts.select?.(); }
+      const upd = updateButton();
+      if (upd) {
+        highlight(upd, "yellow");
+        upd.addEventListener("click", () => {
+          if (!isOn() || hasPending()) return;   // card still saving: the Update is re-sent after
+          const points = gf().getValue(CFG.pointsField);
+          const note = (notesControl() && gf().getValue(CFG.notesField) || "").trim();
+          if (note) logEvent(`${num} work note added (${note.length} characters)`);
+          logEvent(`${num} saved and closed with ${points || "no"} points (Update pressed)`, `saved:${num}`);
+          const copyFields = readSyncFields();
+          sessionStorage.removeItem(KEY_COPY_PTS);
+          sessionStorage.removeItem(KEY_COPY_FIELDS);
+          if (getWf().origDone) {
+            logEvent(`Rollover of ${wf.orig} done`, `done:${wf.orig}`);
+            resetWf();
+            return;
+          }
+          setWf({ step: "ROLLOVER", orig: wf.orig, origId: wf.origId, origSd: wf.origSd,
+            copy: num, copyId: recordId(), copySd: gf().getValue("short_description") || "", points, copyFields });
+        }, { capture: true, once: true });
+      }
+      for (const del of document.querySelectorAll("#sysverb_delete, #sysverb_delete_bottom")) {
+        del.addEventListener("click", () => {
+          if (!isOn()) return;
+          let view = "";
+          try { view = gf().getViewName() || ""; } catch {}
+          setWf({ ...getWf(), deleting: Date.now(), copyNum: num, copyId: recordId(), view });
+        }, { capture: true });
+      }
+      document.getElementById("sysverb_update_and_stay")?.addEventListener("click", () => {
+        const w = getWf();
+        if (w.deleting) setWf({ ...w, deleting: null });   // saved instead of deleted
+      }, { capture: true });
+      window.addEventListener("pagehide", () => {
+        const w = getWf();
+        if (w.step === "COPY_OPEN" && w.deleting && Date.now() - w.deleting < 10 * 60 * 1000) setWf({ ...w, copyDeleted: true });
+      });
+      const hasRef = !!(wf.origId && splitWanted() && popupNode());
+      banner((st ? "" : "set State to Closed/Complete yourself (no such option was found). Then ") +
+        `① On the COPY (left): set Points (yellow) to the actual points and add ${NOTES_LABEL.toLowerCase()} ` +
+        "in Work notes (yellow). " +
+        (hasRef
+          ? `② On the ORIGINAL (right): check Sprint (green, next sprint) and Points (yellow, follows the copy), then click Save. ` +
+            "③ Click Update on the COPY to close it."
+          : `② Click Update (yellow) to save and close the copy. ${wf.orig} will reopen for the sprint change.`));
+      return;
+    }
+
+    // C: back on the original
+    if (wf.step === "ROLLOVER") {
+      if (num !== wf.orig) {
+        banner(`open ${wf.orig} (the original) to move it to the next sprint, or Reset to start over.`, { label: "Reset", onClick: () => { resetWf(); handledKey = null; clearBanner(); } });
+        return;
+      }
+      if (wf.points !== undefined && wf.points !== "") {
+        const oldPts = gf().getValue(CFG.pointsField) || "";
+        gf().setValue(CFG.pointsField, wf.points);
+        highlight(gf().getControl(CFG.pointsField), "yellow");
+        if (String(oldPts) !== String(wf.points)) {
+          logEvent(`${num} points changed from ${oldPts || "(empty)"} to ${wf.points} to match ${wf.copy || "the copy"} (not saved yet)`, `pts:${num}:${wf.points}`);
+        }
+      }
+      fillFromCopy(num, wf.copyFields);   // empty Theme / Product / … filled from the copy
+      showStory("ORIGINAL", num, gf().getValue("short_description") || "",
+        { role: "COPY", num: wf.copy, sd: wf.copySd, id: wf.copyId });
+      const upd = updateButton();
+      if (upd) {
+        highlight(upd, "yellow");
+        upd.addEventListener("click", () => {
+          if (!isOn() || hasPending()) return;   // card still saving: the Update is re-sent after
+          const sprintName = gf().getDisplayBox(CFG.sprintField)?.value || "";
+          logEvent(`${num} saved with sprint ${sprintName} (Update pressed). Rollover done.`, `done:${num}`);
+          resetWf();
+        }, { capture: true, once: true });
+      }
+      banner(`wait: looking up the next sprint for ${num}…`);
+      findNextSprint()
+        .then((next) => {
+          if (!next) {
+            highlight(gf().getDisplayBox(CFG.sprintField), "yellow");
+            banner(`pick the next sprint for ${num} with the 🔍 next to Sprint (it couldn't be found automatically), check Points (yellow), then click Update.`);
+            return;
+          }
+          gf().setValue(CFG.sprintField, next.id, next.name);
+          highlight(gf().getDisplayBox(CFG.sprintField), "green");
+          logEvent(`${num} sprint changed from ${next.from || "(empty)"} to ${next.name} (not saved yet)`, `sprint-reopened:${num}:${next.id}`);
+          banner(`check Sprint (green) and Points (yellow) on ${num}, then click Update (yellow) to save. That finishes this story.`);
+        })
+        .catch((err) => {
+          console.error(TAG, err);
+          highlight(gf().getDisplayBox(CFG.sprintField), "yellow");
+          banner(`pick the next sprint for ${num} with the 🔍 next to Sprint (lookup failed: ${err.message}), check Points (yellow), then click Update.`);
+        });
+    }
+  };
+
+  let lastMode = null;
+  const watchMode = () => {
+    const now = isOn();
+    if (lastMode !== null && now !== lastMode) {
+      log(`mode is now ${now ? "ON" : "OFF"} (stored value: ${localStorage.getItem(KEY_MODE)}, cookie: ${readCookie()})`);
+      if (now) handledKey = null; else cleanupUi();
+    }
+    lastMode = now;
+  };
+  const tick = () => {
+    safely("oldVersions", suppressOldVersions); safely("mode", watchMode); safely("toggle", ensureToggle);
+    safely("processForm", processForm); safely("condensed", syncCondensed); safely("enhancementInfo", showEnhancementInfo);
+    if (isOn()) safely("copyStep", () => { ensureCopyNotes(); copyStepTick(); beatDock(); beatRefPopup(); idleDock(); rescueOriginal(); });
+    safely("boardCards", boardCards);     // points badges and missing-field icons are always shown; ⇥ only works when ON
+    safely("boardTotals", boardTotals);   // point totals per column, swimlane and cell (visible cards only)
+    safely("cardView", cardView);         // the board's card view: key facts, work notes apart from field changes
+    safely("refPopup", () => reapRefPopup(!isOn()));
+    safely("health", healthBadge);
+  };
+  tick();
+  setInterval(tick, 500);
+})();

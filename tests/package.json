@@ -1,0 +1,7 @@
+{
+  "name": "sprint-plan-mode-tests",
+  "private": true,
+  "description": "Browser tests for ServiceNow Sprint Plan Mode against a ServiceNow mock",
+  "scripts": { "test": "node run.js" },
+  "devDependencies": { "playwright": "^1.63.0" }
+}

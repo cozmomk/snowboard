@@ -288,6 +288,22 @@ function attach(page, db, log) {
       (log.choices = log.choices || []).push(u.searchParams.get("sysparm_query"));
       return json(STATES.map(([value, label], i) => ({ value, label, sequence: String(i) })));
     }
+    // The story form's related lists: scrum tasks, prerequisite / dependent stories, tests
+    // (db.<n>.tasks / prereqs / dependents / tests: [number, short description, state, assignee]);
+    // db.testsDenied: the tests list refused
+    if (["/api/now/table/rm_scrum_task", "/api/now/table/m2m_story_dependencies", "/api/now/table/sn_test_management_m2m_task_test"].includes(p)) {
+      const table = p.split("/").pop(), q = u.searchParams.get("sysparm_query") || "";
+      (log.relLists = log.relLists || []).push({ table, q, fields: u.searchParams.get("sysparm_fields") });
+      if (table === "sn_test_management_m2m_task_test" && db.testsDenied) return route.fulfill({ status: 403, contentType: "application/json", body: '{"error":{"message":"denied"}}' });
+      const [, link, id] = /^(\w+)=(\w+)/.exec(q) || [];
+      const r = db[(id || "").replace("_id", "")] || {};
+      const src = table === "rm_scrum_task" ? r.tasks : table === "sn_test_management_m2m_task_test" ? r.tests : link === "dependent_story" ? r.prereqs : r.dependents;
+      const ref = table === "rm_scrum_task" ? "" : table === "sn_test_management_m2m_task_test" ? "test" : link === "dependent_story" ? "prerequisite_story" : "dependent_story";
+      const pre = ref ? ref + "." : "";
+      return json((src || []).map(([num, sd, state, who], i) => ({ ...(ref ? { [ref]: allField(`${num}_id`, num) } : { sys_id: allField(`${num}_id`) }),
+        [pre + "number"]: allField(num), [pre + "short_description"]: allField(sd), [pre + "state"]: allField("x", state), [pre + "assigned_to"]: allField(who ? "U" : "", who),
+        [pre + "sys_created_on"]: allField(ago(10 + i)) })));
+    }
     if (p === "/api/now/table/sys_dictionary") {
       if (db.dictionaryDenied) return route.fulfill({ status: 403, contentType: "application/json", body: '{"error":{"message":"denied"}}' });
       return json([{ name: "task", element: "assigned_to", reference: "sys_user" }, { name: "rm_story", element: "theme", reference: "scrum_theme_x" }]);

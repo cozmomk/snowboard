@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.46.0";
+  const VERSION = "3.47.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -482,6 +482,7 @@
       .spm-cv-parentkind{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:color-mix(in srgb, currentColor 58%, transparent)}
       .spm-cv-parentsd{font-size:14px;font-weight:600;margin-top:3px}
       .spm-cv-parentwho{font-size:12px;color:color-mix(in srgb, currentColor 65%, transparent);margin-top:2px}
+      .spm-cv-relsec{margin-bottom:12px}
       .spm-cv-relmsg{font-size:13px;color:color-mix(in srgb, currentColor 55%, transparent);padding:6px 0 10px}
       .spm-cv-due{color:color-mix(in srgb, rgb(var(--spm-warn)) 45%, currentColor)}
       .spm-uv-side,.spm-uv-crit{--spm-crit:var(--now-color_alert--critical-2, 198, 40, 40);--spm-warn:var(--now-color_alert--warning-2, 224, 168, 0);--spm-info:var(--now-color_alert--info-2, 21, 101, 192);font-size:13px}
@@ -3209,6 +3210,35 @@
       })
       .catch((err) => { relatedInfo[id] = { error: err.message }; });
   };
+  // The story form's related lists (from the live form): scrum tasks; prerequisite and dependent
+  // stories (both through m2m_story_dependencies); tests. Read when the Related tab is opened, once
+  // per story; a list that can't be read says so and the others still show.
+  const REL_LISTS = [
+    { key: "tasks", title: "Scrum tasks", table: "rm_scrum_task", link: "story", ref: "" },
+    { key: "pre", title: "Prerequisite stories", table: "m2m_story_dependencies", link: "dependent_story", ref: "prerequisite_story" },
+    { key: "dep", title: "Dependent stories", table: "m2m_story_dependencies", link: "prerequisite_story", ref: "dependent_story" },
+    { key: "tests", title: "Tests", table: "sn_test_management_m2m_task_test", link: "task", ref: "test" }
+  ];
+  const relLists = {};   // story sys_id -> { key: rows | { error } }
+  const fetchRelLists = (id) => {
+    if (!/^\w+$/.test(id) || relLists[id]) return;
+    relLists[id] = {};
+    const v = (r, f) => { const x = r && r[f]; return (x && typeof x === "object" ? x.value : x) || ""; };
+    const dv = (r, f) => { const x = r && r[f]; return (x && typeof x === "object" ? x.display_value : x) || ""; };
+    for (const l of REL_LISTS) {
+      const pre = l.ref ? `${l.ref}.` : "";
+      const fields = [...(l.ref ? [l.ref] : ["sys_id"]), ...["number", "short_description", "name", "state", "assigned_to", "sys_created_on", "sys_class_name"].map((f) => pre + f)];
+      api(`/api/now/table/${l.table}?sysparm_query=${encodeURIComponent(`${l.link}=${id}^ORDERBY${pre}number`)}&sysparm_fields=${fields.join(",")}` +
+        "&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=20")
+        .then((rows) => {
+          relLists[id][l.key] = (rows || []).map((r) => ({ sys_id: l.ref ? v(r, l.ref) : v(r, "sys_id"), number: dv(r, `${pre}number`),
+            short_description: dv(r, `${pre}short_description`) || dv(r, `${pre}name`), state: dv(r, `${pre}state`), assigned_to: dv(r, `${pre}assigned_to`),
+            created: parseUtc(v(r, `${pre}sys_created_on`)), table: v(r, `${pre}sys_class_name`) || (l.ref === "test" ? "sn_test_management_test" : l.ref ? CFG.table : l.table) }))
+            .filter((x) => /^\w+$/.test(x.sys_id));
+        })
+        .catch((err) => { relLists[id][l.key] = { error: err.message }; });
+    }
+  };
   const openRecordTab = (table, sysId) => {
     if (/^\w+$/.test(sysId) && /^\w+$/.test(table)) W.open(`/nav_to.do?uri=${encodeURIComponent(`${table}.do?sys_id=${sysId}`)}`, "_blank", "noopener");
   };
@@ -3224,14 +3254,40 @@
     if (ms) { a.setAttribute("aria-label", `Opened ${fmtDay(ms)}, ${ageText(ms)} ago`); hoverTip(a, () => showListTip(a, `Opened ${fmtDay(ms)}`, [`${ageText(ms)} ago`])); a.tabIndex = -1; }
     return a;
   };
+  const relRow = (r, table) => {
+    const row = mk(document, "div"); row.className = "spm-cv-relrow"; row.setAttribute("role", "listitem");
+    const num = mk(document, "a", r.number || "Open"); num.href = "#"; num.className = "spm-cv-relnum";
+    num.setAttribute("aria-label", `Open ${r.number || "it"} in a new tab`);
+    num.addEventListener("click", (e) => { e.preventDefault(); openRecordTab(r.table || table, r.sys_id); });
+    const sd = mk(document, "span", r.short_description || ""); sd.className = "spm-cv-relsd";
+    const who = mk(document, "span", r.assigned_to || "Unassigned"); who.className = "spm-cv-relwho" + (r.assigned_to ? "" : " spm-cv-relnone");
+    row.append(num, sd, stateChip(r.state), who, ageEl(r.created));
+    return row;
+  };
   const drawRelated = (panel, rel, info) => {
-    const key = !rel || rel.loading ? "loading" : rel.error ? `e|${rel.error}` : `${rel.total}|${(rel.parents || []).map((x) => x.id + x.state).join(",")}|${rel.rows.map((r) => r.sys_id + r.state + r.assigned_to).join(",")}`;
+    const lists = relLists[info.id] || {};
+    const lkey = REL_LISTS.map((l) => { const x = lists[l.key]; return !x ? "…" : x.error ? `e${x.error}` : x.map((r) => r.sys_id + r.state).join(","); }).join("|");
+    const key = (!rel || rel.loading ? "loading" : rel.error ? `e|${rel.error}` : `${rel.total}|${(rel.parents || []).map((x) => x.id + x.state).join(",")}|${rel.rows.map((r) => r.sys_id + r.state + r.assigned_to).join(",")}`) + `#${lkey}`;
     if (panel.dataset.key === key) return;
     panel.dataset.key = key;
     const msg = (t) => Object.assign(mk(document, "div", t), { className: "spm-cv-relmsg" });
-    if (!rel || rel.loading) return panel.replaceChildren(msg("Loading related stories…"));
-    if (rel.error) return panel.replaceChildren(msg(`Couldn't read the related stories (${rel.error}).`));
-    if (rel.none) return panel.replaceChildren(msg("This story has no enhancement or epic, so there's nothing to relate it to."));
+    // This story's own related lists first (only those with rows, or that can't be read)
+    const own = [];
+    for (const l of REL_LISTS) {
+      const x = lists[l.key];
+      if (!x || (Array.isArray(x) && !x.length)) continue;
+      const head = mk(document, "div"); head.className = "spm-cv-relhead";
+      head.append(mk(document, "span", l.title), mk(document, "span", Array.isArray(x) ? String(x.length) : ""));
+      const body = Array.isArray(x) ? Object.assign(mk(document, "div"), { className: "spm-cv-rellist" }) : msg(`Can't be read here (${x.error}).`);
+      if (Array.isArray(x)) { body.setAttribute("role", "list"); for (const r of x) body.append(relRow(r, l.table)); }
+      const sec = mk(document, "div"); sec.className = "spm-cv-relsec"; sec.dataset.list = l.key; sec.append(head, body);
+      own.push(sec);
+    }
+    const listsDone = REL_LISTS.every((l) => lists[l.key]);
+    if (listsDone && !own.length) own.push(msg("No scrum tasks, prerequisite or dependent stories, or tests."));
+    if (!rel || rel.loading) return panel.replaceChildren(...own, msg("Loading related stories…"));
+    if (rel.error) return panel.replaceChildren(...own, msg(`Couldn't read the related stories (${rel.error}).`));
+    if (rel.none) return panel.replaceChildren(...own, msg("This story has no enhancement or epic, so there are no sibling stories to show."));
     // The enhancement (and epic) the stories share: a link to it, its short description, state,
     // assignee and age
     const parents = rel.parents.map((x) => {
@@ -3267,7 +3323,7 @@
       row.append(num, sd, stateChip(r.state), who, ageEl(r.created));
       list.append(row);
     }
-    panel.replaceChildren(...parents, head, ...(rel.rows.length ? [list] : []));
+    panel.replaceChildren(...own, ...parents, head, ...(rel.rows.length ? [list] : []));
   };
   const cardView = () => {
     const modal = document.querySelector(".vtb-card-details-modal.in, .vtb-card-details-modal[style*='block']");
@@ -3437,6 +3493,7 @@
     // Related: other stories under the same enhancement or epic, read when the tab is opened
     const rel = info && info.id ? relatedInfo[info.id] : null;
     if (cvStream === "related" && info && info.id && !rel) fetchRelated(info);
+    if (cvStream === "related" && info && info.id) fetchRelLists(info.id);
     let panel = stream.querySelector(":scope > .spm-cv-relpanel");
     if (cvStream !== "related") panel?.remove();
     else {
@@ -3446,7 +3503,9 @@
       if (accent && panel.style.getPropertyValue("--spm-cv-accent") !== accent) panel.style.setProperty("--spm-cv-accent", accent);
       drawRelated(panel, rel, info);
     }
-    const relCount = rel && rel.rows ? String(rel.total) : "";
+    const rl = info && relLists[info.id];
+    const listCount = rl ? REL_LISTS.reduce((n, l) => n + (Array.isArray(rl[l.key]) ? rl[l.key].length : 0), 0) : 0;
+    const relCount = rel && (rel.rows || rel.none) ? String((rel.total || 0) + listCount) : "";
     const key = `${cvStream}|${notes}|${changes}|${relCount}`;
     if (tabs.dataset.key !== key) {
       tabs.dataset.key = key;

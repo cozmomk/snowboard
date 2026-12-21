@@ -294,6 +294,10 @@ function attach(page, db, log) {
       const t = ((/nameLIKE([^^]*)/.exec(q)) || [])[1] || "";
       return json([["U1", "Kim Kay"], ["U2", "Ann Lee"], ["U7", "Rob Briggs"]].filter(([, nm]) => nm.toLowerCase().includes(t.toLowerCase())).map(([sys_id, name]) => ({ sys_id, name })));
     }
+    if (["/api/now/table/pm_project_task", "/api/now/table/cmdb_model"].includes(p)) {
+      const table = p.split("/").pop(); (log.searches = log.searches || []).push({ table, q: u.searchParams.get("sysparm_query") || "", fields: u.searchParams.get("sysparm_fields") });
+      return json(table === "cmdb_model" ? [{ sys_id: "M1", name: "Facilities app" }] : [{ sys_id: "PH1", number: "PRJTASK0001", short_description: "Executing" }]);
+    }
     if (p === "/api/now/table/scrum_theme_x") {
       (log.searches = log.searches || []).push({ table: "scrum_theme_x", q: u.searchParams.get("sysparm_query") });
       return json([{ sys_id: "T1", number: "THM001", short_description: "Theme one" }]);
@@ -365,7 +369,8 @@ function attach(page, db, log) {
         return json({ state: pick("state", r.state, (STATES.find(([v]) => v === (uv.state ? uv.state.v : r.state)) || [])[1]), story_points: pick("story_points", r.pts, r.pts),
           sprint: pick("sprint", r.sprint, (SPRINTS[r.sprint] || {}).short_description), release: pick("release", "", ""),
           assigned_to: pick("assigned_to", who, users[who]), assignment_group: pick("assignment_group", "G1", "Business Applications"), opened_by: allField("U2", "Ann Lee"),
-          enhancement: pick("enhancement", r.enhancement, e && e.number), project: pick("project", r.project, pr && pr.short_description), project_phase: allField("", ""),
+          enhancement: pick("enhancement", r.enhancement, e && e.number), project: pick("project", r.project, pr && pr.short_description), project_phase: pick("project_phase", "", ""),
+          blocked: pick("blocked", "false", "false"), blocked_reason: pick("blocked_reason", "", ""), demand: pick("demand", "", ""), defect: pick("defect", "", ""), original_task: allField("", ""),
           theme: pick("theme", r.theme, THEMES[r.theme]), product: pick("product", r.product, PRODUCTS[r.product]),
           acceptance_criteria: pick("acceptance_criteria", r.ac || "", r.ac || ""), sys_created_on: allField(ago(r.createdDays || 30)) });   // (no epic field on this instance)
       }

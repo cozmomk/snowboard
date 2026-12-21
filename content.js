@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.44.0";
+  const VERSION = "3.45.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -56,7 +56,8 @@
     nudgeNoteDays: 14,                            // Quiet / Metric rail: the note line turns soft amber after this many days
     freshNoteDays: 7,                             // ...and green up to this many days ("recently updated")
     notesNotExpected: /draft|ready|complete|closed|cancel/i,   // states where no work notes yet is fine (no nudge)
-    relatedLimit: 10,                             // card view, Related tab: how many other stories to list
+    relatedLimit: 10,
+    cardViewRequired: ["acceptance_criteria"],    // card view: also shown in red when empty (mandatory on the story form)                             // card view, Related tab: how many other stories to list
     checklistItemTable: "checklist_item",         // checklist item names, for the boxes' tooltips (sketch only)
     // Tiny icons on board cards when these are empty (hover: "Missing …"); same states hidden as above
     // Filled in on the original from the copy, but only where the original's field is empty
@@ -498,6 +499,11 @@
       .spm-uv-empty{color:var(--spm-cv-accent, rgb(var(--spm-info)))}.spm-uv-empty::before{content:"+ "}
       .spm-uv-empty.spm-uv-req{color:rgb(var(--spm-crit))}
       .spm-uv-val .spm-sk-status{text-transform:none;letter-spacing:0;font-size:11.5px;font-weight:600;line-height:18px;padding:0 7px;border-radius:9px}
+      .spm-uv-fold{display:flex;align-items:center;gap:6px;width:100%;border:0;background:none;font:inherit;font-size:10.5px;font-weight:600;cursor:pointer;text-align:left;padding:6px 12px 3px}
+      .spm-uv-fold .spm-uv-count{text-transform:none;letter-spacing:0;font-weight:400}.spm-uv-fold .spm-uv-caret{margin-left:auto}
+      .spm-uv-switch{position:relative;flex:0 0 auto;width:26px;height:15px;border-radius:8px;background:#c9d1d8;transition:background .12s}
+      .spm-uv-switch::after{content:"";position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;background:#fff;transition:left .12s}
+      .spm-uv-switch.spm-uv-on{background:rgb(var(--spm-crit))}.spm-uv-switch.spm-uv-on::after{left:13px}
       .spm-uv-tag{font-size:10px !important;min-width:1.4em;height:1.4em}
       .spm-uv-editing > .spm-uv-val{display:none}
       .spm-uv-editor input,.spm-uv-editor select,.spm-uv-editor textarea{width:100%;font:inherit;color:inherit;background:#fff;border:1px solid var(--spm-cv-accent, rgb(var(--spm-info)));
@@ -2750,16 +2756,30 @@
   // editor; Save (Enter) writes that one field with one PATCH, as the user, like the points edit.
   // The form's own browser-side rules (UI policies, client scripts) don't run here; the server's do.
   // "Classic form" (the header's STRY link) is one click away for anything else.
+  // Every field on the story form (captured from the live "scrum" view), placed by what it's for;
+  // short description, description and work notes are the card view's own
   const UV_GROUPS = [
-    ["Status", [["state", "State", "choice"], ["story_points", "Story points", "number"], ["sprint", "Sprint", "ref"], ["release", "Release", "ref"]]],
+    ["Status", [["state", "State", "choice"], ["story_points", "Story points", "number"], ["sprint", "Sprint", "ref"], ["release", "Release", "ref"],
+      ["blocked", "Blocked", "bool"], ["blocked_reason", "Blocked reason", "line"]]],
     ["People", [["assigned_to", "Assigned to", "ref"], ["assignment_group", "Assignment group", "ref"], ["opened_by", "Opened by", "ro"]]],
-    ["Planning", [["enhancement", "Enhancement", "ref"], ["epic", "Epic", "ref"], ["project", "Project", "ref"], ["project_phase", "Project phase", "ro"]]],
-    ["Classification", [["theme", "Theme", "ref"], ["product", "Product", "ref"]]]
+    ["Planning", [["enhancement", "Enhancement", "ref"], ["epic", "Epic", "ref"], ["project", "Project", "ref"], ["project_phase", "Project phase", "ref"]]],
+    ["Classification", [["theme", "Theme", "ref"], ["product", "Product", "ref"]]],
+    ["More fields", [["demand", "Demand", "ref"], ["defect", "Defect", "ref"], ["original_task", "Original task", "ro"]], { fold: true }]
   ];
-  // Where a reference field points, when the dictionary can't be read [unverified table names]
+  // Where each reference field points (from the live form; the dictionary, when readable, wins)
   const UV_TABLES = { sprint: "rm_sprint", release: "rm_release_scrum", assigned_to: "sys_user", assignment_group: "sys_user_group",
-    enhancement: "rm_enhancement", epic: "rm_epic", project: "pm_project", theme: "scrum_theme", product: "cmdb_application_product_model" };
+    enhancement: "rm_enhancement", epic: "rm_epic", project: "pm_project", project_phase: "pm_project_task", theme: "scrum_theme", product: "cmdb_model",
+    demand: "dmn_demand", defect: "rm_defect" };
   const UV_FIELDS = [...UV_GROUPS.flatMap(([, fs]) => fs.map(([f]) => f)), "acceptance_criteria", "sys_created_on"];
+  let uvFoldOpen = false;   // "More fields" open (this page only)
+  // Acceptance criteria is an HTML field: shown and edited as text; saved as escaped lines
+  const htmlToText = (h) => {
+    const marked = String(h || "").replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|h\d)>/gi, "\n").replace(/<li[^>]*>/gi, "• ");
+    const doc = new DOMParser().parseFromString(marked, "text/html");   // parsing only; nothing in it runs
+    return (doc.body.textContent || "").replace(/\n{3,}/g, "\n\n").trim();
+  };
+  const textToHtml = (t) => String(t || "").split("\n").map((l) => l.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")).join("<br>");
+  const searchFields = {};   // table -> the display fields it has (name, number, short_description), read once
   const uvData = {};       // story sys_id -> { f: { v, d } } | { error } | { loading }
   let uvRefs = null;       // field -> referenced table (from sys_dictionary, else UV_TABLES)
   const uvChoices = {};    // field -> [{ value, label }] | { error } | { loading }
@@ -2794,14 +2814,25 @@
         .filter((c) => !seen.has(c.value) && seen.add(c.value)); })
       .catch((err) => { uvChoices[field] = { error: err.message }; });
   };
-  const refSearch = (table, q) => {
+  // Search a referenced table on the display fields it actually has (read once from one row): a
+  // condition on a field a table doesn't have can be ignored by the instance and match everything.
+  // where: an extra condition (e.g. a project's phases only)
+  const refSearch = (table, q, where) => {
     const t = q.replace(/[\^=]/g, " ").trim();
     const named = /^(sys_user|sys_user_group)$/.test(table);
-    const query = named ? `active=true^nameLIKE${t}^ORDERBYname` : table === "rm_sprint" ? `short_descriptionLIKE${t}^ORnumberLIKE${t}^ORDERBYDESCstart_date`
-      : `numberLIKE${t}^ORshort_descriptionLIKE${t}^ORnameLIKE${t}^ORDERBYDESCsys_created_on`;
-    return api(`/api/now/table/${table}?sysparm_query=${encodeURIComponent(query)}&sysparm_fields=sys_id,name,number,short_description&sysparm_limit=8`)
-      .then((rows) => (rows || []).filter((r) => /^\w+$/.test(r.sys_id || "")).map((r) => ({ value: r.sys_id,
-        label: named ? r.name : [r.number, r.short_description || r.name].filter(Boolean).join(" · ") })));
+    const probe = named ? Promise.resolve(["name"]) : searchFields[table] ? Promise.resolve(searchFields[table]) :
+      api(`/api/now/table/${table}?sysparm_fields=sys_id,name,number,short_description&sysparm_limit=1`).then((rows) => {
+        const r = (rows || [])[0] || {};
+        return (searchFields[table] = ["number", "short_description", "name"].filter((f) => f in r));
+      });
+    return probe.then((fs) => {
+      if (!fs.length) throw new Error("no searchable field");
+      const cond = fs.map((f, i) => `${i ? "^OR" : ""}${f}LIKE${t}`).join("");
+      const query = `${named ? "active=true^" : ""}${where ? `${where}^` : ""}${cond}^ORDERBY${named ? "name" : fs.includes("number") ? "DESCnumber" : fs[0]}`;
+      return api(`/api/now/table/${table}?sysparm_query=${encodeURIComponent(query)}&sysparm_fields=sys_id,${fs.join(",")}&sysparm_limit=8`)
+        .then((rows) => (rows || []).filter((r) => /^\w+$/.test(r.sys_id || "")).map((r) => ({ value: r.sys_id,
+          label: named ? r.name : [r.number, r.short_description || r.name].filter(Boolean).join(" · ") })));
+    });
   };
   const saveField = (num, info, field, value) => apiPatch(info.id, { [field]: value }).then(() => {
     logEvent(`${num} ${field} changed in the card view`);
@@ -2809,7 +2840,7 @@
     fetchDetails(info.id);
     cardFetchAt = 0;   // the cards pick the change up on the next pass
   });
-  // One field's editor, in place of its value. kind: number | choice | ref | text
+  // One field's editor, in place of its value. kind: number | line | text | html | choice | ref
   const openEditor = (cell, num, info, field, label, kind, cur) => {
     if (cell.querySelector(".spm-uv-editor")) return;
     const ed = mk(document, "div"); ed.className = "spm-uv-editor";
@@ -2825,23 +2856,24 @@
       busy(true);
       saveField(num, info, field, value).then(close, fail);
     };
-    if (kind === "number" || kind === "text") {
-      input = mk(document, kind === "text" ? "textarea" : "input");
+    if (kind === "number" || kind === "text" || kind === "html" || kind === "line") {
+      const multi = kind === "text" || kind === "html";
+      input = mk(document, multi ? "textarea" : "input");
       if (kind === "number") { input.type = "number"; input.step = "any"; input.min = "0"; }
-      else input.rows = 3;
-      input.value = cur.v || "";
+      else if (multi) input.rows = 4;
+      input.value = kind === "html" ? htmlToText(cur.v) : cur.v || "";
       input.setAttribute("aria-label", label);
       input.addEventListener("keydown", (e) => {
         if (e.key === "Escape") { e.preventDefault(); close(); }
-        else if (e.key === "Enter" && (kind === "number" || e.ctrlKey || e.metaKey)) { e.preventDefault(); commit(input.value.trim()); }
+        else if (e.key === "Enter" && (!multi || e.ctrlKey || e.metaKey)) { e.preventDefault(); commit(kind === "html" ? textToHtml(input.value.trim()) : input.value.trim()); }
       });
       ed.append(input);
-      if (kind === "text") {
+      if (multi) {
         const bar = mk(document, "div"); bar.className = "spm-uv-bar";
         const cancel = mk(document, "button", "Cancel"); cancel.type = "button"; cancel.className = "spm-sk-compbtn";
         const save = mk(document, "button", "Save"); save.type = "button"; save.className = "spm-sk-compbtn spm-sk-compsave";
         cancel.addEventListener("click", (e) => { e.preventDefault(); close(); });
-        save.addEventListener("click", (e) => { e.preventDefault(); commit(input.value.trim()); });
+        save.addEventListener("click", (e) => { e.preventDefault(); commit(kind === "html" ? textToHtml(input.value.trim()) : input.value.trim()); });
         bar.append(mk(document, "span", "Ctrl+Enter saves · Esc cancels"), cancel, save);
         ed.append(bar);
       } else input.addEventListener("blur", () => { if (ed.isConnected && !ed.classList.contains("spm-uv-busy")) commit(input.value.trim()); });
@@ -2857,6 +2889,9 @@
       ed.append(input);
     } else if (kind === "ref") {
       const table = (uvRefs && uvRefs[field]) || UV_TABLES[field];
+      // a project phase is one of the story's project's phases
+      const proj = field === "project_phase" ? uvVal(((uvData[info.id] || {}).f || {}).project) : "";
+      const where = /^\w+$/.test(proj) ? `top_task=${proj}` : "";
       input = mk(document, "input"); input.type = "search"; input.placeholder = `Search ${label.toLowerCase()}…`;
       input.setAttribute("aria-label", `Search ${label}`); input.setAttribute("role", "combobox"); input.setAttribute("aria-expanded", "false");
       const list = mk(document, "div"); list.className = "spm-uv-opts"; list.setAttribute("role", "listbox");
@@ -2869,7 +2904,7 @@
       const run = () => {
         const q = input.value.trim(), my = ++seq;
         if (q.length < 2) { opts = cur.v ? [{ value: "", label: `Clear ${label.toLowerCase()}` }] : []; at = -1; draw(); return; }
-        refSearch(table, q).then((r) => { if (my !== seq) return; opts = r; at = r.length ? 0 : -1; draw();
+        refSearch(table, q, where).then((r) => { if (my !== seq) return; opts = r; at = r.length ? 0 : -1; draw();
           if (!r.length) { list.replaceChildren(Object.assign(mk(document, "div", "No matches"), { className: "spm-uv-opt spm-uv-none" })); } })
           .catch((err) => { if (my === seq) { msg.textContent = `Can't search ${label.toLowerCase()} here (${err.message}); change it in the classic form.`; msg.hidden = false; } });
       };
@@ -2901,11 +2936,21 @@
     if (!data || (data.loading && !data.f)) { side.replaceChildren(Object.assign(mk(document, "div", "Loading the story's details…"), { className: "spm-cv-relmsg" })); return; }
     if (data.error) { side.replaceChildren(Object.assign(mk(document, "div", `Couldn't read the story's details (${data.error}).`), { className: "spm-cv-relmsg" })); return; }
     const groups = [];
-    for (const [title, fields] of UV_GROUPS) {
-      const rows = fields.filter(([f]) => f in data.f);
+    const isBlocked = uvVal(data.f.blocked) === "true";
+    for (const [title, fields, opts] of UV_GROUPS) {
+      const rows = fields.filter(([f]) => f in data.f && (f !== "blocked_reason" || isBlocked || uvVal(data.f.blocked_reason)));
       if (!rows.length) continue;
       const g = mk(document, "div"); g.className = "spm-uv-grp";
-      g.append(Object.assign(mk(document, "div", title), { className: "spm-uv-gh" }));
+      if (opts && opts.fold) {
+        const filled = rows.filter(([f]) => uvVal(data.f[f])).length;
+        const hb = mk(document, "button"); hb.type = "button"; hb.className = "spm-uv-gh spm-uv-fold"; hb.setAttribute("aria-expanded", String(uvFoldOpen));
+        hb.append(mk(document, "span", title), Object.assign(mk(document, "span", `${rows.length}${filled ? ` · ${filled} filled` : ""}`), { className: "spm-uv-count" }),
+          Object.assign(mk(document, "span", uvFoldOpen ? "▾" : "▸"), { className: "spm-uv-caret" }));
+        hb.addEventListener("click", (e) => { e.preventDefault(); uvFoldOpen = !uvFoldOpen; side.dataset.key = ""; drawDetails(side, num, info); });
+        g.append(hb);
+        groups.push(g);
+        if (!uvFoldOpen) continue;
+      } else g.append(Object.assign(mk(document, "div", title), { className: "spm-uv-gh" }));
       for (const [f, label, kind] of rows) {
         const cur = { v: uvVal(data.f[f]), d: uvDisp(data.f[f]) };
         const row = mk(document, "div"); row.className = "spm-uv-f"; row.dataset.field = f;
@@ -2916,6 +2961,15 @@
         const empty = !cur.v;
         const miss = cardFields().find((m) => m.field === f);
         if (empty && required.has(f) && miss) val.append(Object.assign(mk(document, "span", miss.icon), { className: "spm-sk-misstag spm-uv-tag" }));
+        if (kind === "bool") {
+          const on = cur.v === "true";
+          val.setAttribute("role", "switch"); val.setAttribute("aria-checked", String(on)); val.setAttribute("aria-label", `${label}: ${on ? "yes" : "no"}. Switch`);
+          val.append(Object.assign(mk(document, "span"), { className: "spm-uv-switch" + (on ? " spm-uv-on" : "") }), mk(document, "span", on ? "Yes" : "No"));
+          val.addEventListener("click", (e) => { e.preventDefault(); val.disabled = true; saveField(num, info, f, on ? "false" : "true").catch((err) => { val.disabled = false;
+            cell.append(Object.assign(mk(document, "div", `Not saved (${err.message}).`), { className: "spm-uv-msg" })); }); });
+          cell.append(val); row.append(cell); g.append(row);
+          continue;
+        }
         if (kind === "choice" && !empty) val.append(Object.assign(mk(document, "span", cur.d), { className: "spm-sk-status" }));
         else if (f === "opened_by" && data.f.sys_created_on) val.append(mk(document, "span", [cur.d, uvVal(data.f.sys_created_on) ? fmtDay(parseUtc(uvVal(data.f.sys_created_on))) : ""].filter(Boolean).join(" · ")));
         else val.append(Object.assign(mk(document, "span", empty ? (kind === "ro" ? "—" : "Add") : cur.d), { className: empty && kind !== "ro" ? "spm-uv-empty" + (required.has(f) ? " spm-uv-req" : "") : "" }));
@@ -2939,10 +2993,12 @@
     const cur = { v: uvVal(data.f.acceptance_criteria), d: uvDisp(data.f.acceptance_criteria) };
     if (box.querySelector(".spm-uv-editor") || box.dataset.key === cur.v) return;
     box.dataset.key = cur.v;
+    const text = htmlToText(cur.v);
+    const required = (CFG.cardViewRequired || []).includes("acceptance_criteria");
     const cell = mk(document, "div"); cell.className = "spm-uv-cell";
-    const val = mk(document, "button", cur.v || "Add acceptance criteria"); val.type = "button";
-    val.className = "spm-uv-val spm-uv-text" + (cur.v ? "" : " spm-uv-empty");
-    val.addEventListener("click", (e) => { e.preventDefault(); openEditor(cell, num, info, "acceptance_criteria", "Acceptance criteria", "text", cur); });
+    const val = mk(document, "button", text || `Add acceptance criteria${required ? " (required)" : ""}`); val.type = "button";
+    val.className = "spm-uv-val spm-uv-text" + (text ? "" : " spm-uv-empty" + (required ? " spm-uv-req" : ""));
+    val.addEventListener("click", (e) => { e.preventDefault(); openEditor(cell, num, info, "acceptance_criteria", "Acceptance criteria", "html", cur); });
     cell.append(val);
     box.replaceChildren(Object.assign(mk(document, "div", "Acceptance criteria"), { className: "spm-uv-gh" }), cell);
   };

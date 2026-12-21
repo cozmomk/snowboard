@@ -7,7 +7,7 @@ const { seedDb } = require("./lib/mock");
 
 module.exports = async (check) => {
   const db = seedDb();
-  db.STRY0000001.state = "2"; db.STRY0000001.ac = "Floor plans imported";
+  db.STRY0000001.state = "2"; db.STRY0000001.ac = "<p>Floor plans imported</p><ul><li>Desk booking live</li></ul>";
   const h = await start({ seed: db, settings: { cardStyle: "quiet" } });
   try {
     const b = h.board();
@@ -19,23 +19,23 @@ module.exports = async (check) => {
     const look = () => b.evaluate(() => {
       const side = document.querySelector(".spm-uv-side");
       return { first: side && side.parentElement.classList.contains("sn-aside-wrapper") && side.parentElement.firstElementChild === side,
-        groups: side ? [...side.querySelectorAll(".spm-uv-grp")].map((g) => g.querySelector(".spm-uv-gh").textContent + ": " +
+        groups: side ? [...side.querySelectorAll(".spm-uv-grp")].map((g) => g.querySelector(".spm-uv-gh").textContent + (g.querySelector(".spm-uv-f") ? ": " : "") +
           [...g.querySelectorAll(".spm-uv-f")].map((f) => `${f.querySelector(".spm-uv-k").textContent}=${f.querySelector(".spm-uv-val").textContent.replace("✎", "").trim()}`).join(", ")) : [],
         themeReq: !!side?.querySelector("[data-field='theme'] .spm-uv-req"), themeTag: side?.querySelector("[data-field='theme'] .spm-uv-tag")?.textContent,
         crit: document.querySelector(".spm-uv-crit .spm-uv-val")?.textContent, critAfterTitle: document.querySelector(".vtb-card-details-title")?.nextElementSibling?.classList.contains("spm-uv-crit") };
     });
     const l = await look();
-    check("the #number opens the card view with the story's details in its side column", l.first && l.groups.length === 4, l);
-    check("Status: state, points, sprint, release (empty: Add)", l.groups[0] === "Status: State=Work in progress, Story points=5, Sprint=BA 2026-10-05, Release=Add", l.groups[0]);
+    check("the #number opens the card view with the story's details in its side column (More fields folded)", l.first && l.groups.length === 5 && /^More fields3/.test(l.groups[4]), l);
+    check("Status: state, points, sprint, release (empty: Add), blocked (no reason while not blocked)", l.groups[0] === "Status: State=Work in progress, Story points=5, Sprint=BA 2026-10-05, Release=Add, Blocked=No", l.groups[0]);
     check("People: assigned to, group, opened by (read-only, with the date)", /^People: Assigned to=Kim Kay, Assignment group=Business Applications, Opened by=Ann Lee · /.test(l.groups[1]), l.groups[1]);
-    check("Planning and Classification; a field the story doesn't have (Epic) is left out", l.groups[2] === "Planning: Enhancement=ENHC0001001, Project=Field Tools Rollout, Project phase=—" && /^Classification: Theme=TAdd, Product=/.test(l.groups[3]), l.groups.slice(2));
+    check("Planning and Classification; a field the story doesn't have (Epic) is left out", l.groups[2] === "Planning: Enhancement=ENHC0001001, Project=Field Tools Rollout, Project phase=Add" && /^Classification: Theme=TAdd, Product=/.test(l.groups[3]), l.groups.slice(2));
     check("an empty required field reads in red with its tag (T)", l.themeReq && l.themeTag === "T", l);
     const strip = await b.evaluate(() => [...document.querySelectorAll(".spm-cv-facts .spm-cv-fl")].map((e) => e.textContent));
     check("with the details column, the key facts strip leaves out what it shows (assignee, project): one row", strip.join() === "State,Points,Sprint,Checklist,Last note,Story age" &&
       await b.evaluate(() => { const f = [...document.querySelectorAll(".spm-cv-facts .spm-cv-fact")]; return f.every((x) => Math.abs(x.getBoundingClientRect().top - f[0].getBoundingClientRect().top) < 1); }), strip);
     const chip = await b.evaluate(() => getComputedStyle(document.querySelector(".spm-uv-side [data-field='state'] .spm-sk-status")).textTransform);
     check("the state chip in sentence case", chip === "none", chip);
-    check("Acceptance criteria under the title, shown as text", l.crit === "Floor plans imported" && l.critAfterTitle, l);
+    check("Acceptance criteria under the title, its HTML shown as text", l.crit === "Floor plans imported\n• Desk booking live" && l.critAfterTitle, l);
 
     // Points: a number box; Enter saves one PATCH
     await b.click(".spm-uv-side [data-field='story_points'] .spm-uv-val");
@@ -55,15 +55,16 @@ module.exports = async (check) => {
     await h.until(() => h.log.patches.some((p) => p.body.assigned_to === "U7"), 4000, "assigned").catch(() => {});
     // Acceptance criteria: Ctrl+Enter
     await b.click(".spm-uv-crit .spm-uv-val");
-    await b.fill(".spm-uv-crit textarea", "Floor plans imported; booking live");
+    check("editing acceptance criteria starts from its text, not its HTML", (await b.inputValue(".spm-uv-crit textarea")) === "Floor plans imported\n• Desk booking live");
+    await b.fill(".spm-uv-crit textarea", "Floor plans imported\nBooking <live>");
     await b.press(".spm-uv-crit textarea", "Control+Enter");
     await h.until(() => h.log.patches.some((p) => p.body.acceptance_criteria), 4000, "ac").catch(() => {});
     await h.wait(1200);
     const bodies = h.log.patches.filter((p) => p.n === "STRY0000001").map((p) => JSON.stringify(p.body));
-    check("each edit is one PATCH of just that field", JSON.stringify(bodies) === JSON.stringify(['{"story_points":"8"}', '{"state":"3"}', '{"assigned_to":"U7"}', '{"acceptance_criteria":"Floor plans imported; booking live"}']), bodies);
+    check("each edit is one PATCH of just that field (acceptance criteria saved as escaped lines)", JSON.stringify(bodies) === JSON.stringify(['{"story_points":"8"}', '{"state":"3"}', '{"assigned_to":"U7"}', '{"acceptance_criteria":"Floor plans imported<br>Booking &lt;live&gt;"}']), bodies);
     check("people search asked for active users by name", (h.log.searches || []).some((s) => s.table === "sys_user" && /^active=true\^nameLIKErob/.test(s.q)), h.log.searches);
     const after = await look();
-    check("the side column shows the saved values (re-read)", /State=Complete, Story points=8/.test(after.groups[0]) && /Assigned to=Rob Briggs/.test(after.groups[1]) && after.crit === "Floor plans imported; booking live", after);
+    check("the side column shows the saved values (re-read)", /State=Complete, Story points=8/.test(after.groups[0]) && /Assigned to=Rob Briggs/.test(after.groups[1]) && after.crit === "Floor plans imported\nBooking <live>", after);
     check("the card picks up the new points", await b.evaluate(() => /8/.test(document.querySelector("[id='STRY0000001_id'] .spm-sk-pts")?.textContent || "")));
 
     // A reference field whose table came from the dictionary (Theme here), Esc cancels without writing
@@ -74,6 +75,33 @@ module.exports = async (check) => {
     await h.wait(300);
     check("the dictionary's table is used for the search; Esc closes without writing", (h.log.searches || []).some((s) => s.table === "scrum_theme_x") && h.log.patches.length === bodies.length &&
       !(await b.evaluate(() => !!document.querySelector(".spm-uv-editor"))), h.log.searches);
+
+    // Blocked: a switch, one PATCH; the reason then shows
+    const before = h.log.patches.length;
+    await b.click(".spm-uv-side [data-field='blocked'] .spm-uv-val");
+    await h.until(() => b.evaluate(() => !!document.querySelector(".spm-uv-side [data-field='blocked_reason']")), 4000, "reason").catch(() => {});
+    check("Blocked is a switch: one PATCH of 'true', then Blocked reason shows", JSON.stringify(h.log.patches.slice(before).map((p) => p.body)) === '[{"blocked":"true"}]' &&
+      await b.evaluate(() => document.querySelector(".spm-uv-side [data-field='blocked'] .spm-uv-val").getAttribute("aria-checked") === "true" && !!document.querySelector(".spm-uv-side [data-field='blocked_reason']")), h.log.patches.slice(before));
+    // Project phase: searched within the story's project, on the fields the table has
+    await b.click(".spm-uv-side [data-field='project_phase'] .spm-uv-val");
+    await b.fill(".spm-uv-side [data-field='project_phase'] input", "exe");
+    await h.until(() => (h.log.searches || []).some((x) => x.table === "pm_project_task" && /LIKEexe/.test(x.q)), 4000, "phase search").catch(() => {});
+    const ph = (h.log.searches || []).filter((x) => x.table === "pm_project_task");
+    check("project phase: one look at the table's fields, then a search within the story's project only", ph.length === 2 && ph[0].q === "" &&
+      /^top_task=PR1\^numberLIKEexe\^ORshort_descriptionLIKEexe\^ORDERBYDESCnumber$/.test(ph[1].q) && ph[1].fields === "sys_id,number,short_description", ph);
+    await b.press(".spm-uv-side [data-field='project_phase'] input", "Escape");
+    // Product: its real table (cmdb_model), searched by name only
+    await b.click(".spm-uv-side [data-field='product'] .spm-uv-val");
+    await b.fill(".spm-uv-side [data-field='product'] input", "fac");
+    await h.until(() => (h.log.searches || []).some((x) => x.table === "cmdb_model" && /LIKEfac/.test(x.q)), 4000, "product search").catch(() => {});
+    const pm = (h.log.searches || []).filter((x) => x.table === "cmdb_model" && x.q);
+    check("product searches cmdb_model by name only (the field it has)", pm.length === 1 && /^nameLIKEfac\^ORDERBYname$/.test(pm[0].q), pm);
+    await b.press(".spm-uv-side [data-field='product'] input", "Escape");
+    // More fields: folded, then open
+    await b.click(".spm-uv-side .spm-uv-fold");
+    await h.wait(200);
+    const more = (await look()).groups[4];
+    check("More fields opens: demand, defect, original task", more === "More fields3▾: Demand=Add, Defect=Add, Original task=—", more);
 
     // ⚙ off: no details; the #number opens the form again
     await h.page.click("#sn-spm-gear");

@@ -86,7 +86,7 @@ module.exports = async (check) => {
     await h.until(() => b.evaluate(() => document.activeElement?.classList.contains("checklist_item_name")), 4000, "add item").catch(() => {});
     const cv = await b.evaluate(() => ({ active: document.querySelector(".vtb-card-details-modal .sn-navhub-btn.state-active")?.id, focus: document.activeElement?.getAttribute("aria-label"),
       views: window.asideViews }));
-    check("in the card view, the side panel switches to Checklist and the cursor is in Add Item", cv.active === "checklist-view" && cv.focus === "Add Item Input" && cv.views.join() === "checklist-view", cv);
+    check("in the card view, the side panel switches to Checklist and the cursor is in Add Item", cv.active === "checklist-view" && cv.focus === "Add Item Input" && cv.views[cv.views.length - 1] === "checklist-view", cv);
     await b.evaluate(() => { document.querySelector(".vtb-card-details-modal")?.remove(); window.cardDetailsOn = false; });
 
     // The drawer's "Add, rename or reorder" opens the card view on its Checklist tab (not the story

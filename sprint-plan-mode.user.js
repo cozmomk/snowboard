@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.48.0
+// @version      3.49.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.48.0";
+  const VERSION = "3.49.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -234,6 +234,7 @@
     { section: "cards", key: "ageColors", label: "Highlight overdue ages", hint: "Quiet and Metric rail: the note's age and the time in step turn amber when overdue; off keeps them grey", def: true },
     { section: "cards", key: "wrapNote", label: "Wrap the note", hint: "Quiet and Metric rail: show the latest work note on up to three lines, instead of one", def: false },
     { section: "cards", key: "enhTitle", label: "Enhancement on cards", hint: "Its short description under the card title", def: true },
+    { section: "view", key: "cvOn", label: "Restyle the card view", hint: "Off: the board's own card view, as ServiceNow shows it (also from the Original view button in the card view's top bar)", def: true },
     { section: "view", key: "cvFacts", label: "Key facts strip", hint: "Under the card view's header: state and time in this step, points and share of the sprint, assignee, sprint, checklist and project", def: true },
     { section: "view", key: "cvDetails", label: "Story details in the card view", hint: "Every field from the card view and the story form in one place: Status, People, Planning, Classification and Acceptance criteria, each editable in place (one save per field)", def: true },
     { section: "view", key: "cvSplit", label: "Work notes apart from field changes", hint: "The card view's activity shows work notes; field changes are one click away (Notes / Field changes)", def: true },
@@ -514,6 +515,13 @@
       .spm-uv-ckadd input:hover{background:color-mix(in srgb, currentColor 5%, transparent)}
       .spm-uv-ckadd input:focus{outline:none;border-color:var(--spm-cv-accent, rgb(var(--spm-info)));background:#fff}
       .spm-uv-ckadd input::placeholder{color:var(--spm-cv-accent, rgb(var(--spm-info)))}
+      .spm-uv-labels{display:flex;flex-direction:column;padding:0 12px 4px}
+      .spm-uv-label{display:flex;align-items:center;gap:8px;min-height:28px;border:0;background:none;font:inherit;color:inherit;text-align:left;padding:0 6px;margin:0 -6px;border-radius:4px;cursor:pointer}
+      .spm-uv-label:hover{background:color-mix(in srgb, currentColor 5%, transparent)}.spm-uv-label:focus-visible{outline:2px solid #278efc}
+      .spm-uv-label > span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .spm-uv-label .spm-uv-switch.spm-uv-on{background:var(--spm-cv-accent, rgb(var(--spm-info)))}
+      .spm-uv-ldot{flex:0 0 auto;width:10px;height:10px;border-radius:50%}
+      .spm-cv-on .spm-uv-label{font-size:var(--spm-m) !important}
       .spm-uv-chips{display:flex;flex-wrap:wrap;gap:5px;padding:4px 12px 6px}
       .spm-uv-chip{font-size:11.5px;line-height:19px;padding:0 8px;border-radius:3px;background:color-mix(in srgb,var(--spm-lc) 18%,#fff);color:color-mix(in srgb,var(--spm-lc) 55%,#000)}
       .spm-uv-files{display:flex;flex-direction:column;padding:2px 12px 6px}
@@ -585,6 +593,49 @@
       .sn-stream.spm-cv-changes li.h-card:not(:has(.sn-card-component_records)){display:none !important}
       .sn-stream.spm-cv-changes li.h-card{margin-bottom:4px !important}
       .sn-stream.spm-cv-changes li.h-card .sn-widget-list-table-cell{padding-top:1px !important;padding-bottom:1px !important;font-size:12px}
+      /* Card view (restyled): four text sizes (11 labels and chips, 13 secondary, 14 body, 20 title),
+         one 16px gutter in the main column, 12px inside side groups, 28px field rows */
+      .vtb-card-details-modal.spm-cv-on{--spm-xs:11px;--spm-s:13px;--spm-m:14px;--spm-l:20px;--spm-gut:16px}
+      .spm-cv-mode{font:inherit;font-size:13px;line-height:26px;padding:0 10px;margin:0 8px;border:1px solid color-mix(in srgb, currentColor 25%, transparent);
+        border-radius:4px;background:none;color:inherit;cursor:pointer;white-space:nowrap;vertical-align:middle}
+      .spm-cv-mode:hover{background:color-mix(in srgb, currentColor 6%, transparent)}.spm-cv-mode:focus-visible{outline:2px solid #278efc}
+      .spm-cv-on .spm-cv-fact{padding:8px var(--spm-gut)}
+      .spm-cv-on .spm-cv-fl,.spm-cv-on .spm-uv-gh,.spm-cv-on .spm-uv-fold,.spm-cv-on .vtb-card-details-description::before,.spm-cv-on .spm-cv-parentkind{font-size:var(--spm-xs) !important;letter-spacing:.06em}
+      .spm-cv-on .spm-cv-fv,.spm-cv-on .spm-cv-pts .spm-n{font-size:var(--spm-m) !important;line-height:20px}
+      .spm-cv-on .spm-cv-fv small,.spm-cv-on .spm-cv-pts .spm-u,.spm-cv-on .spm-uv-k,.spm-cv-on .spm-cv-relhead,.spm-cv-on .spm-cv-tab .spm-cv-count,.spm-cv-on .spm-cv-relage,
+        .spm-cv-on .spm-cv-relwho,.spm-cv-on .spm-cv-relnum,.spm-cv-on .spm-uv-gh .spm-uv-count,.spm-cv-on .spm-uv-gh .spm-uv-link,.spm-cv-on .spm-cv-parentwho,.spm-cv-on .spm-uv-native-bar,
+        .spm-cv-on .spm-uv-size,.spm-cv-on .spm-uv-none,.spm-cv-on .spm-cv-relmsg,.spm-cv-on .spm-cv-empty,.spm-cv-on .spm-uv-msg,.spm-cv-on .spm-uv-bar{font-size:var(--spm-s) !important}
+      .spm-cv-on .spm-sk-status,.spm-cv-on .spm-sk-step,.spm-cv-on .spm-cv-relstate,.spm-cv-on .spm-uv-chip,.spm-cv-on .spm-uv-tag{font-size:var(--spm-xs) !important;line-height:20px !important;height:20px}
+      .spm-cv-on .spm-uv-tag{height:16px;line-height:16px !important}
+      .spm-cv-on .spm-uv-val,.spm-cv-on .spm-cv-tab,.spm-cv-on .spm-cv-relsd,.spm-cv-on .spm-cv-parentsd,.spm-cv-on .spm-uv-crit .spm-uv-val,.spm-cv-on .spm-sk-ckrow,
+        .spm-cv-on .spm-uv-file,.spm-cv-on .spm-uv-ckadd input,.spm-cv-on .spm-uv-editor :is(input,select,textarea),.spm-cv-on .vtb-card-details-description,
+        .spm-cv-on .vtb-card-details-description :is(textarea,.sn-focus-textarea-value),.spm-cv-on .activity-submit{font-size:var(--spm-m) !important}
+      .spm-cv-on .spm-cv-parentsd{font-weight:600}
+      .spm-cv-on .spm-uv-ttl,.spm-cv-on .spm-uv-ttl .spm-uv-val{font-size:var(--spm-l) !important}
+      .spm-cv-on .spm-uv-f{grid-template-columns:124px minmax(0,1fr)}
+      .spm-cv-on .spm-uv-k{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-top:0}
+      /* one gutter for the main column */
+      .spm-cv-on .vtb-card-details-description{padding:16px var(--spm-gut) 0 !important;margin:0 !important}
+      .spm-cv-on .vtb-card-details-description :is(ng-form,textarea,.sn-focus-textarea-value,.sn-focus-textarea-toggle){padding-left:0 !important;padding-right:0 !important;margin-left:0 !important;margin-right:0 !important}
+      .spm-cv-on .vtb-card-details-description::before{margin:0 0 6px !important}
+      .spm-cv-on .spm-uv-crit{margin:16px var(--spm-gut) 4px !important}.spm-cv-on .spm-uv-crit .spm-uv-gh{padding:0 0 6px !important}
+      .spm-cv-on .spm-uv-crit .spm-uv-val{margin:0 -6px}
+      .spm-cv-on .sn-stream > .spm-cv-tabs{margin:16px var(--spm-gut) 12px !important}
+      .spm-cv-on .sn-stream > .spm-cv-relpanel{margin:0 var(--spm-gut) 16px !important}
+      .spm-cv-on .sn-stream > .record-inputs{padding:0 var(--spm-gut) 12px !important}
+      .spm-cv-on .sn-stream > .record-inputs .comment-box{padding:0 !important;margin:0 !important}
+      .spm-cv-on .sn-stream ul.h-card-wrapper{padding:0 var(--spm-gut) !important;margin:0 !important}
+      .spm-cv-on .spm-cv-empty{padding:4px 0 0 !important}
+      /* side column: 12px inside groups, 28px rows */
+      .spm-cv-on .spm-uv-side{padding:12px 12px 0}.spm-cv-on .spm-uv-panels{padding:0 12px 12px}
+      .spm-cv-on .spm-uv-grp{padding:4px 0 8px;margin-bottom:12px}
+      .spm-cv-on .spm-uv-grp > .spm-uv-gh,.spm-cv-on .spm-uv-fold{padding:8px 12px 4px !important}
+      .spm-cv-on .spm-uv-f{padding:0 12px;min-height:28px;align-items:center}
+      .spm-cv-on .spm-uv-val{min-height:28px}
+      .spm-cv-on .spm-uv-cklist,.spm-cv-on .spm-uv-ckadd,.spm-cv-on .spm-uv-chips,.spm-cv-on .spm-uv-files{padding-left:12px;padding-right:12px}
+      .spm-cv-on .spm-uv-cklist .spm-sk-ckrow{min-height:28px;padding:0;align-items:center}
+      .spm-cv-on .spm-uv-file{min-height:28px;align-items:center;padding:0}
+      .spm-cv-on .spm-cv-relrow{min-height:36px;padding:0 12px}
       .spm-visually-hidden{position:absolute !important;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);border:0;padding:0;opacity:0}
       input.spm-switch{appearance:none;-webkit-appearance:none;flex:0 0 auto;width:28px;height:16px;margin:0;border-radius:8px;background:#c9d1d8;position:relative;cursor:pointer;transition:background .12s}
       input.spm-switch::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:left .12s}
@@ -849,14 +900,14 @@
   // ---- ⚙ Settings panel ---------------------------------------------------------
   // Three tabs by where things show up (Cards, Totals, Rollover), one line per option with a
   // switch, explanations in ⓘ tooltips, dependent options inline, and problems as one banner.
-  const SHORT = { points: "Points", sizeBar: "Story size bar", enhTitle: "Enhancement line", projectOnCards: "Project line", checklists: "Checklists", cvFacts: "Key facts strip", cvDetails: "Story details", cvSplit: "Work notes apart from field changes",
+  const SHORT = { points: "Points", sizeBar: "Story size bar", enhTitle: "Enhancement line", projectOnCards: "Project line", checklists: "Checklists", cvOn: "Restyle the card view", cvFacts: "Key facts strip", cvDetails: "Story details", cvSplit: "Work notes apart from field changes",
     rollover: "⇥ Copy to next sprint", missing: "Flag when empty", wrapTitle: "Wrap long titles", wrapNote: "Wrap the note", ageColors: "Highlight overdue ages", totals: "Column and swimlane totals",
     sprintTotal: "Sprint total by the title", capacityRings: "Capacity rings on people",
     sideBySide: "Side-by-side copy and original", condensed: "Condensed story form" };
   const TABS = [
     { id: "cards", title: "Cards", groups: [["Card style", ["cardStyle"]], ["On every card", ["points", "sizeBar", "enhTitle", "projectOnCards", "checklists", "rollover"]], ["Text", ["wrapTitle", "wrapNote", "ageColors"]], ["", ["missing"]]] },
     { id: "totals", title: "Totals", groups: [["On the board", ["totals", "sprintTotal", "capacityRings"]], ["Capacity", ["@capacity"]]] },
-    { id: "view", title: "Card view", groups: [["When you open a card", ["cvFacts", "cvDetails", "cvSplit"]]] },
+    { id: "view", title: "Card view", groups: [["", ["cvOn"]], ["When you open a card", ["cvFacts", "cvDetails", "cvSplit"]]] },
     { id: "rollover", title: "Rollover", groups: [["While rolling a story over", ["sideBySide", "condensed"]]] }
   ];
   const STYLE_PREVIEW = { none: [[5, 4], [11, 4]], quiet: [[4, 20], [9, 4], [15, 12]], metric: [[5, 15], [11, 15]] };
@@ -2816,7 +2867,7 @@
   // One story view: the card view the way a click on the card's title opens it (the board's own
   // click). With ⚙ Card view > Story details off, the story form instead, as before.
   const openStoryView = (card, leaf) => {
-    if (settings().cvDetails === false) { const link = leaf.closest("a") || leaf; if (!openRecordLink(link)) link.click(); return; }
+    if (settings().cvDetails === false || settings().cvOn === false) { const link = leaf.closest("a") || leaf; if (!openRecordLink(link)) link.click(); return; }
     (card.querySelector(".sn-card-component_headline") || card).click();
   };
   // ---- Story details in the card view ------------------------------------------------------
@@ -3087,6 +3138,18 @@
       .catch((err) => { attInfo[id] = { error: err.message }; });
   };
   const fmtSize = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : b >= 1024 ? `${Math.round(b / 1024)} KB` : `${b} B`);
+  // The board's own labels panel, as its rows show them (name, colour, its switch)
+  const nativeLabels = (modal) => [...modal.querySelectorAll(".aside-labels li[id^='vtb-label-']")].map((li) => {
+    const cb = li.querySelector("input[type='checkbox']");
+    const name = ((li.querySelector(".vtb-label-text label") || {}).textContent || (cb && cb.getAttribute("aria-label") || "").replace(/ label active$/i, "")).trim();
+    const pill = li.querySelector(".label-pill, .vtb-filter-pill-decoration");
+    return { cb, name, active: !!(cb && cb.checked), color: pill ? (pill.style.backgroundColor || pill.style.borderColor || getComputedStyle(pill).backgroundColor) : "" };
+  }).filter((x) => x.cb && x.name);
+  // Switch the board's (hidden) side panel to a view without showing it
+  const nativeViewQuiet = (modal, view) => {
+    const btn = modal.querySelector(`#${view}-view`);
+    if (btn && !btn.classList.contains("state-active")) btn.click();
+  };
   const nativeView = (modal, view) => {
     modal.classList.add("spm-uv-native");
     const btn = modal.querySelector(`#${view}-view`);
@@ -3105,6 +3168,7 @@
       name: (e.getAttribute("aria-label") || e.getAttribute("data-original-title") || e.getAttribute("title") || "").trim(), bg: e.style.backgroundColor || getComputedStyle(e).backgroundColor })).filter((l) => l.name) : [];
     const native = modal.classList.contains("spm-uv-native");
     const key = [items.map((i) => `${i.id}:${i.done ? 1 : 0}:${i.name}`).join(","), checkLists[info.id] || "", settings().checklists, labels.map((l) => l.name).join(","),
+      nativeLabels(modal).map((l) => `${l.name}${l.active ? 1 : 0}`).join(","),
       Array.isArray(att) ? att.map((a) => a.id).join(",") : att && (att.error || "loading"), native].join("|");
     if (box.dataset.key === key || box.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
     box.dataset.key = key;
@@ -3148,12 +3212,37 @@
       } else add.append(link(items.length ? "Add items in the board's panel" : "+ Start a checklist", () => { wantChecklist = { num, at: Date.now(), add: true }; nativeView(modal, "checklist"); }));
       parts.push(grp("Checklist", items.length ? `${items.filter((i) => i.done).length} of ${items.length}` : "", list, add));
     }
-    // Labels
-    const lab = mk(document, "div"); lab.className = "spm-uv-chips";
-    if (labels.length) for (const l of labels) { const c = mk(document, "span", l.name); c.className = "spm-uv-chip"; c.style.setProperty("--spm-lc", l.bg || "#888"); lab.append(c); }
-    else lab.append(Object.assign(mk(document, "span", "None"), { className: "spm-uv-none" }));
-    const lg = grp("Labels", "", lab);
-    lg.querySelector(".spm-uv-gh").append(link("Add or edit", () => { nativeView(modal, "labels"); box.dataset.key = ""; drawPanels(side, modal, num, info); }));
+    // Labels: every board label with a switch, working the board's own labels panel (loaded out of
+    // sight): a switch here flips the board's own switch, which saves it the board's way. Creating
+    // and renaming labels stay in the board's panel.
+    const nl = nativeLabels(modal);
+    const lab = mk(document, "div");
+    if (nl.length) {
+      lab.className = "spm-uv-labels";
+      for (const l of nl) {
+        const row = mk(document, "button"); row.type = "button"; row.className = "spm-uv-label" + (l.active ? " spm-uv-on" : "");
+        row.setAttribute("role", "switch"); row.setAttribute("aria-checked", String(l.active)); row.setAttribute("aria-label", `${l.name} label`);
+        const dot = mk(document, "span"); dot.className = "spm-uv-ldot"; dot.style.background = l.color || "#888";
+        row.append(dot, mk(document, "span", l.name), Object.assign(mk(document, "span"), { className: "spm-uv-switch" + (l.active ? " spm-uv-on" : "") }));
+        row.addEventListener("click", (e) => {
+          e.preventDefault();
+          const cb = nativeLabels(modal).find((x) => x.name === l.name)?.cb;
+          if (!cb) return;
+          cb.click();   // the board's own switch (its ng-change saves the label)
+          logEvent(`${num} label "${l.name}" ${l.active ? "removed" : "added"} in the card view (through the board's labels panel)`);
+          setTimeout(() => { box.dataset.key = ""; drawPanels(side, modal, num, info); }, 300);
+        });
+        lab.append(row);
+      }
+    } else {
+      lab.className = "spm-uv-chips";
+      if (labels.length) for (const l of labels) { const c = mk(document, "span", l.name); c.className = "spm-uv-chip"; c.style.setProperty("--spm-lc", l.bg || "#888"); lab.append(c); }
+      else lab.append(Object.assign(mk(document, "span", modal.querySelector("#labels-view") ? "Loading…" : "None"), { className: "spm-uv-none" }));
+      // load the board's labels panel out of sight, once per card, unless its panel is in use
+      if (!native && modal.querySelector("#labels-view") && modal.dataset.spmLabelsFor !== num) { modal.dataset.spmLabelsFor = num; nativeViewQuiet(modal, "labels"); }
+    }
+    const lg = grp("Labels", nl.length ? `${nl.filter((x) => x.active).length} of ${nl.length}` : "", lab);
+    lg.querySelector(".spm-uv-gh").append(link(nl.length ? "Create or rename" : "Add or edit", () => { nativeView(modal, "labels"); box.dataset.key = ""; drawPanels(side, modal, num, info); }));
     parts.push(lg);
     // Attachments
     const files = mk(document, "div"); files.className = "spm-uv-files";
@@ -3353,6 +3442,27 @@
     const modal = document.querySelector(".vtb-card-details-modal.in, .vtb-card-details-modal[style*='block']");
     document.querySelectorAll(".spm-cv-facts, .spm-cv-tabs").forEach((n) => { if (!modal || !modal.contains(n)) n.remove(); });
     if (!modal) return;
+    // Original view / Story view: one click in the top bar switches all of it off and back on
+    const on = settings().cvOn !== false;
+    const hdr = modal.querySelector(".modal-header");
+    if (hdr) {
+      let sw = hdr.querySelector(":scope > .spm-cv-mode");
+      if (!sw) {
+        sw = mk(document, "button"); sw.type = "button"; sw.className = "spm-ui spm-cv-mode"; stopCardEvents(sw);
+        sw.addEventListener("click", (e) => { e.preventDefault(); setSetting("cvOn", settings().cvOn === false); hideNoteTip(); cardView(); });
+        const nav = hdr.querySelector(".vtb-card-details-swap-btn-group");
+        nav ? nav.before(sw) : hdr.append(sw);
+      }
+      const label = on ? "Original view" : "Story view";
+      if (sw.textContent !== label) { sw.textContent = label; sw.setAttribute("aria-label", on ? "Show the board's own card view" : "Show the story view"); }
+    }
+    modal.classList.toggle("spm-cv-on", on);
+    if (!on) {
+      modal.querySelectorAll(".spm-cv-facts, .spm-cv-tabs, .spm-cv-relpanel, .spm-uv-side, .spm-uv-panels, .spm-uv-crit, .spm-uv-ttl").forEach((n) => n.remove());
+      modal.classList.remove("spm-uv-on", "spm-uv-titled", "spm-uv-native");
+      modal.querySelectorAll(".sn-stream").forEach((st) => st.classList.remove("spm-cv-notes", "spm-cv-changes", "spm-cv-rel"));
+      return;
+    }
     const link = modal.querySelector("header .modal-title a, .modal-header .modal-title a");
     const num = link ? link.textContent.trim() : "";
     if (!NUM_RE.test(num)) { if (link) warnOnce("cv-number", "The card view's header doesn't show the story number; the key facts strip is left off"); }
@@ -3518,15 +3628,7 @@
     }
     // above the box to write a note in, which then shows on the Work notes tab only
     if (stream.firstElementChild !== tabs) stream.prepend(tabs);
-    // inset like the box to write a note in, and underlined in the colour of the side panel's own
-    // active tab (the page's theme), measured from the page
-    const box = stream.querySelector(".sn-stream-textarea-container, #activity-stream-textarea, .comment-box textarea");
-    const sr = stream.getBoundingClientRect(), br = box && box.getBoundingClientRect();
-    if (br && br.width > 0) tabs.dataset.inset = String(Math.max(0, Math.round(br.left - sr.left)));
-    if (tabs.dataset.inset) {
-      const ml = `${tabs.dataset.inset}px`;
-      if (tabs.style.marginLeft !== ml) { tabs.style.marginLeft = ml; tabs.style.marginRight = ml; }
-    }
+    // underlined in the colour of the side panel's own active tab (the page's theme)
     const active = modal.querySelector(".sn-navhub-btn.state-active");
     const accent = active ? getComputedStyle(active).color : "";
     if (accent && tabs.style.getPropertyValue("--spm-cv-accent") !== accent) tabs.style.setProperty("--spm-cv-accent", accent);
@@ -3543,7 +3645,6 @@
     else {
       if (!panel) { panel = mk(document, "div"); panel.className = "spm-ui spm-cv-relpanel"; stopCardEvents(panel); }
       if (panel.previousElementSibling !== tabs) tabs.after(panel);
-      panel.style.marginLeft = tabs.style.marginLeft; panel.style.marginRight = tabs.style.marginRight;
       if (accent && panel.style.getPropertyValue("--spm-cv-accent") !== accent) panel.style.setProperty("--spm-cv-accent", accent);
       drawRelated(panel, rel, info);
     }

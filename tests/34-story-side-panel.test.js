@@ -22,9 +22,22 @@ module.exports = async (check) => {
         chips: [...p.querySelectorAll(".spm-uv-chip")].map((c) => c.textContent), files: [...p.querySelectorAll(".spm-uv-file")].map((f) => `${f.firstChild.textContent}|${f.querySelector(".spm-uv-size").textContent}|${f.getAttribute("href")}|${f.target}`),
         nativeHidden: !vis(m.querySelector(".sn-navhub")), sideTop: m.querySelector(".sn-aside-wrapper").firstElementChild.classList.contains("spm-uv-side"),
         bar: m.querySelector(".spm-uv-native-bar").textContent }; });
-    check("the right panel: details, then Checklist, Labels, Attachments in the same format", l.sideTop && JSON.stringify(l.heads) === JSON.stringify(["Checklist2 of 2", "LabelsAdd or edit", "Attachments2"]), l);
-    check("checklist items with their boxes; labels as chips; files with sizes, opening in a new tab", l.ck.join("|") === "x Build|x Test" && l.chips.join() === "Urgent,Ops review" &&
+    check("the right panel: details, then Checklist, Labels, Attachments in the same format", l.sideTop && JSON.stringify(l.heads.map((x) => x.replace(/^Labels.*/, "Labels"))) === JSON.stringify(["Checklist2 of 2", "Labels", "Attachments2"]), l);
+    check("checklist items with their boxes; files with sizes, opening in a new tab", l.ck.join("|") === "x Build|x Test" &&
       l.files[0] === "Vendor quote.pdf|207 KB|/sys_attachment.do?sys_id=att_STRY0000003_0|_blank" && l.files[1] === "Floor plans.zip|4.1 MB|/sys_attachment.do?sys_id=att_STRY0000003_1|_blank", l);
+    // Labels: every board label with a switch, working the board's own labels panel (loaded out of sight)
+    await h.until(() => b.evaluate(() => document.querySelectorAll(".spm-uv-label").length === 3), 4000, "labels").catch(() => {});
+    const lb = await b.evaluate(() => ({ rows: [...document.querySelectorAll(".spm-uv-label")].map((r) => `${r.textContent}:${r.getAttribute("aria-checked")}`),
+      head: [...document.querySelectorAll(".spm-uv-panels .spm-uv-gh")].find((x) => /Labels/.test(x.textContent))?.textContent,
+      nativeHidden: getComputedStyle(document.querySelector(".vtb-card-details-modal .sn-navhub")).display === "none" }));
+    check("Labels lists every board label with its switch (on for the card's labels), the board's panel still out of sight",
+      lb.rows.join() === "Urgent:true,Ops review:true,Idea:false" && /^Labels2 of 3Create or rename$/.test(lb.head || "") && lb.nativeHidden, lb);
+    await b.click(".spm-uv-label:nth-child(3)");
+    await h.until(() => b.evaluate(() => (window.labelUpdates || []).length === 1), 3000, "label").catch(() => {});
+    await h.wait(500);
+    const lu = await b.evaluate(() => ({ upd: window.labelUpdates, idea: document.querySelector(".spm-uv-label:nth-child(3)")?.getAttribute("aria-checked") }));
+    check("a switch flips the board's own switch (which saves it); no request of ours", JSON.stringify(lu.upd) === '[{"name":"Idea","active":true}]' && lu.idea === "true" &&
+      !h.log.patches.length, lu);
     check("the board's own panel is hidden (nothing pushed down), one click away", l.nativeHidden && /In the board's panel:People.*Edit labels.*Upload.*Reorder checklist/.test(l.bar), l.bar);
 
     // Add a checklist item: one POST, then it's in the list
@@ -39,7 +52,7 @@ module.exports = async (check) => {
     check("ticking it: one PATCH of that item", JSON.stringify(h.log.checkWrites) === JSON.stringify([{ itemId: "ck_STRY0000003_2", body: { complete: "true" } }]), h.log.checkWrites);
 
     // The board's panel when asked, and back
-    await b.click(".spm-uv-native-bar .spm-uv-link:nth-of-type(2)");
+    await b.click(".spm-uv-native-bar .spm-uv-link:nth-of-type(2)");   // Edit labels
     await h.wait(200);
     const nat = await b.evaluate(() => { const m = document.querySelector(".vtb-card-details-modal"); return { native: m.classList.contains("spm-uv-native"),
       navhub: getComputedStyle(m.querySelector(".sn-navhub")).display !== "none", active: m.querySelector(".sn-navhub-btn.state-active")?.id, side: getComputedStyle(m.querySelector(".spm-uv-side")).display }; });

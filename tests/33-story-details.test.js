@@ -118,7 +118,7 @@ module.exports = async (check) => {
     await b.press(".spm-uv-ttl input", "Enter");
     await h.until(() => h.log.patches.some((p) => p.body.short_description), 4000, "title").catch(() => {});
     check("clicking the title edits it: one PATCH of short_description", h.log.patches.filter((p) => p.body.short_description).map((p) => p.body.short_description).join() === "Fake story, renamed", h.log.patches);
-    check("Labels has an 'Add or edit' link (the board's own labels panel)", await b.evaluate(() => /Add or edit/.test([...document.querySelectorAll(".spm-uv-panels .spm-uv-gh")].find((h) => /Labels/.test(h.textContent))?.textContent || "")));
+    check("Labels has a link to the board's own labels panel (create or rename)", await b.evaluate(() => /Create or rename|Add or edit/.test([...document.querySelectorAll(".spm-uv-panels .spm-uv-gh")].find((h) => /Labels/.test(h.textContent))?.textContent || "")));
 
     // ⚙ off: no details; the #number opens the form again
     await h.page.click("#sn-spm-gear");

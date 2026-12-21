@@ -215,6 +215,19 @@ function boardPage(db) {
     m.querySelectorAll('.sn-navhub-btn').forEach((b) => b.addEventListener('click', () => {
       m.querySelectorAll('.sn-navhub-btn').forEach((x) => x.classList.toggle('state-active', x === b));
       window.asideViews = (window.asideViews || []).concat(b.id);
+      if (b.id === 'labels-view') {
+        // the board's labels panel, as captured: one row per board label with its switch
+        const card = document.getElementById(n + '_id');
+        const on = new Set([...(card ? card.querySelectorAll('.sn-card-component-label') : [])].map((e) => (e.getAttribute('aria-label') || '').trim()));
+        const all = [['Urgent', 'rgb(39, 142, 252)'], ['Ops review', 'rgb(76, 175, 80)'], ['Idea', 'rgb(255, 152, 0)']];
+        m.querySelector('.aside-content').innerHTML = '<div class="aside-labels"><ul class="vtb-card-label-list">' + all.map(([nm, c], i) =>
+          '<li id="vtb-label-L' + i + '" role="group"><div class="sn-widget-list-content"><div class="vtb-filter-pill-decoration label-pill" style="background-color:' + c + '"></div></div>' +
+          '<div class="sn-widget-list-content vtb-label-text"><form><label>' + nm + '</label></form></div>' +
+          '<div class="sn-widget-list-content"><span class="input-switch"><input type="checkbox" aria-label="' + nm + ' label active"' + (on.has(nm) ? ' checked' : '') + '><label class="switch"></label></span></div></li>').join('') + '</ul></div>';
+        m.querySelectorAll('.aside-labels input[type=checkbox]').forEach((cb) => cb.addEventListener('change', () => {
+          window.labelUpdates = (window.labelUpdates || []).concat({ name: cb.getAttribute('aria-label').replace(' label active', ''), active: cb.checked }); }));
+        return;
+      }
       m.querySelector('.aside-content').innerHTML = b.id === 'checklist-view' ?
         '<div class="aside-checklist"><div class="sn-aside-body"><section class="checklist"><div class="checklist-item add-item"><div class="text-contain add-item-input-container" style="display:none">' +
         '<input class="form-control checklist_item_name" aria-label="Add Item Input"></div><div class="text-contain add-item-placeholder"><span class="checkbox-label checklist-item-span" role="button">Add Item</span></div></div></section></div></div>' :

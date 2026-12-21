@@ -288,6 +288,21 @@ function attach(page, db, log) {
       return json(sets.flatMap((sid) => { const r = db[sid.replace("set_", "")]; return r && r.stepDays !== undefined && /field=state/.test(q) ?
         [{ set: sid, update_time: ago(r.stepDays) }, { set: sid, update_time: ago(r.stepDays + 9) }] : []; }));
     }
+    // Related stories (the card view's Related tab): other stories under the same enhancement or
+    // epic, newest first, with the total in X-Total-Count
+    if (p === "/api/now/table/rm_story" && req.method() === "GET" && /(^|\^)(enhancement|epic)=/.test(u.searchParams.get("sysparm_query") || "")) {
+      const q = u.searchParams.get("sysparm_query");
+      (log.related = log.related || []).push({ query: q, fields: u.searchParams.get("sysparm_fields"), limit: u.searchParams.get("sysparm_limit") });
+      const self = ((/sys_id!=(\w+)/.exec(q)) || [])[1];
+      const all = [
+        ...Object.entries(db).filter(([n, r]) => r.enhancement === "E1" && `${n}_id` !== self).map(([n, r], i) => ({ n, sd: r.sd, state: (STATES.find(([v]) => v === r.state) || [])[1], who: r.assignee === "U2" ? "Ann Lee" : "Kim Kay", days: 3 + i })),
+        ...Array.from({ length: 12 }, (_, i) => ({ n: `STRY00009${String(i).padStart(2, "0")}`, sd: `Earlier story ${i + 1}`, state: i % 3 ? "Complete" : "Draft", who: i % 2 ? "" : "Ann Lee", days: 40 + i * 9 }))
+      ].sort((a, b) => a.days - b.days);
+      const lim = Number(u.searchParams.get("sysparm_limit")) || 10;
+      return route.fulfill({ status: 200, contentType: "application/json", headers: { "X-Total-Count": String(all.length) },
+        body: JSON.stringify({ result: all.slice(0, lim).map((s) => ({ sys_id: s.n + "_id", number: s.n, short_description: s.sd, state: s.state, assigned_to: s.who,
+          sys_created_on: ago(s.days) })) }) });
+    }
     if (p === "/api/now/table/rm_story" && req.method() === "GET") {
       const nums = (u.searchParams.get("sysparm_query") || "").replace("numberIN", "").split(",");
       // db.dropFields: fields the instance doesn't return (renamed, removed, or no access)
@@ -305,6 +320,10 @@ function attach(page, db, log) {
           db[n].journal = { count: ((db[n].journal || {}).count || 0) + 1, daysAgo: 0, text: body.work_notes, by: "Kim Kay" };
         }
         return json({});
+      }
+      if ((u.searchParams.get("sysparm_fields") || "") === "enhancement,epic") {   // the Related tab: what this story belongs to
+        (log.related = log.related || []).push({ story: n });
+        return json({ enhancement: db[n].enhancement || "", epic: db[n].epic || "" });
       }
       if (/^project\./.test(u.searchParams.get("sysparm_fields") || "")) {   // the Project folder's hover, through the story's Project field
         log.projects = (log.projects || []).concat(n);

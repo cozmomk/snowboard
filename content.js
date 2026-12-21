@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.41.0";
+  const VERSION = "3.42.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -56,6 +56,7 @@
     nudgeNoteDays: 14,                            // Quiet / Metric rail: the note line turns soft amber after this many days
     freshNoteDays: 7,                             // ...and green up to this many days ("recently updated")
     notesNotExpected: /draft|ready|complete|closed|cancel/i,   // states where no work notes yet is fine (no nudge)
+    relatedLimit: 10,                             // card view, Related tab: how many other stories to list
     checklistItemTable: "checklist_item",         // checklist item names, for the boxes' tooltips (sketch only)
     // Tiny icons on board cards when these are empty (hover: "Missing …"); same states hidden as above
     // Filled in on the original from the copy, but only where the original's field is empty
@@ -357,7 +358,7 @@
       .spm-sk-compbtn.spm-sk-compsave{background:${C.original};border-color:${C.original};color:#fff}
       .spm-sk-compbtn:disabled{opacity:.5;cursor:default}
       .spm-sk-compbtn:focus-visible{outline:2px solid #278efc;outline-offset:1px}
-      li.vtb-card.spm-sketch,.spm-cv-facts,.spm-cv-tabs{--spm-crit:var(--now-color_alert--critical-2, 198, 40, 40);--spm-warn:var(--now-color_alert--warning-2, 224, 168, 0);
+      li.vtb-card.spm-sketch,.spm-cv-facts,.spm-cv-tabs,.spm-cv-relpanel{--spm-crit:var(--now-color_alert--critical-2, 198, 40, 40);--spm-warn:var(--now-color_alert--warning-2, 224, 168, 0);
         --spm-info:var(--now-color_alert--info-2, 21, 101, 192)}
       .spm-sk-step{white-space:nowrap;display:inline-flex;align-items:center;gap:.25em;border-radius:.3em;padding:0 .35em;line-height:1.5;cursor:default;
         color:color-mix(in srgb, currentColor 80%, transparent)}.spm-sk-step:empty{display:none}
@@ -446,6 +447,24 @@
         border-top:1px solid transparent;background:var(--spm-cv-bg, transparent)}
       .spm-cv-tabs:has(.spm-cv-empty:not([hidden])){border-bottom-color:transparent}
       .spm-cv-tabs:has(.spm-cv-empty:not([hidden])) .spm-cv-tab{border-bottom-width:2px}
+      .sn-stream.spm-cv-rel li.h-card{display:none !important}
+      .spm-cv-relpanel{font-size:13px;margin-bottom:12px}
+      .spm-cv-relhead{display:flex;align-items:baseline;gap:10px;font-size:12px;color:color-mix(in srgb, currentColor 58%, transparent);margin:2px 0 8px}
+      .spm-cv-relhead > span:first-child{flex:1}
+      .spm-cv-relhead a,.spm-cv-relnum{color:var(--spm-cv-accent, rgb(var(--spm-info)));text-decoration:none;cursor:pointer}
+      .spm-cv-relhead a:hover,.spm-cv-relnum:hover{text-decoration:underline}
+      .spm-cv-rellist{background:#fff;border:1px solid color-mix(in srgb, currentColor 14%, transparent);border-radius:4px;overflow:hidden}
+      .spm-cv-relrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,9em);align-items:center;gap:10px;padding:7px 12px;
+        border-top:1px solid color-mix(in srgb, currentColor 9%, transparent)}
+      .spm-cv-relrow:first-child{border-top:0}
+      .spm-cv-relnum{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+      .spm-cv-relsd{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .spm-cv-relstate{font-size:11px;font-weight:600;line-height:18px;padding:0 7px;border-radius:9px;white-space:nowrap;
+        background:color-mix(in srgb, rgb(var(--spm-info)) 12%, transparent);color:rgb(var(--spm-info))}
+      .spm-cv-relstate.spm-cv-reldone{background:color-mix(in srgb, currentColor 8%, transparent);color:color-mix(in srgb, currentColor 60%, transparent)}
+      .spm-cv-relwho{font-size:12px;color:color-mix(in srgb, currentColor 70%, transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .spm-cv-relnone{font-style:italic;color:color-mix(in srgb, currentColor 45%, transparent)}
+      .spm-cv-relmsg{font-size:13px;color:color-mix(in srgb, currentColor 55%, transparent);padding:6px 0 10px}
       .spm-cv-pts{cursor:text;display:inline-flex;align-items:baseline;gap:4px;border-radius:4px;padding:0 3px;margin:0 -3px}
       .spm-cv-pts:hover{background:color-mix(in srgb, currentColor 7%, transparent)}
       .spm-cv-pts .spm-n{font-size:18px;font-weight:700;line-height:1}.spm-cv-pts .spm-u{font-size:11.5px;font-weight:400;color:color-mix(in srgb, currentColor 60%, transparent)}
@@ -2671,7 +2690,67 @@
   // hides with a stylesheet; it never moves or removes the board's elements.
   //  - Key facts strip under the header (⚙ Card view > Key facts strip)
   //  - Notes / Field changes above the activity (⚙ Card view > Work notes apart from field changes)
-  let cvStream = "notes";   // which part of the activity shows: notes | changes (this page only)
+  let cvStream = "notes";   // which part of the activity shows: notes | changes | related (this page only)
+  // Related stories: the story's enhancement and epic, then up to CFG.relatedLimit other stories
+  // under either, newest first (number, short description, state, assignee). Read when the tab is
+  // opened, once per story until the page reloads.
+  const relatedInfo = {};   // story sys_id -> { rows, total, enh, epic } | { error } | { loading }
+  const fetchRelated = (info) => {
+    const id = info.id;
+    if (!/^\w+$/.test(id) || relatedInfo[id]) return;
+    relatedInfo[id] = { loading: true };
+    const val = (x) => (x && typeof x === "object" ? x.value : x) || "";
+    api(`/api/now/table/${CFG.table}/${id}?sysparm_fields=enhancement,epic&sysparm_exclude_reference_link=true`)
+      .then((r) => {
+        const enh = val(r && r.enhancement), epic = val(r && r.epic);
+        const parts = [/^\w+$/.test(enh) ? `enhancement=${enh}` : "", /^\w+$/.test(epic) ? `epic=${epic}` : ""].filter(Boolean);
+        if (!parts.length) { relatedInfo[id] = { rows: [], total: 0, none: true }; return; }
+        const q = `${parts.join("^OR")}^sys_id!=${id}^ORDERBYDESCsys_created_on`;
+        return fetch(`/api/now/table/${CFG.table}?sysparm_query=${encodeURIComponent(q)}&sysparm_fields=sys_id,number,short_description,state,assigned_to,sys_created_on` +
+          `&sysparm_display_value=true&sysparm_exclude_reference_link=true&sysparm_limit=${CFG.relatedLimit}`,
+          { credentials: "same-origin", headers: { Accept: "application/json", "X-UserToken": W.g_ck || "" } })
+          .then(async (res) => {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const rows = ((await res.json()).result || []).filter((x) => /^\w+$/.test(x.sys_id || ""));
+            const total = Number(res.headers.get("X-Total-Count")) || rows.length;
+            relatedInfo[id] = { rows, total, enh: !!parts.find((x) => x.startsWith("enhancement")), epic: !!parts.find((x) => x.startsWith("epic")), q };
+          });
+      })
+      .catch((err) => { relatedInfo[id] = { error: err.message }; });
+  };
+  const openStoryTab = (sysId) => { if (/^\w+$/.test(sysId)) W.open(`/nav_to.do?uri=${encodeURIComponent(`${CFG.table}.do?sys_id=${sysId}`)}`, "_blank", "noopener"); };
+  const drawRelated = (panel, rel, info) => {
+    const key = !rel || rel.loading ? "loading" : rel.error ? `e|${rel.error}` : `${rel.total}|${rel.rows.map((r) => r.sys_id + r.state + r.assigned_to).join(",")}`;
+    if (panel.dataset.key === key) return;
+    panel.dataset.key = key;
+    const msg = (t) => panel.replaceChildren(Object.assign(mk(document, "div", t), { className: "spm-cv-relmsg" }));
+    if (!rel || rel.loading) return msg("Loading related stories…");
+    if (rel.error) return msg(`Couldn't read the related stories (${rel.error}).`);
+    if (rel.none) return msg("This story has no enhancement or epic, so there's nothing to relate it to.");
+    if (!rel.rows.length) return msg(`No other stories under this story's ${rel.enh && rel.epic ? "enhancement or epic" : rel.enh ? "enhancement" : "epic"}.`);
+    const head = mk(document, "div"); head.className = "spm-cv-relhead";
+    head.append(mk(document, "span", `Under the same ${rel.enh && rel.epic ? "enhancement or epic" : rel.enh ? "enhancement" : "epic"}, newest first`),
+      mk(document, "span", rel.total > rel.rows.length ? `${rel.rows.length} of ${rel.total}` : `${rel.total}`));
+    if (rel.total > rel.rows.length) {
+      const all = mk(document, "a", "View all ↗"); all.href = "#";
+      all.addEventListener("click", (e) => { e.preventDefault(); W.open(`/nav_to.do?uri=${encodeURIComponent(`${CFG.table}_list.do?sysparm_query=${rel.q}`)}`, "_blank", "noopener"); });
+      head.append(all);
+    }
+    const list = mk(document, "div"); list.className = "spm-cv-rellist"; list.setAttribute("role", "list");
+    for (const r of rel.rows) {
+      const row = mk(document, "div"); row.className = "spm-cv-relrow"; row.setAttribute("role", "listitem");
+      const num = mk(document, "a", r.number || ""); num.href = "#"; num.className = "spm-cv-relnum";
+      num.setAttribute("aria-label", `Open ${r.number} in a new tab`);
+      num.addEventListener("click", (e) => { e.preventDefault(); openStoryTab(r.sys_id); });
+      const sd = mk(document, "span", r.short_description || ""); sd.className = "spm-cv-relsd";
+      const st = mk(document, "span", r.state || ""); st.className = "spm-cv-relstate";
+      if (/complete|closed|done|cancel/i.test(r.state || "")) st.classList.add("spm-cv-reldone");
+      const who = mk(document, "span", r.assigned_to || "Unassigned"); who.className = "spm-cv-relwho" + (r.assigned_to ? "" : " spm-cv-relnone");
+      row.append(num, sd, st, who);
+      list.append(row);
+    }
+    panel.replaceChildren(head, list);
+  };
   const cardView = () => {
     const modal = document.querySelector(".vtb-card-details-modal.in, .vtb-card-details-modal[style*='block']");
     document.querySelectorAll(".spm-cv-facts, .spm-cv-tabs").forEach((n) => { if (!modal || !modal.contains(n)) n.remove(); });
@@ -2757,7 +2836,7 @@
       tabs.className = "spm-ui spm-cv-tabs";
       tabs.setAttribute("role", "group");
       tabs.setAttribute("aria-label", "Show in the activity");
-      for (const [k, label] of [["notes", "Work notes"], ["changes", "Field changes"]]) {
+      for (const [k, label] of [["notes", "Work notes"], ["changes", "Field changes"], ["related", "Related"]]) {
         const b = mk(document, "button"); b.type = "button"; b.className = "spm-cv-tab"; b.dataset.k = k; b.dataset.label = label;
         b.append(mk(document, "span", label), Object.assign(mk(document, "span"), { className: "spm-cv-count" }));
         b.addEventListener("click", (e) => { e.preventDefault(); cvStream = k; tabs.dataset.key = ""; cardView(); });
@@ -2782,15 +2861,29 @@
     if (accent && tabs.style.getPropertyValue("--spm-cv-accent") !== accent) tabs.style.setProperty("--spm-cv-accent", accent);
     stream.classList.toggle("spm-cv-notes", cvStream === "notes");
     stream.classList.toggle("spm-cv-changes", cvStream === "changes");
-    const key = `${cvStream}|${notes}|${changes}`;
+    stream.classList.toggle("spm-cv-rel", cvStream === "related");
+    // Related: other stories under the same enhancement or epic, read when the tab is opened
+    const rel = info && info.id ? relatedInfo[info.id] : null;
+    if (cvStream === "related" && info && info.id && !rel) fetchRelated(info);
+    let panel = stream.querySelector(":scope > .spm-cv-relpanel");
+    if (cvStream !== "related") panel?.remove();
+    else {
+      if (!panel) { panel = mk(document, "div"); panel.className = "spm-ui spm-cv-relpanel"; stopCardEvents(panel); }
+      if (panel.previousElementSibling !== tabs) tabs.after(panel);
+      panel.style.marginLeft = tabs.style.marginLeft; panel.style.marginRight = tabs.style.marginRight;
+      if (accent && panel.style.getPropertyValue("--spm-cv-accent") !== accent) panel.style.setProperty("--spm-cv-accent", accent);
+      drawRelated(panel, rel, info);
+    }
+    const relCount = rel && rel.rows ? String(rel.total) : "";
+    const key = `${cvStream}|${notes}|${changes}|${relCount}`;
     if (tabs.dataset.key !== key) {
       tabs.dataset.key = key;
       for (const b of tabs.querySelectorAll(".spm-cv-tab")) {
-        b.querySelector(".spm-cv-count").textContent = String(b.dataset.k === "notes" ? notes : changes);
+        b.querySelector(".spm-cv-count").textContent = b.dataset.k === "notes" ? String(notes) : b.dataset.k === "changes" ? String(changes) : relCount;
         b.setAttribute("aria-pressed", String(b.dataset.k === cvStream));
       }
       const empty = tabs.querySelector(".spm-cv-empty");
-      const none = cvStream === "notes" ? notes === 0 : changes === 0;
+      const none = cvStream === "notes" ? notes === 0 : cvStream === "changes" ? changes === 0 : false;
       empty.hidden = !none || !entries.length;
       empty.textContent = cvStream === "notes" ? "No work notes yet. Write the first one above." : "No field changes.";
     }

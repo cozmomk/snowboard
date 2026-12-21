@@ -33,12 +33,12 @@ module.exports = async (check) => {
         shown: [...s.querySelectorAll("li.h-card")].filter(vis).map((e) => e.querySelector(".sn-card-component_records") ? "change" : "note"),
         afterInput: s.querySelector(".spm-cv-tabs")?.previousElementSibling?.className || "", inputShown: vis(s.querySelector(".record-inputs")) }; });
     const n = await look();
-    check("Work notes / Field changes with counts, work notes first, under the box to write in", n.tabs.join() === "Work notes 2*,Field changes 3" && /record-inputs-pad/.test(n.afterInput), n);
+    check("Work notes / Field changes with counts, work notes first, under the box to write in", n.tabs.join() === "Work notes 2*,Field changes 3,Related " && /record-inputs-pad/.test(n.afterInput), n);
     check("only the work notes show; the box to write a note stays", n.shown.join() === "note,note" && n.inputShown, n);
     await b.click(".spm-cv-tab[data-k='changes']");
     await h.wait(200);
     const c = await look();
-    check("Field changes: only the changes", c.tabs.join() === "Work notes 2,Field changes 3*" && c.shown.join() === "change,change,change", c);
+    check("Field changes: only the changes", c.tabs.join() === "Work notes 2,Field changes 3*,Related " && c.shown.join() === "change,change,change", c);
     check("the board's own entries are all still there (only hidden)", await b.evaluate(() => document.querySelectorAll(".vtb-card-details-modal li.h-card").length === 5));
     const style = await b.evaluate(() => { const t = document.querySelector(".spm-cv-tabs"), on = t.querySelector('[aria-pressed="true"]'), off = t.querySelector('[aria-pressed="false"]');
       const box = document.querySelector(".vtb-card-details-modal .sn-stream-textarea-container, .vtb-card-details-modal #activity-stream-textarea").getBoundingClientRect(), tr = t.getBoundingClientRect();
@@ -53,7 +53,7 @@ module.exports = async (check) => {
     const e = await b.evaluate(() => { const t = document.querySelector(".spm-cv-tabs"), em = t.querySelector(".spm-cv-empty"), tb = [...t.querySelectorAll(".spm-cv-tab")];
       return { shown: !em.hidden, text: em.textContent, below: em.getBoundingClientRect().top >= Math.max(...tb.map((x) => x.getBoundingClientRect().bottom)) - 1,
         oneLine: tb.every((x) => x.getBoundingClientRect().height < 40), counts: tb.map((x) => x.querySelector(".spm-cv-count").textContent).join() }; });
-    check("no work notes: the message sits on its own line below the tabs; the tabs stay on one line", e.shown && /No work notes yet/.test(e.text) && e.below && e.oneLine && e.counts === "0,3", e);
+    check("no work notes: the message sits on its own line below the tabs; the tabs stay on one line", e.shown && /No work notes yet/.test(e.text) && e.below && e.oneLine && e.counts === "0,3,", e);
     await b.click(".spm-cv-tab[data-k='changes']");
     await h.wait(200);
 

@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.47.0";
+  const VERSION = "3.48.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -523,6 +523,23 @@
       .spm-uv-empty{color:var(--spm-cv-accent, rgb(var(--spm-info)))}.spm-uv-empty::before{content:"+ "}
       .spm-uv-empty.spm-uv-req{color:rgb(var(--spm-crit))}
       .spm-uv-val .spm-sk-status{text-transform:none;letter-spacing:0;font-size:11.5px;font-weight:600;line-height:18px;padding:0 7px;border-radius:9px}
+      .vtb-card-details-modal.spm-uv-titled .vtb-card-details-title{display:none !important}
+      .vtb-card-details-modal.spm-uv-on .modal-header .modal-title{display:flex;align-items:baseline;gap:12px;min-width:0;flex:1 1 auto}
+      .vtb-card-details-modal.spm-uv-on .modal-header .modal-title > a{flex:0 0 auto}
+      .spm-uv-ttl{position:relative;min-width:0;flex:1 1 auto;font-size:20px;font-weight:400}
+      .spm-uv-ttl .spm-uv-val{font-size:inherit;min-height:30px}.spm-uv-ttl .spm-uv-val > span:first-child{white-space:nowrap}
+      .spm-uv-ttl .spm-uv-editor input{font-size:16px}
+      .spm-uv-ttlval{display:block !important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .vtb-card-details-modal.spm-uv-on .vtb-card-details-description::before{content:"Description";display:block;font-size:10.5px;font-weight:600;text-transform:uppercase;
+        letter-spacing:.07em;color:color-mix(in srgb, currentColor 58%, transparent);margin:2px 0 4px}
+      .vtb-card-details-modal.spm-uv-on .record-inputs .comment-box{display:flex;align-items:flex-end;gap:8px}
+      .vtb-card-details-modal.spm-uv-on .record-inputs .comment-box > .form-group{flex:1 1 auto;min-width:0;margin-bottom:0}
+      .vtb-card-details-modal.spm-uv-on .record-inputs .comment-box > .sn-controls{flex:0 0 auto;margin:0;padding:0}
+      .vtb-card-details-modal.spm-uv-on .record-inputs .comment-box > .sn-controls .pull-right{float:none}
+      .vtb-card-details-modal.spm-uv-on .record-inputs .activity-submit{background:var(--spm-cv-accent, #1f8476);border-color:var(--spm-cv-accent, #1f8476);color:#fff;font-weight:600;border-radius:4px;padding:6px 14px}
+      .vtb-card-details-modal.spm-uv-on .record-inputs-pad{display:none}
+      .spm-uv-gh .spm-uv-link{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:400;font-size:11.5px}
+      .spm-uv-grp > .spm-uv-gh{display:flex;align-items:baseline}
       .spm-uv-fold{display:flex;align-items:center;gap:6px;width:100%;border:0;background:none;font:inherit;font-size:10.5px;font-weight:600;cursor:pointer;text-align:left;padding:6px 12px 3px}
       .spm-uv-fold .spm-uv-count{text-transform:none;letter-spacing:0;font-weight:400}.spm-uv-fold .spm-uv-caret{margin-left:auto}
       .spm-uv-switch{position:relative;flex:0 0 auto;width:26px;height:15px;border-radius:8px;background:#c9d1d8;transition:background .12s}
@@ -2800,11 +2817,11 @@
     ["Classification", [["theme", "Theme", "ref"], ["product", "Product", "ref"]]],
     ["More fields", [["demand", "Demand", "ref"], ["defect", "Defect", "ref"], ["original_task", "Original task", "ro"]], { fold: true }]
   ];
-  // Where each reference field points (from the live form; the dictionary, when readable, wins)
+  // Where each reference field points (from the live form)
   const UV_TABLES = { sprint: "rm_sprint", release: "rm_release_scrum", assigned_to: "sys_user", assignment_group: "sys_user_group",
     enhancement: "rm_enhancement", epic: "rm_epic", project: "pm_project", project_phase: "pm_project_task", theme: "scrum_theme", product: "cmdb_model",
     demand: "dmn_demand", defect: "rm_defect" };
-  const UV_FIELDS = [...UV_GROUPS.flatMap(([, fs]) => fs.map(([f]) => f)), "acceptance_criteria", "sys_created_on"];
+  const UV_FIELDS = [...UV_GROUPS.flatMap(([, fs]) => fs.map(([f]) => f)), "acceptance_criteria", "sys_created_on", "short_description"];
   let uvFoldOpen = false;   // "More fields" open (this page only)
   // Acceptance criteria is an HTML field: shown and edited as text; saved as escaped lines
   const htmlToText = (h) => {
@@ -2820,7 +2837,7 @@
   const textToHtml = (t) => String(t || "").split("\n").map((l) => l.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")).join("<br>");
   const searchFields = {};   // table -> the display fields it has (name, number, short_description), read once
   const uvData = {};       // story sys_id -> { f: { v, d } } | { error } | { loading }
-  let uvRefs = null;       // field -> referenced table (from sys_dictionary, else UV_TABLES)
+  let uvRefs = null;       // field -> referenced table (UV_TABLES)
   const uvChoices = {};    // field -> [{ value, label }] | { error } | { loading }
   const uvVal = (x) => (x && typeof x === "object" ? x.value : x) || "";
   const uvDisp = (x) => (x && typeof x === "object" ? x.display_value : x) || "";
@@ -2830,19 +2847,7 @@
     api(`/api/now/table/${CFG.table}/${id}?sysparm_fields=${UV_FIELDS.join(",")}&sysparm_display_value=all&sysparm_exclude_reference_link=true`)
       .then((r) => { uvData[id] = { f: r || {} }; })
       .catch((err) => { uvData[id] = { error: err.message }; });
-    if (!uvRefs) {
-      uvRefs = { ...UV_TABLES };
-      const want = UV_GROUPS.flatMap(([, fs]) => fs.filter((x) => x[2] === "ref").map((x) => x[0]));
-      api(`/api/now/table/sys_dictionary?sysparm_query=${encodeURIComponent(`nameIN${CFG.table},planned_task,task^elementIN${want.join(",")}^referenceISNOTEMPTY`)}` +
-        "&sysparm_fields=name,element,reference&sysparm_exclude_reference_link=true&sysparm_limit=60")
-        .then((rows) => {
-          const rank = (n) => (n === CFG.table ? 0 : n === "planned_task" ? 1 : 2), best = {};
-          for (const r of rows || []) { const ref = uvVal(r.reference), el = uvVal(r.element), nm = uvVal(r.name);
-            if (/^\w+$/.test(ref) && (!best[el] || rank(nm) < best[el].rank)) best[el] = { ref, rank: rank(nm) }; }
-          for (const [el, b] of Object.entries(best)) uvRefs[el] = b.ref;
-        })
-        .catch(() => {});   // the dictionary is often restricted: the known tables stand in
-    }
+    if (!uvRefs) uvRefs = { ...UV_TABLES };   // from the live form (no dictionary read: a refused one leaves error messages on the next page)
   };
   const fetchChoices = (field) => {
     if (uvChoices[field]) return;
@@ -3130,7 +3135,9 @@
     const lab = mk(document, "div"); lab.className = "spm-uv-chips";
     if (labels.length) for (const l of labels) { const c = mk(document, "span", l.name); c.className = "spm-uv-chip"; c.style.setProperty("--spm-lc", l.bg || "#888"); lab.append(c); }
     else lab.append(Object.assign(mk(document, "span", "None"), { className: "spm-uv-none" }));
-    parts.push(grp("Labels", "", lab));
+    const lg = grp("Labels", "", lab);
+    lg.querySelector(".spm-uv-gh").append(link("Add or edit", () => { nativeView(modal, "labels"); box.dataset.key = ""; drawPanels(side, modal, num, info); }));
+    parts.push(lg);
     // Attachments
     const files = mk(document, "div"); files.className = "spm-uv-files";
     if (!att || att.loading) files.append(Object.assign(mk(document, "span", "Loading…"), { className: "spm-uv-none" }));
@@ -3358,6 +3365,25 @@
         else if (btn.classList.contains("state-active") && Date.now() - wantChecklist.at > 2500) wantChecklist = null;
       }
     }
+    // The title in the top bar, next to the number (click to edit); the separate title block hidden
+    const titleBox = modal.querySelector(".modal-header .modal-title");
+    let ttl = modal.querySelector(".spm-uv-ttl");
+    const td = info && uvData[info.id] && uvData[info.id].f;
+    if (settings().cvDetails === false || !info || !titleBox || !td || !("short_description" in td)) ttl?.remove();
+    else {
+      if (!ttl || ttl.dataset.num !== num) { ttl?.remove(); ttl = mk(document, "span"); ttl.className = "spm-ui spm-uv-ttl"; ttl.dataset.num = num; stopCardEvents(ttl);
+        for (const ev of ["keydown", "keyup", "keypress"]) ttl.addEventListener(ev, (e) => e.stopPropagation()); }
+      if (ttl.parentElement !== titleBox) titleBox.append(ttl);
+      const cur = { v: uvVal(td.short_description), d: uvDisp(td.short_description) };
+      if (!ttl.querySelector(".spm-uv-editor") && ttl.dataset.key !== cur.v) {
+        ttl.dataset.key = cur.v;
+        const val = mk(document, "button", cur.v || "Add a title"); val.type = "button"; val.className = "spm-uv-val spm-uv-ttlval";
+        val.setAttribute("aria-label", `Title: ${cur.v}. Edit`);
+        val.addEventListener("click", (e) => { e.preventDefault(); openEditor(ttl, num, info, "short_description", "Title", "line", cur); });
+        ttl.replaceChildren(val);
+      }
+    }
+    modal.classList.toggle("spm-uv-titled", !!(ttl && ttl.isConnected));
     // Key facts
     const header = modal.querySelector(".modal-header");
     let facts = modal.querySelector(".spm-cv-facts");
@@ -3487,6 +3513,7 @@
     const active = modal.querySelector(".sn-navhub-btn.state-active");
     const accent = active ? getComputedStyle(active).color : "";
     if (accent && tabs.style.getPropertyValue("--spm-cv-accent") !== accent) tabs.style.setProperty("--spm-cv-accent", accent);
+    if (accent && modal.style.getPropertyValue("--spm-cv-accent") !== accent) modal.style.setProperty("--spm-cv-accent", accent);   // the whole view (Post, links)
     stream.classList.toggle("spm-cv-notes", cvStream === "notes");
     stream.classList.toggle("spm-cv-changes", cvStream === "changes");
     stream.classList.toggle("spm-cv-rel", cvStream === "related");

@@ -22,7 +22,7 @@ module.exports = async (check) => {
         groups: side ? [...side.querySelectorAll(".spm-uv-grp")].map((g) => g.querySelector(".spm-uv-gh").textContent + (g.querySelector(".spm-uv-f") ? ": " : "") +
           [...g.querySelectorAll(".spm-uv-f")].map((f) => `${f.querySelector(".spm-uv-k").textContent}=${f.querySelector(".spm-uv-val").textContent.replace("✎", "").trim()}`).join(", ")) : [],
         themeReq: !!side?.querySelector("[data-field='theme'] .spm-uv-req"), themeTag: side?.querySelector("[data-field='theme'] .spm-uv-tag")?.textContent,
-        crit: document.querySelector(".spm-uv-crit .spm-uv-val")?.textContent, critAfterTitle: document.querySelector(".vtb-card-details-title")?.nextElementSibling?.classList.contains("spm-uv-crit") };
+        crit: document.querySelector(".spm-uv-crit .spm-uv-val")?.textContent, critAfterTitle: document.querySelector(".vtb-card-details-description")?.nextElementSibling?.classList.contains("spm-uv-crit") };
     });
     const l = await look();
     check("the #number opens the card view with the story's details in its side column (More fields folded)", l.first && l.groups.length === 5 && /^More fields3/.test(l.groups[4]), l);
@@ -35,7 +35,7 @@ module.exports = async (check) => {
       await b.evaluate(() => { const f = [...document.querySelectorAll(".spm-cv-facts .spm-cv-fact")]; return f.every((x) => Math.abs(x.getBoundingClientRect().top - f[0].getBoundingClientRect().top) < 1); }), strip);
     const chip = await b.evaluate(() => getComputedStyle(document.querySelector(".spm-uv-side [data-field='state'] .spm-sk-status")).textTransform);
     check("the state chip in sentence case", chip === "none", chip);
-    check("Acceptance criteria under the title, its HTML shown as text", l.crit === "Floor plans imported\n• Desk booking live" && l.critAfterTitle, l);
+    check("Acceptance criteria under the description, its HTML shown as text", l.crit === "Floor plans imported\n• Desk booking live" && l.critAfterTitle, l);
 
     // Points: a number box; Enter saves one PATCH
     await b.click(".spm-uv-side [data-field='story_points'] .spm-uv-val");
@@ -70,10 +70,11 @@ module.exports = async (check) => {
     // A reference field whose table came from the dictionary (Theme here), Esc cancels without writing
     await b.click(".spm-uv-side [data-field='theme'] .spm-uv-val");
     await b.fill(".spm-uv-side [data-field='theme'] input", "th");
-    await h.until(() => (h.log.searches || []).some((s) => s.table === "scrum_theme_x"), 4000, "theme search").catch(() => {});
+    await h.until(() => (h.log.searches || []).some((s) => s.table === "scrum_theme" && s.q), 4000, "theme search").catch(() => {});
     await b.press(".spm-uv-side [data-field='theme'] input", "Escape");
     await h.wait(300);
-    check("the dictionary's table is used for the search; Esc closes without writing", (h.log.searches || []).some((s) => s.table === "scrum_theme_x") && h.log.patches.length === bodies.length &&
+    check("Theme searches its table from the live form (scrum_theme), with no dictionary read (a refused one left error messages); Esc closes without writing",
+      (h.log.searches || []).some((s) => s.table === "scrum_theme" && s.q) && !(h.log.dictionary || []).length && h.log.patches.length === bodies.length &&
       !(await b.evaluate(() => !!document.querySelector(".spm-uv-editor"))), h.log.searches);
 
     // Blocked: a switch, one PATCH; the reason then shows
@@ -102,6 +103,22 @@ module.exports = async (check) => {
     await h.wait(200);
     const more = (await look()).groups[4];
     check("More fields opens: demand, defect, original task", more === "More fields3▾: Demand=Add, Defect=Add, Original task=—", more);
+
+    // The title in the top bar, next to the number, editable; Description with its heading; Post on the note's line
+    const top = await b.evaluate(() => { const m = document.querySelector(".vtb-card-details-modal"), t = m.querySelector(".modal-title .spm-uv-ttl"), a = m.querySelector(".modal-title > a");
+      const desc = m.querySelector(".vtb-card-details-description"), box = m.querySelector(".sn-stream-textarea-container").getBoundingClientRect(), post = m.querySelector(".activity-submit").getBoundingClientRect();
+      return { title: t?.textContent, sameRow: !!t && Math.abs(t.getBoundingClientRect().top - a.getBoundingClientRect().top) < 12, titleBlock: getComputedStyle(m.querySelector(".vtb-card-details-title")).display,
+        descHead: getComputedStyle(desc, "::before").content, postBeside: post.left >= box.right - 1 && post.top < box.bottom && post.bottom > box.top,
+        postBg: getComputedStyle(m.querySelector(".activity-submit")).backgroundColor }; });
+    check("the title sits in the top bar next to the number; the separate title block is hidden", top.title === "Fake story" && top.sameRow && top.titleBlock === "none", top);
+    check("Description has its own heading", top.descHead === '"Description"', top.descHead);
+    check("Post sits beside the note box, as a filled button", top.postBeside && top.postBg !== "rgba(0, 0, 0, 0)", top);
+    await b.click(".spm-uv-ttl .spm-uv-val");
+    await b.fill(".spm-uv-ttl input", "Fake story, renamed");
+    await b.press(".spm-uv-ttl input", "Enter");
+    await h.until(() => h.log.patches.some((p) => p.body.short_description), 4000, "title").catch(() => {});
+    check("clicking the title edits it: one PATCH of short_description", h.log.patches.filter((p) => p.body.short_description).map((p) => p.body.short_description).join() === "Fake story, renamed", h.log.patches);
+    check("Labels has an 'Add or edit' link (the board's own labels panel)", await b.evaluate(() => /Add or edit/.test([...document.querySelectorAll(".spm-uv-panels .spm-uv-gh")].find((h) => /Labels/.test(h.textContent))?.textContent || "")));
 
     // ⚙ off: no details; the #number opens the form again
     await h.page.click("#sn-spm-gear");

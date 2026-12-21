@@ -190,8 +190,10 @@ function boardPage(db) {
       '<h4 class="modal-title"><a>' + n + '</a></h4></header>' +
       '<div class="modal-body clearfix" style="display:flex"><div class="sn-stream-wrapper" style="flex:1;padding:12px 16px">' +
       '<div class="vtb-card-details-title"><form><label>' + title + '</label></form></div>' +
-      '<div class="vtb-card-details-stream"><div class="sn-stream"><div class="record-inputs"><form><div class="comment-box"><textarea id="activity-stream-textarea" aria-label="Work notes (Internal Only)"></textarea>' +
-      '<div class="sn-controls"><button class="btn btn-default activity-submit">Post</button></div></div></form></div><div class="record-inputs-pad"></div>' +
+      '<div class="vtb-card-details-description"><div class="sn-focus-textarea-value"><span>What this story is for.</span></div></div>' +
+      '<div class="vtb-card-details-stream"><div class="sn-stream"><div class="record-inputs"><form><div class="comment-box container-fluid">' +
+      '<div class="form-group"><div><div class="sn-stream-textarea-container"><textarea id="activity-stream-textarea" aria-label="Work notes (Internal Only)" style="width:100%"></textarea></div></div></div>' +
+      '<div class="sn-controls"><div><span class="pull-right" style="float:right"><button class="btn btn-default activity-submit">Post</button></span></div></div></div></form></div><div class="record-inputs-pad"></div>' +
       '<div><div><ul class="h-card-wrapper activities-form">' +
       note('Kim Kay', '12-17-2026 14:30:04', 'Met with stakeholders, got sign-off') +
       change('Kim Kay', '12-14-2026 09:00:00', [['Sprint', 'BA 2026-12-14'], ['State', 'Work in progress']]) +
@@ -305,6 +307,7 @@ function attach(page, db, log) {
         [pre + "sys_created_on"]: allField(ago(10 + i)) })));
     }
     if (p === "/api/now/table/sys_dictionary") {
+      (log.dictionary = log.dictionary || []).push(u.searchParams.get("sysparm_query"));
       if (db.dictionaryDenied) return route.fulfill({ status: 403, contentType: "application/json", body: '{"error":{"message":"denied"}}' });
       return json([{ name: "task", element: "assigned_to", reference: "sys_user" }, { name: "rm_story", element: "theme", reference: "scrum_theme_x" }]);
     }
@@ -316,6 +319,10 @@ function attach(page, db, log) {
     if (["/api/now/table/pm_project_task", "/api/now/table/cmdb_model"].includes(p)) {
       const table = p.split("/").pop(); (log.searches = log.searches || []).push({ table, q: u.searchParams.get("sysparm_query") || "", fields: u.searchParams.get("sysparm_fields") });
       return json(table === "cmdb_model" ? [{ sys_id: "M1", name: "Facilities app" }] : [{ sys_id: "PH1", number: "PRJTASK0001", short_description: "Executing" }]);
+    }
+    if (p === "/api/now/table/scrum_theme") {
+      (log.searches = log.searches || []).push({ table: "scrum_theme", q: u.searchParams.get("sysparm_query") || "" });
+      return json([{ sys_id: "T1", number: "THM001", short_description: "Theme one" }]);
     }
     if (p === "/api/now/table/scrum_theme_x") {
       (log.searches = log.searches || []).push({ table: "scrum_theme_x", q: u.searchParams.get("sysparm_query") });
@@ -391,7 +398,7 @@ function attach(page, db, log) {
           enhancement: pick("enhancement", r.enhancement, e && e.number), project: pick("project", r.project, pr && pr.short_description), project_phase: pick("project_phase", "", ""),
           blocked: pick("blocked", "false", "false"), blocked_reason: pick("blocked_reason", "", ""), demand: pick("demand", "", ""), defect: pick("defect", "", ""), original_task: allField("", ""),
           theme: pick("theme", r.theme, THEMES[r.theme]), product: pick("product", r.product, PRODUCTS[r.product]),
-          acceptance_criteria: pick("acceptance_criteria", r.ac || "", r.ac || ""), sys_created_on: allField(ago(r.createdDays || 30)) });   // (no epic field on this instance)
+          acceptance_criteria: pick("acceptance_criteria", r.ac || "", r.ac || ""), short_description: pick("short_description", r.sd, r.sd), sys_created_on: allField(ago(r.createdDays || 30)) });   // (no epic field on this instance)
       }
       if (/^enhancement,epic(,|$)/.test(u.searchParams.get("sysparm_fields") || "")) {   // the Related tab: what this story belongs to, with its details
         (log.related = log.related || []).push({ story: n, fields: u.searchParams.get("sysparm_fields") });

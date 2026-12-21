@@ -22,7 +22,7 @@ module.exports = async (check) => {
         chips: [...p.querySelectorAll(".spm-uv-chip")].map((c) => c.textContent), files: [...p.querySelectorAll(".spm-uv-file")].map((f) => `${f.firstChild.textContent}|${f.querySelector(".spm-uv-size").textContent}|${f.getAttribute("href")}|${f.target}`),
         nativeHidden: !vis(m.querySelector(".sn-navhub")), sideTop: m.querySelector(".sn-aside-wrapper").firstElementChild.classList.contains("spm-uv-side"),
         bar: m.querySelector(".spm-uv-native-bar").textContent }; });
-    check("the right panel: details, then Checklist, Labels, Attachments in the same format", l.sideTop && JSON.stringify(l.heads) === JSON.stringify(["Checklist2 of 2", "Labels", "Attachments2"]), l);
+    check("the right panel: details, then Checklist, Labels, Attachments in the same format", l.sideTop && JSON.stringify(l.heads) === JSON.stringify(["Checklist2 of 2", "LabelsAdd or edit", "Attachments2"]), l);
     check("checklist items with their boxes; labels as chips; files with sizes, opening in a new tab", l.ck.join("|") === "x Build|x Test" && l.chips.join() === "Urgent,Ops review" &&
       l.files[0] === "Vendor quote.pdf|207 KB|/sys_attachment.do?sys_id=att_STRY0000003_0|_blank" && l.files[1] === "Floor plans.zip|4.1 MB|/sys_attachment.do?sys_id=att_STRY0000003_1|_blank", l);
     check("the board's own panel is hidden (nothing pushed down), one click away", l.nativeHidden && /In the board's panel:People.*Edit labels.*Upload.*Reorder checklist/.test(l.bar), l.bar);

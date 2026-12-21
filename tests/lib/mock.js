@@ -331,6 +331,8 @@ function attach(page, db, log) {
     }
     if (["/api/now/table/pm_project_task", "/api/now/table/cmdb_model"].includes(p)) {
       const table = p.split("/").pop(); (log.searches = log.searches || []).push({ table, q: u.searchParams.get("sysparm_query") || "", fields: u.searchParams.get("sysparm_fields") });
+      // db.likeBlocked: "contains" conditions match nothing (query ACLs), keyword search still works
+      if (db.likeBlocked && /LIKE/.test(u.searchParams.get("sysparm_query") || "")) return json([]);
       return json(table === "cmdb_model" ? [{ sys_id: "M1", name: "Facilities app" }] : [{ sys_id: "PH1", number: "PRJTASK0001", short_description: "Executing" }]);
     }
     if (p === "/api/now/table/scrum_theme") {

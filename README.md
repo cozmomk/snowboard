@@ -4,7 +4,7 @@ A browser userscript (also packaged as an unpacked Chrome extension) that helps 
 
 > **IT and security reviewers:** start with [IT-REVIEW.md](IT-REVIEW.md). It's a review written from the point of view of an IT reviewer who is sceptical of userscripts and AI-written code, and it ends with the findings to address. A short summary of what the script touches is under [What it touches](#what-it-touches) below.
 
-Current version: **3.49.0**
+Current version: **3.49.1**
 
 ---
 
@@ -92,7 +92,7 @@ Tampermonkey checks the same link for updates, typically about once a day. To ge
 
 ### Check it's running
 
-Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.49.0 loaded in …`.
+Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.49.1 loaded in …`.
 
 ---
 
@@ -167,7 +167,7 @@ Further options are in the `CFG` block at the top of `content.js`, or of the ins
 
 ## What it touches
 
-Verified against the v3.49.0 code; line numbers refer to `content.js`.
+Verified against the v3.49.1 code; line numbers refer to `content.js`.
 
 **Where it runs:** pages on `https://*.service-now.com/*` and `https://*.servicenowservices.com/*`, in all frames. It runs inside the page (`@grant none`, `"world": "MAIN"`) so it can use ServiceNow's own `g_form` API. It does nothing outside those addresses.
 
@@ -201,9 +201,9 @@ Verified against the v3.49.0 code; line numbers refer to `content.js`.
 
 ## Safeguards
 
-- **No automatic Copy Story by default** (`autoClickCopy: false`). When enabled, it auto-clicks at most once per minute (line 4760).
+- **No automatic Copy Story by default** (`autoClickCopy: false`). When enabled, it auto-clicks at most once per minute (line 4764).
 - **12-hour copy guard:** a story copied in the last 12 hours asks before being copied again (line 35, `copyGuardMs`).
-- **One copy per ⇥ click.** The hand-off between the board and the form expires after 20 seconds (line 4683).
+- **One copy per ⇥ click.** The hand-off between the board and the form expires after 20 seconds (line 4687).
 - **Older versions switched off:** if an older copy of the script (v1.0–v2.2, which could loop) is also installed, it's disabled and a red warning asks you to remove it (line 74).
 - **Never overwrites** a non-empty field on the original when filling from the copy.
 - **Turning the mode off** removes everything it added to forms and popups. Board badges, icons and totals stay; apart from the points edit, they're read-only.
@@ -268,6 +268,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.49.1 | Fix: quick search in the story view found nothing on instances where a "contains" condition matches nothing for the user (query ACLs); it then uses the keyword search the lookup window's "for text" box uses |
 | 3.49.0 | Card view: Original view / Story view button in its top bar (and ⚙ Restyle the card view); Labels as switches that work the board's own labels panel; one type scale (11, 13, 14, 20px) and one 16px margin |
 | 3.48.0 | Story view: the title in the top bar next to the number (click to edit), a Description heading, Post beside the note box, an Add or edit link on Labels. Fix: no more `sys_dictionary` read, which left red "insufficient access" messages on the next page for users who can't query it |
 | 3.47.0 | Related tab: the story form's related lists (scrum tasks, prerequisite and dependent stories, tests) above the stories under the same enhancement |

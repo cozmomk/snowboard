@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.49.0";
+  const VERSION = "3.49.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -2926,9 +2926,13 @@
       if (!fs.length) throw new Error("no searchable field");
       const cond = fs.map((f, i) => `${i ? "^OR" : ""}${f}LIKE${t}`).join("");
       const query = `${named ? "active=true^" : ""}${where ? `${where}^` : ""}${cond}^ORDERBY${named ? "name" : fs.includes("number") ? "DESCnumber" : fs[0]}`;
-      return api(`/api/now/table/${table}?sysparm_query=${encodeURIComponent(query)}&sysparm_fields=sys_id,${fs.join(",")}&sysparm_limit=8`)
-        .then((rows) => (rows || []).filter((r) => /^\w+$/.test(r.sys_id || "")).map((r) => ({ value: r.sys_id,
-          label: named ? r.name : [r.number, r.short_description || r.name].filter(Boolean).join(" · ") })));
+      const pick = (rows) => (rows || []).filter((r) => /^\w+$/.test(r.sys_id || "")).map((r) => ({ value: r.sys_id,
+        label: named ? r.name : [r.number, r.short_description || r.name].filter(Boolean).join(" · ") }));
+      const get = (qq) => api(`/api/now/table/${table}?sysparm_query=${encodeURIComponent(qq)}&sysparm_fields=sys_id,${fs.join(",")}&sysparm_limit=8`);
+      // Some instances don't let a "contains" condition match for every user (query ACLs): it comes
+      // back empty. Then the keyword search the lookup window's "for text" box uses.
+      return get(query).then((rows) => (rows && rows.length) ? pick(rows) :
+        get(`${named ? "active=true^" : ""}${where ? `${where}^` : ""}123TEXTQUERY321=${t}`).then(pick, () => []));
     });
   };
   // ServiceNow's reference lookup window. It hands the pick back by calling reflistPick(target,

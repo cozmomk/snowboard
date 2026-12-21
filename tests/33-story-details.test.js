@@ -98,6 +98,16 @@ module.exports = async (check) => {
     const pm = (h.log.searches || []).filter((x) => x.table === "cmdb_model" && x.q);
     check("product searches cmdb_model by name only (the field it has)", pm.length === 1 && /^nameLIKEfac\^ORDERBYname$/.test(pm[0].q), pm);
     await b.press(".spm-uv-side [data-field='product'] input", "Escape");
+    // Where "contains" matches nothing for this user (query ACLs, as on the live instance): the keyword search
+    Object.defineProperty(db, "likeBlocked", { value: true });
+    await b.click(".spm-uv-side [data-field='product'] .spm-uv-val");
+    await b.fill(".spm-uv-side [data-field='product'] input", "apps");
+    await h.until(() => (h.log.searches || []).some((x) => x.table === "cmdb_model" && /123TEXTQUERY321=apps/.test(x.q)), 4000, "keyword").catch(() => {});
+    await h.until(() => b.evaluate(() => /Facilities app/.test(document.querySelector(".spm-uv-side [data-field='product'] .spm-uv-opts")?.textContent || "")), 3000, "opts").catch(() => {});
+    const kw = (h.log.searches || []).filter((x) => x.table === "cmdb_model" && /apps/.test(x.q)).map((x) => x.q);
+    check("when 'contains' finds nothing, the lookup window's keyword search is tried, and its matches show",
+      kw.length === 2 && /^nameLIKEapps/.test(kw[0]) && kw[1] === "123TEXTQUERY321=apps" && await b.evaluate(() => /Facilities app/.test(document.querySelector(".spm-uv-side [data-field='product'] .spm-uv-opts")?.textContent || "")), kw);
+    await b.press(".spm-uv-side [data-field='product'] input", "Escape");
     // More fields: folded, then open
     await b.click(".spm-uv-side .spm-uv-fold");
     await h.wait(200);

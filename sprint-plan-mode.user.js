@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.49.1
+// @version      3.50.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.49.1";
+  const VERSION = "3.50.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -234,7 +234,7 @@
     { section: "cards", key: "ageColors", label: "Highlight overdue ages", hint: "Quiet and Metric rail: the note's age and the time in step turn amber when overdue; off keeps them grey", def: true },
     { section: "cards", key: "wrapNote", label: "Wrap the note", hint: "Quiet and Metric rail: show the latest work note on up to three lines, instead of one", def: false },
     { section: "cards", key: "enhTitle", label: "Enhancement on cards", hint: "Its short description under the card title", def: true },
-    { section: "view", key: "cvOn", label: "Restyle the card view", hint: "Off: the board's own card view, as ServiceNow shows it (also from the Original view button in the card view's top bar)", def: true },
+    { section: "view", key: "cvOn", label: "Restyle the card view", hint: "Off: the board's own card view, as ServiceNow shows it (also from the All fields / Board card switch in the card view's top bar)", def: true },
     { section: "view", key: "cvFacts", label: "Key facts strip", hint: "Under the card view's header: state and time in this step, points and share of the sprint, assignee, sprint, checklist and project", def: true },
     { section: "view", key: "cvDetails", label: "Story details in the card view", hint: "Every field from the card view and the story form in one place: Status, People, Planning, Classification and Acceptance criteria, each editable in place (one save per field)", def: true },
     { section: "view", key: "cvSplit", label: "Work notes apart from field changes", hint: "The card view's activity shows work notes; field changes are one click away (Notes / Field changes)", def: true },
@@ -596,9 +596,9 @@
       /* Card view (restyled): four text sizes (11 labels and chips, 13 secondary, 14 body, 20 title),
          one 16px gutter in the main column, 12px inside side groups, 28px field rows */
       .vtb-card-details-modal.spm-cv-on{--spm-xs:11px;--spm-s:13px;--spm-m:14px;--spm-l:20px;--spm-gut:16px}
-      .spm-cv-mode{font:inherit;font-size:13px;line-height:26px;padding:0 10px;margin:0 8px;border:1px solid color-mix(in srgb, currentColor 25%, transparent);
-        border-radius:4px;background:none;color:inherit;cursor:pointer;white-space:nowrap;vertical-align:middle}
-      .spm-cv-mode:hover{background:color-mix(in srgb, currentColor 6%, transparent)}.spm-cv-mode:focus-visible{outline:2px solid #278efc}
+      .spm-cv-mode{float:right;display:flex;margin:0 12px 0 16px;border:1px solid color-mix(in srgb, currentColor 25%, transparent);border-radius:4px;overflow:hidden}
+      .spm-cv-mode button{font:inherit;font-size:13px;line-height:28px;padding:0 10px;margin:0;border:0;background:none;color:color-mix(in srgb, currentColor 70%, transparent);cursor:pointer;white-space:nowrap}
+      .spm-cv-mode button[aria-pressed="true"]{background:color-mix(in srgb, var(--spm-cv-accent, #278efc) 12%, transparent);color:var(--spm-cv-accent, inherit)}.spm-cv-mode button:focus-visible{outline:2px solid #278efc;outline-offset:-2px}
       .spm-cv-on .spm-cv-fact{padding:8px var(--spm-gut)}
       .spm-cv-on .spm-cv-fl,.spm-cv-on .spm-uv-gh,.spm-cv-on .spm-uv-fold,.spm-cv-on .vtb-card-details-description::before,.spm-cv-on .spm-cv-parentkind{font-size:var(--spm-xs) !important;letter-spacing:.06em}
       .spm-cv-on .spm-cv-fv,.spm-cv-on .spm-cv-pts .spm-n{font-size:var(--spm-m) !important;line-height:20px}
@@ -3446,19 +3446,19 @@
     const modal = document.querySelector(".vtb-card-details-modal.in, .vtb-card-details-modal[style*='block']");
     document.querySelectorAll(".spm-cv-facts, .spm-cv-tabs").forEach((n) => { if (!modal || !modal.contains(n)) n.remove(); });
     if (!modal) return;
-    // Original view / Story view: one click in the top bar switches all of it off and back on
+    // All fields / Board card: a switch in the top bar, both views named, beside the board's arrows
     const on = settings().cvOn !== false;
     const hdr = modal.querySelector(".modal-header");
     if (hdr) {
       let sw = hdr.querySelector(":scope > .spm-cv-mode");
       if (!sw) {
-        sw = mk(document, "button"); sw.type = "button"; sw.className = "spm-ui spm-cv-mode"; stopCardEvents(sw);
-        sw.addEventListener("click", (e) => { e.preventDefault(); setSetting("cvOn", settings().cvOn === false); hideNoteTip(); cardView(); });
-        const nav = hdr.querySelector(".vtb-card-details-swap-btn-group");
-        nav ? nav.before(sw) : hdr.append(sw);
+        sw = mk(document, "div"); sw.className = "spm-ui spm-cv-mode"; sw.setAttribute("role", "group"); sw.setAttribute("aria-label", "Card view"); stopCardEvents(sw);
+        for (const [val, label, tip] of [[true, "All fields", "Every story field, editable here"], [false, "Board card", "The board's own card: work notes, assignee, labels and due date"]]) {
+          const b = mk(document, "button", label); b.type = "button"; b.title = tip; b.dataset.on = String(val); sw.append(b);
+          b.addEventListener("click", (e) => { e.preventDefault(); if ((settings().cvOn !== false) !== val) { setSetting("cvOn", val); hideNoteTip(); cardView(); } }); }
+        const nav = hdr.querySelector(".vtb-card-details-swap-btn-group"); nav ? nav.after(sw) : hdr.prepend(sw);
       }
-      const label = on ? "Original view" : "Story view";
-      if (sw.textContent !== label) { sw.textContent = label; sw.setAttribute("aria-label", on ? "Show the board's own card view" : "Show the story view"); }
+      sw.querySelectorAll("button").forEach((b) => { const v = String(b.dataset.on === String(on)); if (b.getAttribute("aria-pressed") !== v) b.setAttribute("aria-pressed", v); });
     }
     modal.classList.toggle("spm-cv-on", on);
     if (!on) {

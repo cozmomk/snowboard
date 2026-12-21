@@ -19,6 +19,7 @@ const SPRINTS = {
 const ENHANCEMENTS = { E1: { number: "ENHC0001001", short_description: "Reliance reconciliation" } };
 const THEMES = { T1: "Admin Time", T2: "Ops Improvements" };
 const PRODUCTS = { P1: "HRMS" };
+const USERS = { U1: "Kim Kay", U2: "Ann Lee" };
 const PROJECTS = { PR1: { number: "PRJ0001001", short_description: "Field Tools Rollout", phase: "Executing", manager: "Dana Ortiz", work_start: "2026-03-02 08:00:00", created: "2026-01-15 10:00:00",
   state: "Work in Progress", status: "Green", end_date: "2026-12-31 16:00:00" } };
 
@@ -46,7 +47,7 @@ const displayOf = (field, v) => field === "sprint" ? (SPRINTS[v] || {}).short_de
 function storyPage(num, r, opts = {}) {
   const ref = (f, label) => `<div id="element.rm_story.${f}" class="form-group"><label>${label}</label>
     <input type="hidden" id="rm_story.${f}" value="${esc(r[f] || "")}"><input id="sys_display.rm_story.${f}" value="${esc(displayOf(f, r[f]))}"></div>`;
-  return `<!doctype html><html><head><title>${num}</title></head><body style="margin:0;font:13px Arial">
+  return `<!doctype html><html><head><title>${num}</title>${opts.css ? `<style>${opts.css}</style>` : ""}</head><body style="margin:0;font:13px Arial">
 <div class="form-header" style="display:flex;justify-content:space-between;padding:6px;background:#eef">
   <b>Story ${esc(r.sd)}</b>
   <span><button type="button" id="sysverb_update_and_stay">Save</button>
@@ -59,7 +60,7 @@ function storyPage(num, r, opts = {}) {
   <div id="element.rm_story.story_points" class="form-group"><label>Points</label><input id="rm_story.story_points" value="${esc(r.pts)}"></div>
   ${ref("sprint", "Sprint")}${ref("theme", "Theme")}${ref("product", "Product")}${ref("project", "Project")}
   <div id="element.rm_story.short_description" class="form-group"><label>Short description</label><input id="rm_story.short_description" value="${esc(r.sd)}"></div>
-  <div id="element.rm_story.description" class="form-group"><label>Description</label><textarea id="rm_story.description">details</textarea></div>
+  <div id="element.rm_story.description" class="form-group"><label>Description</label><textarea id="rm_story.description">${esc(r.desc !== undefined ? r.desc : "details")}</textarea></div>
   <div id="element.rm_story.acceptance_criteria" class="form-group" style="height:160px"><label>Acceptance criteria</label></div>
 </div>
 <div class="tabs"><span>Notes</span> | <span>Related Records</span></div>
@@ -107,13 +108,13 @@ function boardPage(db) {
       <div class="vtb-card-header-wrapper"><div class="sn-card-component sn-card-component_headline" style="font-weight:bold" title="${esc(r.sd)}" data-original-title="${esc(r.sd)}">${esc(r.sd)}</div></div>
       ${r.labels ? `<div class="sn-card-component sn-card-component_labels" style="display:flex;align-items:center">${r.labels.map(([n, bg, bd]) =>
         `<div class="sn-card-component-label sn-tooltip-basic" aria-label="${esc(n)}" data-original-title="${esc(n)}" style="width:10px;height:10px;border-radius:50%;margin-right:3px;border:1px solid;background-color: ${bg}; border-color: ${bd};"></div>`).join("")}</div>` : ""}
-      <div class="sn-card-component sn-card-component_summary">Description of ${esc(r.sd)}</div>${r.checklist ? `
+      <div class="sn-card-component sn-card-component_summary">${esc(r.desc !== undefined ? r.desc : `Description of ${r.sd}`)}</div>${r.checklist ? `
       <div class="sn-card-component sn-card-component_checklist"><div class="checklist-progress-indicator-row"><div class="checklist-text-value"><span class="icon icon-checkbox-checked"></span><span class="checklist-title">Checklist</span><span class="checklist-text-value ng-binding">${r.checklist[0]} of ${r.checklist[1]}</span></div><div class="progress"><div class="progress-bar" style="width:${Math.round(100 * r.checklist[0] / r.checklist[1])}%"></div></div></div></div>` : ""}
       <div class="sn-card-component sn-card-component_records"><div class="sn-widget"><ul class="sn-widget-list sn-widget-list-table" style="padding:0;margin:0">
-        <li style="list-style:none"><span class="sn-widget-list-table-cell">Assigned to</span> <span class="sn-widget-list-table-cell">Kim K</span></li></ul></div></div>
+        <li style="list-style:none"><span class="sn-widget-list-table-cell">Assigned to</span> <span class="sn-widget-list-table-cell">${r.assignee ? esc(USERS[r.assignee]) : "Kim K"}</span></li></ul></div></div>
       <div class="vtb-card-component-meta-wrapper" style="color:rgb(110,118,128);font-size:12px">
         <div class="sn-card-component sn-card-component_meta vtb-card-assignees-meta"><div class="avatar-xs avatar-container sn-card-component-avatar"><div class="avatar soloAvatar">${r.photo
-          ? `<div class="sub-avatar" style="background-image:linear-gradient(135deg,#c96,#753)"></div>` : `<div class="sub-avatar"><span>KK</span></div>`}</div></div></div>
+          ? `<div class="sub-avatar" style="background-image:linear-gradient(135deg,#c96,#753)"></div>` : `<div class="sub-avatar"><span>${r.assignee ? USERS[r.assignee].split(" ").map((w) => w[0]).join("") : "KK"}</span></div>`}</div></div></div>
         <div class="sn-card-component sn-card-component_meta vtb-compact-sla-checklist">${r.checklist ? `<div class="vtb-checklist-compact"><span class="icon-checkbox-checked"></span><span class="ng-binding">${r.checklist[0]} of ${r.checklist[1]}</span></div>` : ""}</div>
         <div class="sn-card-component sn-card-component_meta vtb-card-component_meta_last" style="text-align:right">
           <a class="sn-card-component-detail open-record-button" style="display:block;width:100%;color:inherit" href="rm_story.do?sys_id=${n}_id">${n}</a>
@@ -122,12 +123,17 @@ function boardPage(db) {
   const cell = (lane) => `<li${db.noLaneIds ? "" : ` id="lane_${lane}"`} class="vtb-lane" style="list-style:none;width:320px;background:#9cc">
     <div class="card-draggable-area"><div class="lane-body-wrapper"><ul class="vtb-lane-body" style="padding:0;margin:0">
     ${Object.entries(db).filter(([, r]) => r.lane === lane && !r.deleted && !r.copyOf).map(([n, r]) => card(n, r)).join("")}</ul></div></div></li>`;
+  // db.columns, db.boardCss, db.formCss, db.asideInfo, db.activity, db.storyDesc, db.group: set by showcase/shoot.js (the README's
+  // pictures); left out, the board is the plain one the tests use
+  const columns = db.columns || [["A", "Draft"], ["B", "Ready"]];
+  const inLane = (l) => Object.values(db).filter((r) => r && r.lane === l && !r.hidden && !r.deleted && !r.copyOf).length;
   return `<!doctype html><html><head><meta charset="utf-8"><style>
   /* avatar sizes as the board sets them: a fixed-size container around a fixed-size avatar */
   .sn-card-component_headline{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .avatar-xs.avatar-container{display:inline-block;width:30px;height:30px;padding:3px;box-sizing:border-box;vertical-align:middle}
   .avatar-xs .avatar{width:24px;height:24px;border-radius:50%;background:#456;color:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden}
   .avatar-xs .sub-avatar{width:24px;height:24px;display:flex;align-items:center;justify-content:center;background-size:24px 24px;border-radius:50%}
+  ${db.boardCss || ""}
 </style></head><body style="margin:0;background:#2b4a55;font:14px Arial">
 <div class="sn-vtb" style="position:absolute;inset:0">
   ${db.peopleChips ? `<div class="vtb-quick-panel-content">${db.peopleChips.map(([name, initials]) =>
@@ -135,13 +141,13 @@ function boardPage(db) {
     `<div data-original-title="${name}" class="vtb-filter-pill-wrapper sn-tooltip-basic" style="display:flex;align-items:center;gap:6px"><div class="vtb-filter-pill-decoration user-pill avatar-xs avatar-container" title="${name}">` +
     `<div class="avatar soloAvatar"><div class="sub-avatar"><span>${initials}</span></div></div></div><div class="vtb-filter-pill-label">${name}</div></div></div>`).join("")}</div>` : ""}
   ${db.boardTitle ? `<div class="board-header" style="background:#fff;padding:8px 10px"><h2 class="board-title" style="margin:0;font:400 19px Arial">${db.boardTitle}</h2><div class="sub" style="font-size:12px;color:#678">Guided Board</div></div>` : ""}
-  <div class="v-lane-headers"><ul style="display:flex;gap:8px;padding:0;margin:6px 0">${[["A", "Draft"], ["B", "Ready"]].map(([l, t]) =>
+  <div class="v-lane-headers"><ul style="display:flex;gap:8px;padding:0;margin:6px 0">${columns.map(([l, t]) =>
     `<li id="lane_${l}" class="v-lane-header-item" style="list-style:none;width:320px"><header class="vtb-lane-header" style="background:#6aa;color:#fff;padding:10px;display:flex;gap:8px">
-    <div class="vtb-lane-header-title"><label>${t}</label></div><span class="lane-count">2</span><span style="margin-left:auto">⋮</span></header></li>`).join("")}</ul></div>
-  ${db.noSwimlanes ? `<ul class="vtb-lanes-sortable" style="display:flex;gap:8px;padding:0;margin:0">${cell("A")}${cell("B")}</ul>` : `<ul class="swim-lanes" style="padding:0;margin:0">
+    <div class="vtb-lane-header-title"><label>${t}</label></div><span class="lane-count">${db.columns ? inLane(l) : 2}</span><span style="margin-left:auto">⋮</span></header></li>`).join("")}</ul></div>
+  ${db.noSwimlanes ? `<ul class="vtb-lanes-sortable" style="display:flex;gap:8px;padding:0;margin:0">${columns.map(([l]) => cell(l)).join("")}</ul>` : `<ul class="swim-lanes" style="padding:0;margin:0">
     <li id="swim_lane_1" class="swim-lane-li" style="list-style:none"><div class="vtb-swim-lane-container">
       <div class="swim-lane-header" style="background:#bdd;padding:6px"><div class="title" style="display:flex;gap:8px"><div class="vtb-swimlane-header-title"><label>BA 2026-10-05</label></div><span>4</span></div></div>
-      <div class="swim-lane-body"><ul class="vtb-lanes-sortable" style="display:flex;gap:8px;padding:0;margin:0">${cell("A")}${cell("B")}</ul></div></div></li>
+      <div class="swim-lane-body"><ul class="vtb-lanes-sortable" style="display:flex;gap:8px;padding:0;margin:0">${columns.map(([l]) => cell(l)).join("")}</ul></div></div></li>
   </ul>`}
 </div>
 <script>
@@ -185,28 +191,30 @@ function boardPage(db) {
     const d = document.createElement('div');
     d.innerHTML = '<div class="vtb-card-details-modal modal in" role="dialog" name="vtb_card_details" aria-label="Card details: ' + title + '" style="position:fixed;inset:0;z-index:1050;overflow:auto">' +
       '<div class="vtb-card-details modal-dialog modal-lg card-modal card-details" style="width:900px;margin:30px auto"><div class="modal-content" style="background:#fff;display:block">' +
-      '<header class="modal-header" style="padding:12px 16px;border-bottom:1px solid #ddd"><button class="btn btn-icon close icon-cross" aria-label="Close">×</button>' +
-      '<div class="btn-group vtb-card-details-swap-btn-group"><button class="btn btn-default icon-chevron-up"></button><button class="btn btn-default icon-chevron-down"></button></div>' +
+      '<header class="modal-header" style="padding:12px 16px;border-bottom:1px solid #ddd"><button class="btn btn-icon close icon-cross" style="float:right" aria-label="Close">×</button>' +
+      '<div class="btn-group vtb-card-details-swap-btn-group" style="float:right"><button class="btn btn-default icon-chevron-up"></button><button class="btn btn-default icon-chevron-down"></button></div>' +
       '<h4 class="modal-title"><a>' + n + '</a></h4></header>' +
       '<div class="modal-body clearfix" style="display:flex"><div class="sn-stream-wrapper" style="flex:1;padding:12px 16px">' +
       '<div class="vtb-card-details-title"><form><label>' + title + '</label></form></div>' +
-      '<div class="vtb-card-details-description"><div class="sn-focus-textarea-value"><span>What this story is for.</span></div></div>' +
+      '<div class="vtb-card-details-description"><div class="sn-focus-textarea-value"><span>${db.storyDesc || "What this story is for."}</span></div></div>' +
       '<div class="vtb-card-details-stream"><div class="sn-stream"><div class="record-inputs"><form><div class="comment-box container-fluid">' +
       '<div class="form-group"><div><div class="sn-stream-textarea-container"><textarea id="activity-stream-textarea" aria-label="Work notes (Internal Only)" style="width:100%"></textarea></div></div></div>' +
       '<div class="sn-controls"><div><span class="pull-right" style="float:right"><button class="btn btn-default activity-submit">Post</button></span></div></div></div></form></div><div class="record-inputs-pad"></div>' +
       '<div><div><ul class="h-card-wrapper activities-form">' +
-      note('Kim Kay', '12-17-2026 14:30:04', 'Met with stakeholders, got sign-off') +
-      change('Kim Kay', '12-14-2026 09:00:00', [['Sprint', 'BA 2026-12-14'], ['State', 'Work in progress']]) +
-      note('Ann Lee', '12-01-2026 10:00:00', 'Waiting on the vendor quote') +
-      change('Kim Kay', '11-30-2026 08:00:00', [['Sprint', 'BA 2026-11-30']]) +
-      change('Kim Kay', '11-02-2026 08:00:00', [['Assigned to', 'Kim Kay'], ['State', 'Ready'], ['Short description', title]]) +
+      (${JSON.stringify(db.activity || null)} || [
+      ['note', 'Kim Kay', '12-17-2026 14:30:04', 'Met with stakeholders, got sign-off'],
+      ['change', 'Kim Kay', '12-14-2026 09:00:00', [['Sprint', 'BA 2026-12-14'], ['State', 'Work in progress']]],
+      ['note', 'Ann Lee', '12-01-2026 10:00:00', 'Waiting on the vendor quote'],
+      ['change', 'Kim Kay', '11-30-2026 08:00:00', [['Sprint', 'BA 2026-11-30']]],
+      ['change', 'Kim Kay', '11-02-2026 08:00:00', [['Assigned to', 'Kim Kay'], ['State', 'Ready'], ['Short description', title]]]
+      ]).map(([k, ...e]) => (k === 'note' ? note : change)(...e)).join('') +
       '</ul><div></div></div></div></div></div></div>' +
       '<div class="sn-aside-wrapper" style="width:320px;border-left:1px solid #ddd"><div class="sn-navhub">' +
       '<button id="info-view" class="btn btn-icon icon-info sn-navhub-btn state-active" aria-label="Details">i</button>' +
       '<button id="assignees-view" class="btn btn-icon icon-user sn-navhub-btn" aria-label="Assignees">👤</button>' +
       '<button id="labels-view" class="btn btn-icon icon-label sn-navhub-btn" aria-label="Labels">🏷</button>' +
       '<button id="attachments-view" class="btn btn-icon icon-paperclip sn-navhub-btn" aria-label="Attachments">📎</button>' +
-      '<button id="checklist-view" class="btn btn-icon icon-checkbox-checked sn-navhub-btn" aria-label="Checklist">☑</button></div><div class="aside-content"><div class="aside-info">Details</div></div></div>' +
+      '<button id="checklist-view" class="btn btn-icon icon-checkbox-checked sn-navhub-btn" aria-label="Checklist">☑</button></div><div class="aside-content"><div class="aside-info">${db.asideInfo || "Details"}</div></div></div>' +
       '</div></div></div></div>';
     document.querySelector('.sn-vtb').appendChild(d.firstChild);
     // the side panel's tabs, as on the live board: the Checklist tab shows "Add Item", which turns
@@ -263,7 +271,7 @@ function attach(page, db, log) {
     sprint: allField(r.sprint || "", (SPRINTS[r.sprint] || {}).short_description || ""),
     sys_created_on: allField(new Date(Date.now() - (r.createdDays || 30) * 864e5).toISOString().slice(0, 19).replace("T", " ")),
     sys_updated_on: allField(new Date(Date.now() - (r.updatedDays || 1) * 864e5).toISOString().slice(0, 19).replace("T", " ")),
-    assigned_to: allField(r.assignee || "U1", r.assignee === "U2" ? "Ann Lee" : "Kim Kay"),
+    assigned_to: allField(r.assignee || "U1", USERS[r.assignee] || "Kim Kay"),
     epic: allField(r.epic || "", r.epic ? "Payments epic" : "")
   });
   const flat = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.value]));
@@ -273,13 +281,13 @@ function attach(page, db, log) {
     const html = (body) => route.fulfill({ contentType: "text/html", body });
     if (p === "/top") return html(topPage);
     if (p === "/$vtb.do") return html(boardPage(db));
-    if (p.startsWith("/story/")) { const n = p.split("/").pop(); return html(storyPage(n, db[n], { afterUpdate: db[n].copyOf ? `location.href='/story/${db[n].copyOf}'` : "closePopup()" })); }
-    if (p === "/rm_story.do") { const n = u.searchParams.get("sys_id").replace("_id", ""); return html(storyPage(n, db[n])); }
+    if (p.startsWith("/story/")) { const n = p.split("/").pop(); return html(storyPage(n, db[n], { css: db.formCss, afterUpdate: db[n].copyOf ? `location.href='/story/${db[n].copyOf}'` : "closePopup()" })); }
+    if (p === "/rm_story.do") { const n = u.searchParams.get("sys_id").replace("_id", ""); return html(storyPage(n, db[n], { css: db.formCss })); }
     if (p.startsWith("/copy/")) {
       const orig = p.split("/").pop(), num = `STRY000${next++}`;
       db[num] = { ...db[orig], sd: `Copy of ${db[orig].sd}`, copyOf: orig };
       log.copies.push(num);
-      return html(storyPage(num, db[num], { afterUpdate: `location.href='/story/${orig}'` }));
+      return html(storyPage(num, db[num], { css: db.formCss, afterUpdate: `location.href='/story/${orig}'` }));
     }
     if (p.startsWith("/save/")) {
       const n = p.split("/").pop(), v = JSON.parse(req.postData() || "{}");
@@ -295,7 +303,7 @@ function attach(page, db, log) {
       const ids = u.searchParams.get("sysparm_query").replace("sys_idIN", "").split(",");
       log.noteTexts.push(ids.join(","));
       return json(ids.map((id) => { const r = db[id.replace("_id", "")]; if (!r) return null;
-        const j = r.journal, who = (j && j.by) || (r.assignee === "U2" ? "Ann Lee" : "Kim Kay");
+        const j = r.journal, who = (j && j.by) || (USERS[r.assignee] || "Kim Kay");
         return { sys_id: id, work_notes: j ? `${ago(j.daysAgo)} - ${who} (Work notes (Internal Only))\n${j.text || "Met with stakeholders, got sign-off"}\n\n${ago(j.daysAgo + 3)} - ${who} (Work notes (Internal Only))\nAn older note\n\n` : "" }; }).filter(Boolean));
     }
     // The card view's story details: the state's choices, the reference fields' tables, people search
@@ -373,7 +381,7 @@ function attach(page, db, log) {
       (log.related = log.related || []).push({ query: q, fields: u.searchParams.get("sysparm_fields"), limit: u.searchParams.get("sysparm_limit") });
       const self = ((/sys_id!=(\w+)/.exec(q)) || [])[1];
       const all = [
-        ...Object.entries(db).filter(([n, r]) => r.enhancement === "E1" && `${n}_id` !== self).map(([n, r], i) => ({ n, sd: r.sd, state: (STATES.find(([v]) => v === r.state) || [])[1], who: r.assignee === "U2" ? "Ann Lee" : "Kim Kay", days: 3 + i })),
+        ...Object.entries(db).filter(([n, r]) => r.enhancement === "E1" && `${n}_id` !== self).map(([n, r], i) => ({ n, sd: r.sd, state: (STATES.find(([v]) => v === r.state) || [])[1], who: USERS[r.assignee] || "Kim Kay", days: 3 + i })),
         ...Array.from({ length: 12 }, (_, i) => ({ n: `STRY00009${String(i).padStart(2, "0")}`, sd: `Earlier story ${i + 1}`, state: i % 3 ? "Complete" : "Draft", who: i % 2 ? "" : "Ann Lee", days: 40 + i * 9 }))
       ].sort((a, b) => a.days - b.days);
       const lim = Number(u.searchParams.get("sysparm_limit")) || 10;
@@ -406,10 +414,10 @@ function attach(page, db, log) {
         (log.details = log.details || []).push(n);
         const r = db[n], uv = r.uv || {}, e = ENHANCEMENTS[r.enhancement], pr = PROJECTS[r.project];
         const pick = (f, v, dsp) => (f in uv ? allField(uv[f].v, uv[f].d) : allField(v, dsp));
-        const users = { U1: "Kim Kay", U2: "Ann Lee" }, who = r.assignee || "U1";
+        const users = USERS, who = r.assignee || "U1";
         return json({ state: pick("state", r.state, (STATES.find(([v]) => v === (uv.state ? uv.state.v : r.state)) || [])[1]), story_points: pick("story_points", r.pts, r.pts),
           sprint: pick("sprint", r.sprint, (SPRINTS[r.sprint] || {}).short_description), release: pick("release", "", ""),
-          assigned_to: pick("assigned_to", who, users[who]), assignment_group: pick("assignment_group", "G1", "Business Applications"), opened_by: allField("U2", "Ann Lee"),
+          assigned_to: pick("assigned_to", who, users[who]), assignment_group: pick("assignment_group", "G1", db.group || "Business Applications"), opened_by: allField("U2", "Ann Lee"),
           enhancement: pick("enhancement", r.enhancement, e && e.number), project: pick("project", r.project, pr && pr.short_description), project_phase: pick("project_phase", "", ""),
           blocked: pick("blocked", "false", "false"), blocked_reason: pick("blocked_reason", "", ""), demand: pick("demand", "", ""), defect: pick("defect", "", ""), original_task: allField("", ""),
           theme: pick("theme", r.theme, THEMES[r.theme]), product: pick("product", r.product, PRODUCTS[r.product]),
@@ -496,4 +504,4 @@ function attach(page, db, log) {
   });
 }
 
-module.exports = { HOST, seedDb, attach, SPRINTS };
+module.exports = { HOST, seedDb, attach, SPRINTS, ENHANCEMENTS, THEMES, PRODUCTS, PROJECTS, USERS, STATES };

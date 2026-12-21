@@ -1,7 +1,7 @@
 // The card view (restyled) follows one type scale and one gutter: text only at 11, 13, 14 or 20px;
 // the main column's blocks (description, acceptance criteria, tabs, note box, notes) start at the
-// same left edge. "Original view" in its top bar switches all of it off (the board's own view) and
-// "Story view" back on, the same as ⚙ > Card view > Restyle the card view.
+// same left edge. The switch in its top bar names both views: "Board card" turns all of it off (the
+// board's own view) and "All fields" back on, the same as ⚙ > Card view > Restyle the card view.
 const { start } = require("./lib/harness");
 const { seedDb } = require("./lib/mock");
 
@@ -34,20 +34,29 @@ module.exports = async (check) => {
     const ls = Object.values(m.lefts);
     check("the main column's blocks start at one left edge (one gutter)", ls.every((x) => x !== null && Math.abs(x - ls[0]) <= 1), m.lefts);
 
-    // Original view: everything of ours goes, the board's own view stays; Story view: back
-    await b.click(".vtb-card-details-modal .spm-cv-mode");
+    // The switch: both views named, the current one pressed, right of the title and left of the arrows
+    const sw = () => b.evaluate(() => { const g = document.querySelector(".vtb-card-details-modal .spm-cv-mode"), x = (e) => e.getBoundingClientRect(), nav = document.querySelector(".vtb-card-details-swap-btn-group"), t = document.querySelector(".modal-title");
+      return { btns: [...g.querySelectorAll("button")].map((e) => e.textContent + (e.getAttribute("aria-pressed") === "true" ? "*" : "")).join(), tips: [...g.querySelectorAll("button")].every((e) => e.title),
+        placed: x(g).right <= x(nav).left && x(g).left >= x(t).right - 1 && Math.abs(x(g).top - x(nav).top) < 6 }; });
+    const s1 = await sw();
+    check("the switch names both views (All fields pressed), beside the arrows, with a tooltip on each", s1.btns === "All fields*,Board card" && s1.tips && s1.placed, s1);
+    await b.click(".spm-cv-mode [data-on='true']");
+    check("pressing the current view changes nothing", (await sw()).btns === "All fields*,Board card" && await b.evaluate(() => !!document.querySelector(".spm-uv-side")));
+
+    // Board card: everything of ours goes, the board's own view stays; All fields: back
+    await b.click(".spm-cv-mode [data-on='false']");
     await h.wait(300);
     const off = await b.evaluate(() => { const modal = document.querySelector(".vtb-card-details-modal");
       return { ours: modal.querySelectorAll(".spm-cv-facts, .spm-cv-tabs, .spm-uv-side, .spm-uv-panels, .spm-uv-crit, .spm-uv-ttl").length, cls: modal.className,
-        btn: modal.querySelector(".spm-cv-mode")?.textContent, saved: JSON.parse(localStorage.getItem("sn_spm_settings") || "{}").cvOn,
+        btn: modal.querySelector(".spm-cv-mode [aria-pressed='true']")?.textContent, saved: JSON.parse(localStorage.getItem("sn_spm_settings") || "{}").cvOn,
         hidden: [...modal.querySelectorAll("li.h-card")].filter((e) => getComputedStyle(e).display === "none").length, title: getComputedStyle(modal.querySelector(".vtb-card-details-title")).display }; });
-    check("Original view: none of the script's parts, the board's own view as it was (all entries, its own title), saved as the setting",
-      off.ours === 0 && !/spm-uv-on|spm-cv-on/.test(off.cls) && off.btn === "Story view" && off.saved === false && off.hidden === 0 && off.title !== "none", off);
+    check("Board card: none of the script's parts, the board's own view as it was (all entries, its own title), saved as the setting",
+      off.ours === 0 && !/spm-uv-on|spm-cv-on/.test(off.cls) && off.btn === "Board card" && off.saved === false && off.hidden === 0 && off.title !== "none", off);
     await h.wait(700);
     check("…and it stays that way on the next pass", await b.evaluate(() => !document.querySelector(".spm-uv-side, .spm-cv-facts")));
-    await b.click(".vtb-card-details-modal .spm-cv-mode");
+    await b.click(".spm-cv-mode [data-on='true']");
     await h.until(() => b.evaluate(() => !!document.querySelector(".spm-uv-side") && !!document.querySelector(".spm-cv-facts")), 4000, "back").catch(() => {});
-    check("Story view: back on", await b.evaluate(() => !!document.querySelector(".spm-uv-side") && document.querySelector(".spm-cv-mode").textContent === "Original view" &&
+    check("All fields: back on", await b.evaluate(() => !!document.querySelector(".spm-uv-side") && document.querySelector(".spm-cv-mode [aria-pressed='true']").textContent === "All fields" &&
       JSON.parse(localStorage.getItem("sn_spm_settings") || "{}").cvOn === true));
     check("no page errors", h.log.errors.length === 0, h.log.errors);
   } finally { await h.close(); }

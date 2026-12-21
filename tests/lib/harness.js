@@ -11,11 +11,12 @@ const SCRIPT = process.env.SPM_SCRIPT || path.join(__dirname, "..", "..", "conte
 
 // settings: what's saved in the browser. Left out: an empty saved object (someone who has the
 // script but never changed a setting). null: nothing saved at all (the script's first load).
-async function start({ settings, seed } = {}) {
+// script: false leaves the script out (the board as it is without it). scale: pixels per CSS pixel.
+async function start({ settings, seed, script: withScript = true, scale = 1, viewport = { width: 1600, height: 900 } } = {}) {
   const browser = await chromium.launch();
-  const context = await browser.newContext({ viewport: { width: 1600, height: 900 } });
+  const context = await browser.newContext({ viewport, deviceScaleFactor: scale });
   const script = fs.readFileSync(SCRIPT, "utf8");
-  await context.addInitScript({ content: script });
+  if (withScript) await context.addInitScript({ content: script });
   if (settings) {
     await context.addInitScript({ content: `try { localStorage.setItem("sn_spm_settings", ${JSON.stringify(JSON.stringify(settings))}); } catch {}` });
   } else if (settings === undefined) {   // saved but empty, once: what the test changes survives a reload

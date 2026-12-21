@@ -49,7 +49,7 @@ function storyPage(num, r, opts = {}) {
     <input type="hidden" id="rm_story.${f}" value="${esc(r[f] || "")}"><input id="sys_display.rm_story.${f}" value="${esc(displayOf(f, r[f]))}"></div>`;
   return `<!doctype html><html><head><title>${num}</title>${opts.css ? `<style>${opts.css}</style>` : ""}</head><body style="margin:0;font:13px Arial">
 <div class="form-header" style="display:flex;justify-content:space-between;padding:6px;background:#eef">
-  <b>Story ${esc(r.sd)}</b>
+  ${opts.css ? `<div class="form-title"><b>Story</b><span><b>${esc(r.sd)}</b> View: Scrum</span></div>` : `<b>Story ${esc(r.sd)}</b>`}
   <span><button type="button" id="sysverb_update_and_stay">Save</button>
   <button type="button" id="sysverb_update">Update</button>
   <button type="button" id="sysverb_delete">Delete</button></span></div>
@@ -61,6 +61,7 @@ function storyPage(num, r, opts = {}) {
   ${ref("sprint", "Sprint")}${ref("theme", "Theme")}${ref("product", "Product")}${ref("project", "Project")}
   <div id="element.rm_story.short_description" class="form-group"><label>Short description</label><input id="rm_story.short_description" value="${esc(r.sd)}"></div>
   <div id="element.rm_story.description" class="form-group"><label>Description</label><textarea id="rm_story.description">${esc(r.desc !== undefined ? r.desc : "details")}</textarea></div>
+  ${opts.fields || ""}
   <div id="element.rm_story.acceptance_criteria" class="form-group" style="height:160px"><label>Acceptance criteria</label></div>
 </div>
 <div class="tabs"><span>Notes</span> | <span>Related Records</span></div>
@@ -123,7 +124,7 @@ function boardPage(db) {
   const cell = (lane) => `<li${db.noLaneIds ? "" : ` id="lane_${lane}"`} class="vtb-lane" style="list-style:none;width:320px;background:#9cc">
     <div class="card-draggable-area"><div class="lane-body-wrapper"><ul class="vtb-lane-body" style="padding:0;margin:0">
     ${Object.entries(db).filter(([, r]) => r.lane === lane && !r.deleted && !r.copyOf).map(([n, r]) => card(n, r)).join("")}</ul></div></div></li>`;
-  // db.columns, db.boardCss, db.formCss, db.asideInfo, db.activity, db.storyDesc, db.group: set by showcase/shoot.js (the README's
+  // db.columns, db.boardCss, db.boardTools, db.formCss, db.formFields, db.asideInfo, db.activity, db.storyDesc, db.group: set by showcase/shoot.js (the README's
   // pictures); left out, the board is the plain one the tests use
   const columns = db.columns || [["A", "Draft"], ["B", "Ready"]];
   const inLane = (l) => Object.values(db).filter((r) => r && r.lane === l && !r.hidden && !r.deleted && !r.copyOf).length;
@@ -140,7 +141,7 @@ function boardPage(db) {
     `<div class="vtb-filter-pill vtb-filter-pill_user" tabindex="0" style="display:inline-flex;align-items:center;gap:6px;margin:4px;padding:2px 10px 2px 3px;border:1px solid #c9d1d8;border-radius:16px;background:#fff">` +
     `<div data-original-title="${name}" class="vtb-filter-pill-wrapper sn-tooltip-basic" style="display:flex;align-items:center;gap:6px"><div class="vtb-filter-pill-decoration user-pill avatar-xs avatar-container" title="${name}">` +
     `<div class="avatar soloAvatar"><div class="sub-avatar"><span>${initials}</span></div></div></div><div class="vtb-filter-pill-label">${name}</div></div></div>`).join("")}</div>` : ""}
-  ${db.boardTitle ? `<div class="board-header" style="background:#fff;padding:8px 10px"><h2 class="board-title" style="margin:0;font:400 19px Arial">${db.boardTitle}</h2><div class="sub" style="font-size:12px;color:#678">Guided Board</div></div>` : ""}
+  ${db.boardTitle ? `<div class="board-header" style="background:#fff;padding:8px 10px"><h2 class="board-title" style="margin:0;font:400 19px Arial">${db.boardTitle}</h2><div class="sub" style="font-size:12px;color:#678">Guided Board</div>${db.boardTools || ""}</div>` : ""}
   <div class="v-lane-headers"><ul style="display:flex;gap:8px;padding:0;margin:6px 0">${columns.map(([l, t]) =>
     `<li id="lane_${l}" class="v-lane-header-item" style="list-style:none;width:320px"><header class="vtb-lane-header" style="background:#6aa;color:#fff;padding:10px;display:flex;gap:8px">
     <div class="vtb-lane-header-title"><label>${t}</label></div><span class="lane-count">${db.columns ? inLane(l) : 2}</span><span style="margin-left:auto">⋮</span></header></li>`).join("")}</ul></div>
@@ -281,13 +282,13 @@ function attach(page, db, log) {
     const html = (body) => route.fulfill({ contentType: "text/html", body });
     if (p === "/top") return html(topPage);
     if (p === "/$vtb.do") return html(boardPage(db));
-    if (p.startsWith("/story/")) { const n = p.split("/").pop(); return html(storyPage(n, db[n], { css: db.formCss, afterUpdate: db[n].copyOf ? `location.href='/story/${db[n].copyOf}'` : "closePopup()" })); }
-    if (p === "/rm_story.do") { const n = u.searchParams.get("sys_id").replace("_id", ""); return html(storyPage(n, db[n], { css: db.formCss })); }
+    if (p.startsWith("/story/")) { const n = p.split("/").pop(); return html(storyPage(n, db[n], { css: db.formCss, fields: db.formFields, afterUpdate: db[n].copyOf ? `location.href='/story/${db[n].copyOf}'` : "closePopup()" })); }
+    if (p === "/rm_story.do") { const n = u.searchParams.get("sys_id").replace("_id", ""); return html(storyPage(n, db[n], { css: db.formCss, fields: db.formFields })); }
     if (p.startsWith("/copy/")) {
       const orig = p.split("/").pop(), num = `STRY000${next++}`;
       db[num] = { ...db[orig], sd: `Copy of ${db[orig].sd}`, copyOf: orig };
       log.copies.push(num);
-      return html(storyPage(num, db[num], { css: db.formCss, afterUpdate: `location.href='/story/${orig}'` }));
+      return html(storyPage(num, db[num], { css: db.formCss, fields: db.formFields, afterUpdate: `location.href='/story/${orig}'` }));
     }
     if (p.startsWith("/save/")) {
       const n = p.split("/").pop(), v = JSON.parse(req.postData() || "{}");

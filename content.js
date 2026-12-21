@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.40.0";
+  const VERSION = "3.41.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -434,11 +434,21 @@
       .spm-cv-bar{height:4px;border-radius:2px;background:color-mix(in srgb, currentColor 12%, transparent);overflow:hidden;margin-top:5px;width:72px}
       .spm-cv-bar > i{display:block;height:100%;background:${C.copy}}
       .spm-cv-proj{cursor:pointer;color:rgb(var(--spm-info))}.spm-cv-proj:hover{text-decoration:underline}
-      .spm-cv-tabs{display:flex;align-items:center;gap:4px;margin:10px 0 6px;font-size:12px}
-      .spm-cv-tab{border:0;background:none;color:color-mix(in srgb, currentColor 65%, transparent);font:inherit;font-weight:600;padding:3px 10px;border-radius:12px;cursor:pointer}
-      .spm-cv-tab[aria-pressed="true"]{background:color-mix(in srgb, rgb(var(--spm-info)) 12%, transparent);color:rgb(var(--spm-info))}
-      .spm-cv-tab:focus-visible{outline:2px solid #278efc}
-      .spm-cv-empty{font-size:12.5px;color:color-mix(in srgb, currentColor 55%, transparent);padding:6px 0 10px}
+      .spm-cv-tabs{display:flex;flex-wrap:wrap;align-items:flex-end;gap:0 20px;margin:14px 0 10px;font-size:13px;
+        border-bottom:1px solid color-mix(in srgb, currentColor 14%, transparent)}
+      .spm-cv-tab{display:inline-flex;align-items:baseline;gap:6px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;
+        color:color-mix(in srgb, currentColor 62%, transparent);font:inherit;font-weight:400;padding:6px 1px 7px;cursor:pointer;white-space:nowrap;border-radius:0}
+      .spm-cv-tab:hover{color:inherit}
+      .spm-cv-tab[aria-pressed="true"]{color:inherit;font-weight:600;border-bottom-color:var(--spm-cv-accent, rgb(var(--spm-info)))}
+      .spm-cv-tab .spm-cv-count{font-size:11.5px;font-weight:400;color:color-mix(in srgb, currentColor 55%, transparent);font-variant-numeric:tabular-nums}
+      .spm-cv-tab:focus-visible{outline:2px solid #278efc;outline-offset:2px}
+      .spm-cv-empty{flex:0 0 100%;order:9;font-size:13px;color:color-mix(in srgb, currentColor 55%, transparent);padding:14px 0 4px;margin-bottom:-1px;
+        border-top:1px solid transparent;background:var(--spm-cv-bg, transparent)}
+      .spm-cv-tabs:has(.spm-cv-empty:not([hidden])){border-bottom-color:transparent}
+      .spm-cv-tabs:has(.spm-cv-empty:not([hidden])) .spm-cv-tab{border-bottom-width:2px}
+      .spm-cv-pts{cursor:text;display:inline-flex;align-items:baseline;gap:4px;border-radius:4px;padding:0 3px;margin:0 -3px}
+      .spm-cv-pts:hover{background:color-mix(in srgb, currentColor 7%, transparent)}
+      .spm-cv-pts .spm-n{font-size:18px;font-weight:700;line-height:1}.spm-cv-pts .spm-u{font-size:11.5px;font-weight:400;color:color-mix(in srgb, currentColor 60%, transparent)}
       .sn-stream.spm-cv-notes li.h-card:has(.sn-card-component_records){display:none !important}
       .sn-stream.spm-cv-changes li.h-card:not(:has(.sn-card-component_records)){display:none !important}
       .sn-stream.spm-cv-changes li.h-card{margin-bottom:4px !important}
@@ -2704,8 +2714,17 @@
           if (st.tip) { hoverTip(stepEl, () => showListTip(stepEl, st.tip.head, st.tip.lines)); stepEl.setAttribute("aria-label", `${st.tip.head}, ${st.tip.lines.join(", ")}`); }
         }
         parts.push(fact("State", stateEl, ...(st.text ? [stepEl] : [])));
-        if (settings().points) parts.push(fact("Points", Object.assign(mk(document, "span", info.points || "—"), { className: "spm-cv-big" }),
-          ...(share !== null ? [mk(document, "small", `${share}% of the sprint`)] : [])));
+        if (settings().points) {
+          const pts = mk(document, "span"); pts.className = "spm-cv-pts"; pts.dataset.noBar = "1"; pts.tabIndex = 0;
+          pts.setAttribute("aria-label", `Points: ${info.points || "none"}. Double-click or press Enter to edit`);
+          setPill(pts, info.points);
+          stopCardEvents(pts);
+          pts.addEventListener("dblclick", (e) => { e.preventDefault(); editPoints(num, pts); });
+          pts.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); editPoints(num, pts); } });
+          hoverTip(pts, () => showListTip(pts, "Points", ["Double-click to edit"]));
+          pts.tabIndex = 0;
+          parts.push(fact("Points", pts, ...(share !== null ? [mk(document, "small", `${share}% of the sprint`)] : [])));
+        }
         parts.push(fact("Assigned to", mk(document, "span", info.assigneeName || "—")));
         if (info.sprintLabel) parts.push(fact("Sprint", mk(document, "span", info.sprintLabel)));
         if (settings().checklists !== false && items.length) {
@@ -2740,6 +2759,7 @@
       tabs.setAttribute("aria-label", "Show in the activity");
       for (const [k, label] of [["notes", "Work notes"], ["changes", "Field changes"]]) {
         const b = mk(document, "button"); b.type = "button"; b.className = "spm-cv-tab"; b.dataset.k = k; b.dataset.label = label;
+        b.append(mk(document, "span", label), Object.assign(mk(document, "span"), { className: "spm-cv-count" }));
         b.addEventListener("click", (e) => { e.preventDefault(); cvStream = k; tabs.dataset.key = ""; cardView(); });
         tabs.append(b);
       }
@@ -2748,20 +2768,31 @@
     const pad = stream.querySelector(":scope > .record-inputs-pad") || stream.querySelector(":scope > .record-inputs");
     if (pad) { if (tabs.previousElementSibling !== pad) pad.after(tabs); }
     else if (stream.firstElementChild !== tabs) stream.prepend(tabs);
+    // inset like the box to write a note in, and underlined in the colour of the side panel's own
+    // active tab (the page's theme), measured from the page
+    const box = stream.querySelector(".sn-stream-textarea-container, #activity-stream-textarea, .comment-box textarea");
+    const sr = stream.getBoundingClientRect(), br = box && box.getBoundingClientRect();
+    if (br && br.width > 0) {
+      const ml = `${Math.max(0, Math.round(br.left - sr.left))}px`, mr = ml;   // the same inset on both sides
+      if (tabs.style.marginLeft !== ml) tabs.style.marginLeft = ml;
+      if (tabs.style.marginRight !== mr) tabs.style.marginRight = mr;
+    }
+    const active = modal.querySelector(".sn-navhub-btn.state-active");
+    const accent = active ? getComputedStyle(active).color : "";
+    if (accent && tabs.style.getPropertyValue("--spm-cv-accent") !== accent) tabs.style.setProperty("--spm-cv-accent", accent);
     stream.classList.toggle("spm-cv-notes", cvStream === "notes");
     stream.classList.toggle("spm-cv-changes", cvStream === "changes");
     const key = `${cvStream}|${notes}|${changes}`;
     if (tabs.dataset.key !== key) {
       tabs.dataset.key = key;
       for (const b of tabs.querySelectorAll(".spm-cv-tab")) {
-        b.textContent = `${b.dataset.label} ${b.dataset.k === "notes" ? notes : changes}`;
+        b.querySelector(".spm-cv-count").textContent = String(b.dataset.k === "notes" ? notes : changes);
         b.setAttribute("aria-pressed", String(b.dataset.k === cvStream));
       }
       const empty = tabs.querySelector(".spm-cv-empty");
       const none = cvStream === "notes" ? notes === 0 : changes === 0;
       empty.hidden = !none || !entries.length;
       empty.textContent = cvStream === "notes" ? "No work notes yet. Write the first one above." : "No field changes.";
-      empty.style.flexBasis = "100%";
     }
   };
   // ---- Checklist drawer (Quiet / Metric rail) --------------------------------------------------

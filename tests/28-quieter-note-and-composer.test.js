@@ -33,7 +33,7 @@ module.exports = async (check) => {
       const chip = c.querySelector(".spm-sk-noterow .spm-sk-chip"), step = c.querySelector(".spm-sk-step");
       return { num: fs(".spm-sk-num"), step: fs(".spm-sk-step"), chip: fs(".spm-sk-noterow .spm-sk-chip"), title: fs(".sn-card-component_headline"), note: fs(".spm-sk-noterow"),
         sameShape: !!step && step.textContent !== "" ? getComputedStyle(step).borderTopLeftRadius === getComputedStyle(chip).borderTopLeftRadius && Math.abs(step.getBoundingClientRect().height - chip.getBoundingClientRect().height) < 1.5 : "no clock" }; });
-    check("type scale: number, clock and age chip small and equal; note 12px; title 15px; the two chips the same shape", scale.chip === 11 && scale.num === 11.5 && scale.note === 12 && scale.title === 15 &&
+    check("type scale: number, clock and age chip small and equal; note 13px; title 14px; the two chips the same shape", scale.chip === 11 && scale.num === 11 && scale.note === 13 && scale.title === 14 &&
       (scale.sameShape === true || scale.sameShape === "no clock"), scale);
 
     // ⚙ Highlight overdue ages, off: the due chip stays grey

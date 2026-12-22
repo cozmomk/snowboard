@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.51.0";
+  const VERSION = "3.52.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -318,7 +318,7 @@
       li.vtb-card.spm-sketch .vtb-card-assignees-meta .avatar > *{width:100% !important;height:100% !important;margin:0 !important;
         background-size:cover !important;background-position:center !important;display:flex;align-items:center;justify-content:center}
       li.vtb-card.spm-sketch .vtb-card-assignees-meta .avatar img{width:100% !important;height:100% !important;object-fit:cover;border-radius:50%}
-      li.vtb-card.spm-sketch .vtb-card-assignees-meta .sub-avatar span{font-size:.8em !important;line-height:1}
+      li.vtb-card.spm-sketch .vtb-card-assignees-meta .sub-avatar span{font-size:11px !important;line-height:1}
       li.vtb-card.spm-sketch.spm-sk-avatar .spm-sk-pts{border-left:0 !important;border-radius:0 1em 1em 0 !important}
       li.vtb-card.spm-sketch > .spm-roll{opacity:1 !important;top:6px !important;right:14px !important;width:24px;height:24px;
         display:flex !important;align-items:center;justify-content:center;box-sizing:border-box !important;font-size:13px !important;
@@ -329,7 +329,7 @@
       li.vtb-card > .spm-roll::after{content:"";position:absolute;top:-6px;bottom:-6px;left:-6px;right:-2px}
       /* Quiet style (prototype): type and spacing instead of pills; colour only for exceptions */
       li.vtb-card.spm-quiet .vtb-card-component-meta-wrapper{align-items:center !important;gap:.65em}
-      li.vtb-card.spm-quiet .spm-sk-foot{gap:.65em;color:color-mix(in srgb,currentColor 78%,transparent)}
+      li.vtb-card.spm-quiet .spm-sk-foot{gap:.65em;font-size:13px;color:color-mix(in srgb,currentColor 78%,transparent)}
       li.vtb-card.spm-quiet.spm-sk-avatar .vtb-card-assignees-meta{border:0 !important;margin-right:0 !important;padding:0 !important}
       li.vtb-card.spm-quiet .spm-sk-pts{border:0 !important;border-radius:0 !important;padding:0 !important;min-width:0 !important;align-self:center !important}
       li.vtb-card.spm-quiet .spm-sk-pts .spm-n{font-weight:700}
@@ -344,12 +344,12 @@
       li.vtb-card.spm-quiet .spm-sk-age::before{content:"· ";opacity:.7}
       li.vtb-card.spm-quiet .spm-sk-check,li.vtb-card.spm-quiet .spm-sk-miss{display:none !important}
       li.vtb-card.spm-quiet .spm-sk-activity,li.vtb-card.spm-quiet .spm-sk-addnote,li.vtb-card.spm-quiet .spm-sk-nonote{display:none !important}
-      .spm-sk-noterow{display:flex;align-items:center;gap:.45em;margin:.35em -.4em 0;padding:.15em .4em;border-radius:.3em;cursor:pointer;min-width:0;font-size:.9em}
+      .spm-sk-noterow{display:flex;align-items:center;gap:.45em;margin:.35em -.4em 0;padding:.15em .4em;border-radius:.3em;cursor:pointer;min-width:0;font-size:13px}
       .spm-sk-noterow:hover,.spm-sk-noterow:focus-visible{background:color-mix(in srgb, currentColor 8%, transparent);outline:none}
       .spm-sk-noterow .spm-sk-notetext{flex:1;min-width:0;display:flex;align-items:baseline;white-space:nowrap;color:color-mix(in srgb, currentColor 62%, transparent)}
       .spm-sk-noterow .spm-sk-noteq{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
-      .spm-sk-noterow .spm-sk-notewho{flex:0 0 auto;white-space:nowrap;margin-left:.3em;font-size:.92em;color:color-mix(in srgb, currentColor 75%, transparent)}.spm-sk-noterow .spm-sk-notewho:empty{display:none}
-      .spm-sk-noterow .spm-sk-chip{flex:0 0 auto;font-size:.88em;font-weight:600;border-radius:.7em;padding:0 .45em;line-height:1.45;
+      .spm-sk-noterow .spm-sk-notewho{flex:0 0 auto;white-space:nowrap;margin-left:.3em;font-size:inherit;color:color-mix(in srgb, currentColor 75%, transparent)}.spm-sk-noterow .spm-sk-notewho:empty{display:none}
+      .spm-sk-noterow .spm-sk-chip{flex:0 0 auto;font-size:11px;font-weight:600;border-radius:.7em;padding:0 .45em;line-height:1.45;
         background:color-mix(in srgb, currentColor 9%, transparent);opacity:.85;font-variant-numeric:tabular-nums}
       .spm-sk-noterow .spm-sk-noteicon{flex:0 0 auto;display:inline-flex;color:color-mix(in srgb, currentColor 45%, transparent);visibility:hidden;
         border-radius:.25em;padding:1px;margin:-1px;cursor:pointer;outline:none}
@@ -358,14 +358,14 @@
       .spm-sk-noterow .spm-sk-noteicon:hover,.spm-sk-noterow .spm-sk-noteicon:focus-visible,.spm-sk-notebox.spm-sk-writing .spm-sk-noteicon{color:${C.original};background:color-mix(in srgb, ${C.original} 12%, transparent)}
       .spm-sk-noterow.spm-sk-due .spm-sk-chip{background:color-mix(in srgb, rgb(var(--spm-warn)) 26%, transparent);color:color-mix(in srgb, rgb(var(--spm-warn)) 45%, currentColor);opacity:1}
       .spm-sk-noterow.spm-sk-empty .spm-sk-notetext{color:color-mix(in srgb, currentColor 50%, transparent)}
-      .spm-sk-composer{margin:.3em 0 0;display:flex;flex-direction:column;gap:.3em;font-size:.9em}
+      .spm-sk-composer{margin:.3em 0 0;display:flex;flex-direction:column;gap:.3em;font-size:13px}
       .spm-sk-composer textarea{width:100%;min-height:3.4em;resize:vertical;font:inherit;color:inherit;background:#fff;border:1px solid color-mix(in srgb, currentColor 25%, transparent);
         border-radius:.3em;padding:.3em .4em;line-height:1.35;outline:none}
       .spm-sk-composer textarea:focus{border-color:${C.original};box-shadow:0 0 0 2px color-mix(in srgb, ${C.original} 20%, transparent)}
       .spm-sk-compbar{display:flex;align-items:center;gap:.4em}
-      .spm-sk-compmsg{flex:1;min-width:0;font-size:.9em;color:color-mix(in srgb, currentColor 55%, transparent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .spm-sk-compmsg{flex:1;min-width:0;font-size:11px;color:color-mix(in srgb, currentColor 55%, transparent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .spm-sk-compmsg.spm-sk-comperr{color:#b3261e;white-space:normal}
-      .spm-sk-compbtn{font:inherit;font-size:.92em;line-height:1.5;padding:0 .7em;border-radius:.3em;cursor:pointer;border:1px solid color-mix(in srgb, currentColor 25%, transparent);background:transparent;color:inherit}
+      .spm-sk-compbtn{font:inherit;font-size:13px;line-height:1.5;padding:0 .7em;border-radius:.3em;cursor:pointer;border:1px solid color-mix(in srgb, currentColor 25%, transparent);background:transparent;color:inherit}
       .spm-sk-compbtn.spm-sk-compsave{background:${C.original};border-color:${C.original};color:#fff}
       .spm-sk-compbtn:disabled{opacity:.5;cursor:default}
       .spm-sk-compbtn:focus-visible{outline:2px solid #278efc;outline-offset:1px}
@@ -375,13 +375,13 @@
         color:color-mix(in srgb, currentColor 80%, transparent)}.spm-sk-step:empty{display:none}
       .spm-sk-step.spm-sk-due{background:color-mix(in srgb, rgb(var(--spm-warn)) 22%, transparent);color:color-mix(in srgb, rgb(var(--spm-warn)) 45%, currentColor);font-weight:600}
       .spm-sk-step[data-kind="age"]{padding:0;color:color-mix(in srgb, currentColor 65%, transparent)}
-      .spm-sk-status{font-size:.85em;font-weight:700;letter-spacing:.03em;text-transform:uppercase;border-radius:.25em;padding:0 .4em;line-height:1.5;
+      .spm-sk-status{font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;border-radius:.25em;padding:0 .4em;line-height:1.5;
         background:color-mix(in srgb, rgb(var(--spm-info)) 12%, transparent);color:rgb(var(--spm-info));white-space:nowrap}
       li.vtb-card.spm-quiet .spm-sk-misstext[data-on="1"]{display:inline-flex !important}
       .spm-sk-misstext{gap:.2em;align-items:center}
       .spm-sk-misstag{display:inline-flex;align-items:center;justify-content:center;min-width:1.35em;height:1.35em;padding:0 .2em;border-radius:.3em;
-        background:color-mix(in srgb, rgb(var(--spm-crit)) 12%, transparent);color:color-mix(in srgb, rgb(var(--spm-crit)) 80%, currentColor);font-size:.78em;font-weight:700;line-height:1}
-      li.vtb-card.spm-quiet .spm-sk-num{font-size:.8em;opacity:.65 !important;flex:0 0 auto}
+        background:color-mix(in srgb, rgb(var(--spm-crit)) 12%, transparent);color:color-mix(in srgb, rgb(var(--spm-crit)) 80%, currentColor);font-size:11px;font-weight:700;line-height:1}
+      li.vtb-card.spm-quiet .spm-sk-num{font-size:11px;opacity:.65 !important;flex:0 0 auto}
       li.vtb-card.spm-quiet .spm-sk-tabs{position:static !important;margin-left:auto;justify-content:flex-end;min-width:0}
       li.vtb-card.spm-quiet .spm-sk-tab{margin-top:0 !important}
       li.vtb-card.spm-quiet .vtb-card-header-wrapper{padding-right:0}
@@ -391,7 +391,7 @@
       .spm-sk-projicon{flex:0 0 auto;display:inline-flex;align-self:center;color:rgb(var(--spm-info));opacity:.8;cursor:pointer;border-radius:.2em;outline:none}
       .spm-sk-projicon:hover,.spm-sk-projicon:focus-visible{opacity:1}.spm-sk-projicon:focus-visible{outline:2px solid #278efc;outline-offset:1px}
       li.vtb-card.spm-quiet .spm-sk-tab{background:color-mix(in srgb,var(--spm-lc) 16%,#fff) !important;color:color-mix(in srgb,var(--spm-lc) 55%,#000) !important;
-        border:0 !important;border-radius:3px !important;margin-top:.3em;padding:0 .5em !important}
+        border:0 !important;border-radius:3px !important;margin-top:.3em;padding:0 4px !important}
       li.vtb-card.spm-quiet > .spm-roll{background:color-mix(in srgb,currentColor 8%,transparent) !important;opacity:.7 !important}
       li.vtb-card.spm-quiet:hover > .spm-roll,li.vtb-card.spm-quiet:focus-within > .spm-roll{opacity:1 !important;background:color-mix(in srgb,currentColor 18%,transparent) !important}
       li.vtb-card > .spm-roll[hidden]{display:none !important}
@@ -400,8 +400,8 @@
       li.vtb-card.spm-wrap-note .spm-sk-noterow{align-items:flex-start}
       li.vtb-card.spm-wrap-note .spm-sk-noterow .spm-sk-notetext{white-space:normal;display:block;overflow-wrap:anywhere}
       li.vtb-card.spm-wrap-note .spm-sk-noterow .spm-sk-noteq{overflow:visible}
-      li.vtb-card.spm-quiet .spm-sk-top{font-size:11.5px;line-height:18px;margin-bottom:3px !important}
-      li.vtb-card.spm-quiet .spm-sk-num{font-size:11.5px;font-weight:500;opacity:.6 !important;letter-spacing:.01em}
+      li.vtb-card.spm-quiet .spm-sk-top{font-size:11px;line-height:18px;margin-bottom:3px !important}
+      li.vtb-card.spm-quiet .spm-sk-num{font-size:11px;font-weight:500;opacity:.6 !important;letter-spacing:.01em}
       li.vtb-card.spm-quiet .spm-sk-status{font-size:11px;font-weight:600;line-height:17px;padding:0 6px;border-radius:9px;letter-spacing:0;text-transform:none}
       li.vtb-card.spm-quiet .spm-sk-step,li.vtb-card.spm-quiet .spm-sk-noterow .spm-sk-chip{font-size:11px;font-weight:600;line-height:17px;height:17px;padding:0 6px;border-radius:9px;
         background:color-mix(in srgb, currentColor 8%, transparent);color:color-mix(in srgb, currentColor 72%, transparent);opacity:1;font-variant-numeric:tabular-nums}
@@ -411,10 +411,10 @@
         color:color-mix(in srgb, rgb(var(--spm-warn)) 42%, currentColor)}
       li.vtb-card.spm-quiet.spm-flat-ages .spm-sk-step.spm-sk-due,li.vtb-card.spm-quiet.spm-flat-ages .spm-sk-noterow.spm-sk-due .spm-sk-chip{
         background:color-mix(in srgb, currentColor 8%, transparent);color:color-mix(in srgb, currentColor 72%, transparent)}
-      li.vtb-card.spm-quiet .sn-card-component_headline{font-size:15px !important;font-weight:600 !important;line-height:1.3 !important;letter-spacing:-.005em}
-      li.vtb-card.spm-quiet .spm-enh-sub{font-size:12px !important;line-height:1.35 !important;margin-top:2px !important;color:color-mix(in srgb, currentColor 62%, transparent) !important}
-      li.vtb-card.spm-quiet .spm-sk-noterow{font-size:12px;margin-top:7px;line-height:17px;gap:6px}
-      li.vtb-card.spm-quiet .spm-sk-composer{font-size:12px}
+      li.vtb-card.spm-quiet .sn-card-component_headline{font-size:14px !important;font-weight:600 !important;line-height:1.3 !important;letter-spacing:-.005em}
+      li.vtb-card.spm-quiet .spm-enh-sub{font-size:13px !important;line-height:1.35 !important;margin-top:2px !important;color:color-mix(in srgb, currentColor 62%, transparent) !important}
+      li.vtb-card.spm-quiet .spm-sk-noterow{font-size:13px;margin-top:7px;line-height:17px;gap:6px}
+      li.vtb-card.spm-quiet .spm-sk-composer{font-size:13px}
       li.vtb-card.spm-quiet .vtb-card-component-meta-wrapper{margin-top:7px !important}
       li.vtb-card.spm-quiet .spm-sk-addck[data-on="1"]{display:inline-flex !important;visibility:hidden;color:color-mix(in srgb, currentColor 50%, transparent);
         position:relative;align-items:center;justify-content:center;min-width:24px;height:24px;margin:-4px 0;padding:0 4px;border-radius:5px;outline:none}
@@ -425,7 +425,7 @@
       li.vtb-card.spm-quiet:hover .spm-sk-addck[data-on="1"],li.vtb-card.spm-quiet:focus-within .spm-sk-addck[data-on="1"]{visibility:visible}
       .spm-sk-addck:hover,.spm-sk-addck:focus-visible{color:rgb(var(--spm-info)) !important}
       li.vtb-card.spm-quiet .spm-sk-prog[aria-expanded="true"] .spm-sk-progbar{box-shadow:0 0 0 2px color-mix(in srgb, rgb(var(--spm-info)) 25%, transparent)}
-      .spm-sk-ckdrawer{margin-top:8px;padding-top:6px;border-top:1px solid color-mix(in srgb, currentColor 14%, transparent);font-size:12.5px;line-height:1.35;cursor:default}
+      .spm-sk-ckdrawer{margin-top:8px;padding-top:6px;border-top:1px solid color-mix(in srgb, currentColor 14%, transparent);font-size:13px;line-height:1.35;cursor:default}
       .spm-sk-ckhead{display:flex;align-items:baseline;gap:6px;font-size:11px;font-weight:600;color:color-mix(in srgb, currentColor 65%, transparent);margin-bottom:4px}
       .spm-sk-ckhead .spm-sk-ckclose{margin-left:auto;cursor:pointer;border:0;background:none;color:inherit;font:inherit;font-size:13px;line-height:1;padding:0 2px;border-radius:3px}
       .spm-sk-ckhead .spm-sk-ckclose:focus-visible{outline:2px solid #278efc}
@@ -434,19 +434,19 @@
       .spm-sk-ckrow input{flex:0 0 auto;width:14px;height:14px;margin:1px 0 0;accent-color:${C.copy};cursor:pointer}
       .spm-sk-ckrow.spm-sk-ckdone span{color:color-mix(in srgb, currentColor 55%, transparent);text-decoration:line-through;text-decoration-color:color-mix(in srgb, currentColor 35%, transparent)}
       .spm-sk-ckrow.spm-sk-ckbusy{opacity:.6}
-      .spm-sk-ckfoot{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:11.5px}
+      .spm-sk-ckfoot{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:11px}
       .spm-sk-ckfoot a{color:rgb(var(--spm-info));text-decoration:none;cursor:pointer}.spm-sk-ckfoot a:hover{text-decoration:underline}
-      .spm-sk-ckerr{color:#b3261e;font-size:11.5px;margin-top:3px}
+      .spm-sk-ckerr{color:#b3261e;font-size:11px;margin-top:3px}
       .spm-cv-facts{display:flex;flex-wrap:nowrap;align-items:stretch;border-bottom:1px solid color-mix(in srgb, currentColor 12%, transparent);font-size:13px;color:inherit}
       .spm-cv-fact{padding:8px 14px;border-right:1px solid color-mix(in srgb, currentColor 10%, transparent);min-width:0;flex:0 0 auto;overflow:hidden}
       .spm-cv-fact:last-child{flex:0 1 auto}
       .spm-cv-fact:last-child{border-right:0}
-      .spm-cv-fl{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:color-mix(in srgb, currentColor 58%, transparent);margin-bottom:2px;white-space:nowrap}
+      .spm-cv-fl{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:color-mix(in srgb, currentColor 58%, transparent);margin-bottom:2px;white-space:nowrap}
       .spm-cv-fv{font-weight:600;display:flex;align-items:center;gap:6px;white-space:nowrap;min-width:0}
       .spm-cv-fv > *{min-width:0;overflow:hidden;text-overflow:ellipsis}
-      .spm-cv-fv small{font-weight:400;color:color-mix(in srgb, currentColor 60%, transparent);font-size:11.5px}
-      .spm-cv-fv .spm-cv-big{font-size:18px;font-weight:700;line-height:1}
-      .spm-cv-fv .spm-sk-step{font-size:11.5px;font-weight:600;line-height:18px;padding:0 7px;border-radius:9px;background:color-mix(in srgb, currentColor 8%, transparent)}
+      .spm-cv-fv small{font-weight:400;color:color-mix(in srgb, currentColor 60%, transparent);font-size:11px}
+      .spm-cv-fv .spm-cv-big{font-size:14px;font-weight:700;line-height:1}
+      .spm-cv-fv .spm-sk-step{font-size:11px;font-weight:600;line-height:18px;padding:0 7px;border-radius:9px;background:color-mix(in srgb, currentColor 8%, transparent)}
       .spm-cv-fv .spm-sk-step.spm-sk-due{background:color-mix(in srgb, rgb(var(--spm-warn)) 22%, transparent);color:color-mix(in srgb, rgb(var(--spm-warn)) 42%, currentColor)}
       .spm-cv-fv .spm-sk-status{font-size:11px;line-height:18px;padding:0 7px;border-radius:9px;text-transform:none;letter-spacing:0;font-weight:600}
       .spm-cv-bar{height:4px;border-radius:2px;background:color-mix(in srgb, currentColor 12%, transparent);overflow:hidden;margin-top:5px;width:72px}
@@ -458,7 +458,7 @@
         color:color-mix(in srgb, currentColor 62%, transparent);font:inherit;font-weight:400;padding:6px 1px 7px;cursor:pointer;white-space:nowrap;border-radius:0}
       .spm-cv-tab:hover{color:inherit}
       .spm-cv-tab[aria-pressed="true"]{color:inherit;font-weight:600;border-bottom-color:var(--spm-cv-accent, rgb(var(--spm-info)))}
-      .spm-cv-tab .spm-cv-count{font-size:11.5px;font-weight:400;color:color-mix(in srgb, currentColor 55%, transparent);font-variant-numeric:tabular-nums}
+      .spm-cv-tab .spm-cv-count{font-size:11px;font-weight:400;color:color-mix(in srgb, currentColor 55%, transparent);font-variant-numeric:tabular-nums}
       .spm-cv-tab:focus-visible{outline:2px solid #278efc;outline-offset:2px}
       .spm-cv-empty{flex:0 0 100%;order:9;font-size:13px;color:color-mix(in srgb, currentColor 55%, transparent);padding:14px 0 4px;margin-bottom:-1px;
         border-top:1px solid transparent;background:var(--spm-cv-bg, transparent)}
@@ -468,7 +468,7 @@
       .sn-stream:is(.spm-cv-changes,.spm-cv-rel) > :is(.record-inputs,.record-inputs-pad){display:none !important}
       .sn-stream > .spm-cv-tabs{margin-top:12px}
       .spm-cv-relpanel{font-size:13px;margin-bottom:12px}
-      .spm-cv-relhead{display:flex;align-items:baseline;gap:10px;font-size:12px;color:color-mix(in srgb, currentColor 58%, transparent);margin:2px 0 8px}
+      .spm-cv-relhead{display:flex;align-items:baseline;gap:10px;font-size:13px;color:color-mix(in srgb, currentColor 58%, transparent);margin:2px 0 8px}
       .spm-cv-relhead > span:first-child{flex:1}
       .spm-cv-relhead a,.spm-cv-relnum{color:var(--spm-cv-accent, rgb(var(--spm-info)));text-decoration:none;cursor:pointer}
       .spm-cv-relhead a:hover,.spm-cv-relnum:hover{text-decoration:underline}
@@ -476,21 +476,21 @@
       .spm-cv-relrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,9em) 3.2em;align-items:center;gap:10px;padding:7px 12px;
         border-top:1px solid color-mix(in srgb, currentColor 9%, transparent)}
       .spm-cv-relrow:first-child{border-top:0}
-      .spm-cv-relnum{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+      .spm-cv-relnum{font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
       .spm-cv-relsd{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .spm-cv-relstate{font-size:11px;font-weight:600;line-height:18px;padding:0 7px;border-radius:9px;white-space:nowrap;
         background:color-mix(in srgb, rgb(var(--spm-info)) 12%, transparent);color:rgb(var(--spm-info))}
       .spm-cv-relstate.spm-cv-reldone{background:color-mix(in srgb, currentColor 8%, transparent);color:color-mix(in srgb, currentColor 60%, transparent)}
-      .spm-cv-relwho{font-size:12px;color:color-mix(in srgb, currentColor 70%, transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .spm-cv-relwho{font-size:13px;color:color-mix(in srgb, currentColor 70%, transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .spm-cv-relnone{font-style:italic;color:color-mix(in srgb, currentColor 45%, transparent)}
-      .spm-cv-relage{font-size:11.5px;color:color-mix(in srgb, currentColor 55%, transparent);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+      .spm-cv-relage{font-size:11px;color:color-mix(in srgb, currentColor 55%, transparent);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
       .spm-cv-parent{background:#fff;border:1px solid color-mix(in srgb, currentColor 14%, transparent);border-left:4px solid var(--spm-cv-accent, rgb(var(--spm-info)));
-        border-radius:4px;padding:9px 12px;margin:0 0 12px}
+        border-radius:4px;padding:8px 12px;margin:0 0 12px}
       .spm-cv-parenttop{display:flex;align-items:center;gap:8px}
       .spm-cv-parenttop .spm-cv-relage{margin-left:auto}
-      .spm-cv-parentkind{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:color-mix(in srgb, currentColor 58%, transparent)}
+      .spm-cv-parentkind{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:color-mix(in srgb, currentColor 58%, transparent)}
       .spm-cv-parentsd{font-size:14px;font-weight:600;margin-top:3px}
-      .spm-cv-parentwho{font-size:12px;color:color-mix(in srgb, currentColor 65%, transparent);margin-top:2px}
+      .spm-cv-parentwho{font-size:13px;color:color-mix(in srgb, currentColor 65%, transparent);margin-top:2px}
       .spm-cv-relsec{margin-bottom:12px}
       .spm-cv-relmsg{font-size:13px;color:color-mix(in srgb, currentColor 55%, transparent);padding:6px 0 10px}
       .spm-cv-due{color:color-mix(in srgb, rgb(var(--spm-warn)) 45%, currentColor)}
@@ -514,20 +514,20 @@
       .spm-uv-ldot{flex:0 0 auto;width:10px;height:10px;border-radius:50%}
       .spm-cv-on .spm-uv-label{font-size:var(--spm-m) !important}
       .spm-uv-chips{display:flex;flex-wrap:wrap;gap:5px;padding:4px 12px 6px}
-      .spm-uv-chip{font-size:11.5px;line-height:19px;padding:0 8px;border-radius:3px;background:color-mix(in srgb,var(--spm-lc) 18%,#fff);color:color-mix(in srgb,var(--spm-lc) 55%,#000)}
+      .spm-uv-chip{font-size:11px;line-height:19px;padding:0 8px;border-radius:3px;background:color-mix(in srgb,var(--spm-lc) 18%,#fff);color:color-mix(in srgb,var(--spm-lc) 55%,#000)}
       .spm-uv-files{display:flex;flex-direction:column;padding:2px 12px 6px}
-      .spm-uv-file{display:flex;align-items:baseline;gap:8px;padding:3px 0;color:var(--spm-cv-accent, rgb(var(--spm-info)));text-decoration:none;font-size:12.5px;overflow:hidden}
+      .spm-uv-file{display:flex;align-items:baseline;gap:8px;padding:3px 0;color:var(--spm-cv-accent, rgb(var(--spm-info)));text-decoration:none;font-size:13px;overflow:hidden}
       .spm-uv-file:hover{text-decoration:underline}.spm-uv-size{margin-left:auto;color:color-mix(in srgb, currentColor 50%, transparent);flex:0 0 auto}
-      .spm-uv-none{font-size:12.5px;color:color-mix(in srgb, currentColor 50%, transparent)}
-      .spm-uv-native-bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:12px;color:color-mix(in srgb, currentColor 58%, transparent);padding:4px 2px}
+      .spm-uv-none{font-size:13px;color:color-mix(in srgb, currentColor 50%, transparent)}
+      .spm-uv-native-bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:13px;color:color-mix(in srgb, currentColor 58%, transparent);padding:4px 2px}
       .spm-uv-link{border:0;background:none;padding:0;font:inherit;color:var(--spm-cv-accent, rgb(var(--spm-info)));cursor:pointer}.spm-uv-link:hover{text-decoration:underline}
       .spm-uv-look{position:absolute;right:4px;top:2px;border:0;background:none;cursor:pointer;font-size:13px;line-height:20px;padding:0 4px;border-radius:3px}
       .spm-uv-look:hover{background:color-mix(in srgb, currentColor 8%, transparent)}
       .spm-uv-editor{position:relative}.spm-uv-editor input[type=search]{padding-right:28px}
       .spm-uv-grp{background:#fff;border:1px solid color-mix(in srgb, currentColor 12%, transparent);border-radius:6px;margin-bottom:10px;padding:4px 0 6px}
-      .spm-uv-gh{font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:color-mix(in srgb, currentColor 58%, transparent);padding:6px 12px 3px}
+      .spm-uv-gh{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:color-mix(in srgb, currentColor 58%, transparent);padding:6px 12px 3px}
       .spm-uv-f{display:grid;grid-template-columns:104px minmax(0,1fr);gap:8px;align-items:start;padding:3px 12px}
-      .spm-uv-k{color:color-mix(in srgb, currentColor 60%, transparent);font-size:12px;padding-top:3px}
+      .spm-uv-k{color:color-mix(in srgb, currentColor 60%, transparent);font-size:13px;padding-top:3px}
       .spm-uv-cell{position:relative;min-width:0}
       .spm-uv-val{display:flex;align-items:center;gap:6px;width:100%;min-height:24px;text-align:left;border:0;background:none;font:inherit;color:inherit;
         padding:2px 6px;margin:0 -6px;border-radius:4px;cursor:pointer;overflow:hidden}
@@ -538,15 +538,15 @@
       .spm-uv-val:hover .spm-uv-pen,.spm-uv-val:focus-visible .spm-uv-pen{visibility:visible}
       .spm-uv-empty{color:var(--spm-cv-accent, rgb(var(--spm-info)))}.spm-uv-empty::before{content:"+ "}
       .spm-uv-empty.spm-uv-req{color:rgb(var(--spm-crit))}
-      .spm-uv-val .spm-sk-status{text-transform:none;letter-spacing:0;font-size:11.5px;font-weight:600;line-height:18px;padding:0 7px;border-radius:9px}
+      .spm-uv-val .spm-sk-status{text-transform:none;letter-spacing:0;font-size:11px;font-weight:600;line-height:18px;padding:0 7px;border-radius:9px}
       .vtb-card-details-modal.spm-uv-titled .vtb-card-details-title{display:none !important}
       .vtb-card-details-modal.spm-uv-on .modal-header .modal-title{display:flex;align-items:baseline;gap:12px;min-width:0;flex:1 1 auto}
       .vtb-card-details-modal.spm-uv-on .modal-header .modal-title > a{flex:0 0 auto}
       .spm-uv-ttl{position:relative;min-width:0;flex:1 1 auto;font-size:20px;font-weight:400}
       .spm-uv-ttl .spm-uv-val{font-size:inherit;min-height:30px}.spm-uv-ttl .spm-uv-val > span:first-child{white-space:nowrap}
-      .spm-uv-ttl .spm-uv-editor input{font-size:16px}
+      .spm-uv-ttl .spm-uv-editor input,.spm-cv-on .spm-uv-ttl .spm-uv-editor input{font-size:20px !important}
       .spm-uv-ttlval{display:block !important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .vtb-card-details-modal.spm-uv-on .vtb-card-details-description::before{content:"Description";display:block;font-size:10.5px;font-weight:600;text-transform:uppercase;
+      .vtb-card-details-modal.spm-uv-on .vtb-card-details-description::before{content:"Description";display:block;font-size:11px;font-weight:600;text-transform:uppercase;
         letter-spacing:.07em;color:color-mix(in srgb, currentColor 58%, transparent);margin:2px 0 4px}
       .vtb-card-details-modal.spm-uv-on .record-inputs .comment-box{display:flex;align-items:flex-end;gap:8px}
       .vtb-card-details-modal.spm-uv-on .record-inputs .comment-box > .form-group{flex:1 1 auto;min-width:0;margin-bottom:0}
@@ -554,36 +554,36 @@
       .vtb-card-details-modal.spm-uv-on .record-inputs .comment-box > .sn-controls .pull-right{float:none}
       .vtb-card-details-modal.spm-uv-on .record-inputs .activity-submit{background:var(--spm-cv-accent, #1f8476);border-color:var(--spm-cv-accent, #1f8476);color:#fff;font-weight:600;border-radius:4px;padding:6px 14px}
       .vtb-card-details-modal.spm-uv-on .record-inputs-pad{display:none}
-      .spm-uv-gh .spm-uv-link{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:400;font-size:11.5px}
+      .spm-uv-gh .spm-uv-link{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:400;font-size:11px}
       .spm-uv-grp > .spm-uv-gh{display:flex;align-items:baseline}
-      .spm-uv-fold{display:flex;align-items:center;gap:6px;width:100%;border:0;background:none;font:inherit;font-size:10.5px;font-weight:600;cursor:pointer;text-align:left;padding:6px 12px 3px}
+      .spm-uv-fold{display:flex;align-items:center;gap:6px;width:100%;border:0;background:none;font:inherit;font-size:11px;font-weight:600;cursor:pointer;text-align:left;padding:6px 12px 3px}
       .spm-uv-fold .spm-uv-count{text-transform:none;letter-spacing:0;font-weight:400}.spm-uv-fold .spm-uv-caret{margin-left:auto}
       .spm-uv-switch{position:relative;flex:0 0 auto;width:26px;height:15px;border-radius:8px;background:#c9d1d8;transition:background .12s}
       .spm-uv-switch::after{content:"";position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;background:#fff;transition:left .12s}
       .spm-uv-switch.spm-uv-on{background:rgb(var(--spm-crit))}.spm-uv-switch.spm-uv-on::after{left:13px}
-      .spm-uv-tag{font-size:10px !important;min-width:1.4em;height:1.4em}
+      .spm-uv-tag{font-size:11px !important;min-width:1.4em;height:1.4em}
       .spm-uv-editing > .spm-uv-val{display:none}
       .spm-uv-editor input,.spm-uv-editor select,.spm-uv-editor textarea{width:100%;font:inherit;color:inherit;background:#fff;border:1px solid var(--spm-cv-accent, rgb(var(--spm-info)));
         border-radius:4px;padding:3px 6px;outline:none;box-shadow:0 0 0 3px color-mix(in srgb, var(--spm-cv-accent, rgb(var(--spm-info))) 18%, transparent)}
       .spm-uv-editor textarea{resize:vertical;line-height:1.45}
       .spm-uv-busy{opacity:.6}
-      .spm-uv-bar{display:flex;align-items:center;gap:6px;justify-content:flex-end;margin-top:6px;font-size:11.5px;color:color-mix(in srgb, currentColor 55%, transparent)}
+      .spm-uv-bar{display:flex;align-items:center;gap:6px;justify-content:flex-end;margin-top:6px;font-size:11px;color:color-mix(in srgb, currentColor 55%, transparent)}
       .spm-uv-bar > span{margin-right:auto}
       .spm-uv-opts{position:absolute;left:-6px;right:-6px;top:100%;z-index:5;background:#fff;border:1px solid color-mix(in srgb, currentColor 18%, transparent);border-radius:5px;
         box-shadow:0 6px 18px rgba(3,45,66,.18);max-height:220px;overflow:auto}.spm-uv-opts:empty{display:none}
-      .spm-uv-opt{padding:5px 9px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px}
+      .spm-uv-opt{padding:5px 9px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
       .spm-uv-opt.spm-uv-on,.spm-uv-opt:hover{background:color-mix(in srgb, var(--spm-cv-accent, rgb(var(--spm-info))) 12%, transparent)}
       .spm-uv-opt.spm-uv-none{color:color-mix(in srgb, currentColor 55%, transparent);cursor:default}
-      .spm-uv-msg{color:#b3261e;font-size:11.5px;margin-top:4px}
+      .spm-uv-msg{color:#b3261e;font-size:11px;margin-top:4px}
       .spm-uv-crit{margin:10px 16px 4px}.spm-uv-crit .spm-uv-gh{padding:0 0 4px}
       .spm-uv-text{white-space:pre-wrap !important;align-items:flex-start;line-height:1.45}.spm-uv-text.spm-uv-empty{white-space:normal}
       .spm-cv-pts{cursor:text;display:inline-flex;align-items:baseline;gap:4px;border-radius:4px;padding:0 3px;margin:0 -3px}
       .spm-cv-pts:hover{background:color-mix(in srgb, currentColor 7%, transparent)}
-      .spm-cv-pts .spm-n{font-size:18px;font-weight:700;line-height:1}.spm-cv-pts .spm-u{font-size:11.5px;font-weight:400;color:color-mix(in srgb, currentColor 60%, transparent)}
+      .spm-cv-pts .spm-n{font-size:14px;font-weight:700;line-height:1}.spm-cv-pts .spm-u{font-size:11px;font-weight:400;color:color-mix(in srgb, currentColor 60%, transparent)}
       .sn-stream.spm-cv-notes li.h-card:has(.sn-card-component_records){display:none !important}
       .sn-stream.spm-cv-changes li.h-card:not(:has(.sn-card-component_records)){display:none !important}
       .sn-stream.spm-cv-changes li.h-card{margin-bottom:4px !important}
-      .sn-stream.spm-cv-changes li.h-card .sn-widget-list-table-cell{padding-top:1px !important;padding-bottom:1px !important;font-size:12px}
+      .sn-stream.spm-cv-changes li.h-card .sn-widget-list-table-cell{padding-top:1px !important;padding-bottom:1px !important;font-size:13px}
       /* Card view (restyled): four text sizes (11 labels and chips, 13 secondary, 14 body, 20 title),
          one 16px gutter in the main column, 12px inside side groups, 28px field rows */
       .vtb-card-details-modal.spm-cv-on{--spm-xs:11px;--spm-s:13px;--spm-m:14px;--spm-l:20px;--spm-gut:16px}
@@ -617,6 +617,13 @@
       .spm-cv-on .sn-stream > .record-inputs .comment-box{padding:0 !important;margin:0 !important}
       .spm-cv-on .sn-stream ul.h-card-wrapper{padding:0 var(--spm-gut) !important;margin:0 !important}
       .spm-cv-on .spm-cv-empty{padding:4px 0 0 !important}
+      /* the board's clearfix would count as flex items and add the row's gap at both ends */
+      .spm-cv-on .record-inputs .comment-box::before,.spm-cv-on .record-inputs .comment-box::after{display:none !important}
+      .spm-cv-on .modal-header{padding-left:var(--spm-gut) !important;padding-right:var(--spm-gut) !important}
+      /* the board gives the dialog a fixed height that has no room for the facts strip */
+      .spm-cv-on .modal-dialog > .modal-content{display:flex !important;flex-direction:column;max-height:100%}
+      .spm-cv-on .modal-content > *{flex:0 0 auto}
+      .spm-cv-on .modal-content > .modal-body{flex:1 1 auto;min-height:0;height:auto !important}
       /* side column: 12px inside groups, 28px rows */
       .spm-cv-on .spm-uv-side{padding:12px 12px 0}.spm-cv-on .spm-uv-panels{padding:0 12px 12px}
       .spm-cv-on .spm-uv-grp{padding:4px 0 8px;margin-bottom:12px}
@@ -651,8 +658,8 @@
       li.vtb-card.spm-metric.spm-rail-on .spm-sk-misstext{display:none !important}
       li.vtb-card.spm-metric > .spm-roll{z-index:3 !important}
       .spm-rail .spm-rail-pts > span{display:flex;flex-direction:column;align-items:center;gap:.15em}
-      .spm-rail .spm-rail-pts .spm-n{font-size:1.45em;font-weight:700;line-height:1}
-      .spm-rail .spm-rail-pts .spm-u{font-size:.66em;text-transform:uppercase;letter-spacing:.07em;opacity:.6}
+      .spm-rail .spm-rail-pts .spm-n{font-size:20px;font-weight:700;line-height:1}
+      .spm-rail .spm-rail-pts .spm-u{font-size:11px;text-transform:uppercase;letter-spacing:.07em;opacity:.6}
       li.vtb-card.spm-sketch > .spm-roll:hover{background:color-mix(in srgb,currentColor 30%,transparent) !important}
       .spm-ui.spm-sk-num,.spm-ui.spm-sk-check,.spm-ui.spm-sk-foot{font-family:inherit;font-size:inherit;line-height:inherit;color:inherit}
       .spm-card{background:#fff;border:1px solid ${C.border};border-left:6px solid var(--spm-c);border-radius:4px;
@@ -663,24 +670,24 @@
         padding:2px 9px;border-radius:10px;white-space:nowrap}
       .spm-title{font-weight:700;font-size:14px;color:var(--spm-c);white-space:nowrap}
       .spm-sub{color:${C.muted};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
-      .spm-body{padding:10px 12px;display:grid;grid-template-columns:max-content 1fr;gap:8px 12px;align-items:center}
+      .spm-body{padding:12px;display:grid;grid-template-columns:max-content 1fr;gap:8px 12px;align-items:center}
       .spm-label{color:${C.muted};text-align:right}
-      .spm-hint{color:${C.muted};font-size:12px}
+      .spm-hint{color:${C.muted};font-size:13px}
       .spm-input{width:100%;border:1px solid #b6bec5;border-radius:3px;padding:5px 8px;font:13px ${FONT};color:${C.text};background:#fff}
       .spm-input:focus{outline:2px solid #278efc;outline-offset:0;border-color:#278efc}
       textarea.spm-input{min-height:64px;resize:vertical}
       .spm-btn{border:1px solid #b6bec5;background:#fff;color:${C.text};border-radius:3px;padding:3px 10px;
-        font:600 12px ${FONT};cursor:pointer;white-space:nowrap}
+        font:600 13px ${FONT};cursor:pointer;white-space:nowrap}
       .spm-btn:hover{background:#eef2f5}
       .spm-box{background:#fff;border:1px solid ${C.border};border-left:4px solid ${C.navy};border-radius:4px;
-        padding:9px 12px;box-shadow:0 4px 14px rgba(3,45,66,.18)}
+        padding:8px 12px;box-shadow:0 4px 14px rgba(3,45,66,.18)}
       .spm-box.spm-warn{border-left-color:${C.red};background:#fff6f6;color:#7f1d1d}
       .spm-last{color:${C.muted};margin-bottom:6px}
       .spm-last b{color:${C.copy}}
       .spm-next b{color:${C.navy}}
       .spm-row{display:flex;align-items:flex-start;gap:8px}
-      .spm-link{color:#0b6ea8;cursor:pointer;margin-top:6px;user-select:none;font-size:12px}
-      .spm-history{margin-top:4px;max-height:180px;overflow:auto;font-size:12px;color:${C.muted}}
+      .spm-link{color:#0b6ea8;cursor:pointer;margin-top:6px;user-select:none;font-size:13px}
+      .spm-history{margin-top:4px;max-height:180px;overflow:auto;font-size:13px;color:${C.muted}}
       .spm-history div{padding:2px 0;border-top:1px solid ${C.line}}
     `;
     (doc.head || doc.documentElement).appendChild(css);
@@ -880,7 +887,7 @@
     if (!problems) { dot?.remove(); gear.title = "Sprint Plan Mode settings: choose what's shown"; return; }
     if (!dot) {
       dot = mk(document, "span", "", "position:absolute;top:-2px;right:-2px;min-width:14px;height:14px;padding:0 3px;border-radius:7px;" +
-        "background:#e0a800;color:#1d2a35;font:700 9px/14px sans-serif;border:2px solid #fff;pointer-events:none");
+        "background:#e0a800;color:#1d2a35;font:700 11px/14px " + FONT + ";border:2px solid #fff;pointer-events:none");
       dot.className = "spm-health-dot";
       gear.style.position = "relative";
       gear.appendChild(dot);
@@ -905,7 +912,7 @@
   const KEY_TAB = "sn_spm_settings_tab";
   const infoDot = (text, title) => {
     const i = el("span", "i", `flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:50%;` +
-      `border:1px solid ${C.border};color:${C.muted};font:600 10px ${FONT};cursor:help`);
+      `border:1px solid ${C.border};color:${C.muted};font:600 11px ${FONT};cursor:help`);
     i.className = "spm-info";
     i.setAttribute("aria-label", text);
     hoverTip(i, () => showListTip(i, title, [text]));
@@ -926,7 +933,7 @@
     box.setAttribute("role", "radiogroup");
     const names = { none: "Board + badges", quiet: "Quiet", metric: "Metric rail" };
     for (const [value, text] of d.options) {
-      const opt = el("label", "", "flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;cursor:pointer;font-size:12px");
+      const opt = el("label", "", "flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 0;cursor:pointer;font-size:13px");
       opt.className = "spm-style-opt";
       opt.title = text;
       const rb = el("input"); rb.type = "radio"; rb.name = `spm-${d.key}`; rb.value = value; rb.className = "spm-visually-hidden";
@@ -958,14 +965,14 @@
     const list = allCardFields();
     const chips = el("div", "", "display:flex;flex-wrap:wrap;gap:5px;padding:4px 0 2px 36px");
     list.forEach((m, i) => {
-      const chip = el("label", "", `display:inline-flex;align-items:center;gap:4px;border:1px solid ${C.border};border-radius:12px;padding:1px 8px 1px 2px;font-size:12px;cursor:pointer`);
+      const chip = el("label", "", `display:inline-flex;align-items:center;gap:4px;border:1px solid ${C.border};border-radius:12px;padding:1px 8px 1px 2px;font-size:13px;cursor:pointer`);
       chip.className = "spm-chip" + (m.on === false ? " spm-chip-off" : "");
       chip.dataset.field = m.field;
       chip.title = `${m.label || m.field} (field ${m.field}): ${m.on === false ? "not flagged" : "flagged when empty"}. Click to switch.`;
       const cb = el("input"); cb.type = "checkbox"; cb.className = "spm-visually-hidden"; cb.checked = m.on !== false;
       cb.addEventListener("change", () => { list[i] = { ...m, on: cb.checked }; save(list); });
       chip.append(cb, el("span", m.icon, `display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 3px;border-radius:9px;` +
-        `background:${m.on === false ? C.muted : C.red};color:#fff;font:700 9.5px ${FONT}`), el("span", m.label || m.field));
+        `background:${m.on === false ? C.muted : C.red};color:#fff;font:700 11px ${FONT}`), el("span", m.label || m.field));
       if (!m.builtIn) {
         const x = smallButton("×", (e) => { e.preventDefault(); list.splice(i, 1); save(list); });
         x.title = `Remove ${m.label || m.field}`;
@@ -977,11 +984,11 @@
     const form = el("div", "", "display:none;gap:4px;align-items:center;padding:4px 0 0 36px");
     form.className = "spm-add-field";
     const plus = smallButton("+ Field", () => { form.style.display = "flex"; plus.style.display = "none"; inField.focus(); });
-    plus.style.cssText = `border:1px dashed ${C.border};border-radius:12px;background:none;padding:1px 8px;font-size:12px;color:${C.original};cursor:pointer`;
+    plus.style.cssText = `border:1px dashed ${C.border};border-radius:12px;background:none;padding:1px 8px;font-size:13px;color:${C.original};cursor:pointer`;
     chips.append(plus);
-    const inField = el("input", "", "width:6.5em;padding:2px 5px;font-size:12px"); inField.placeholder = "field name"; inField.className = "spm-input";
-    const inIcon = el("input", "", "width:3em;padding:2px 5px;font-size:12px"); inIcon.placeholder = "Ep"; inIcon.maxLength = 2; inIcon.className = "spm-input";
-    const inLabel = el("input", "", "width:6em;padding:2px 5px;font-size:12px"); inLabel.placeholder = "label"; inLabel.className = "spm-input";
+    const inField = el("input", "", "width:6.5em;padding:2px 5px;font-size:13px"); inField.placeholder = "field name"; inField.className = "spm-input";
+    const inIcon = el("input", "", "width:3em;padding:2px 5px;font-size:13px"); inIcon.placeholder = "Ep"; inIcon.maxLength = 2; inIcon.className = "spm-input";
+    const inLabel = el("input", "", "width:6em;padding:2px 5px;font-size:13px"); inLabel.placeholder = "label"; inLabel.className = "spm-input";
     const msg = el("div", "", `color:${C.red};font-size:11px;padding-left:36px`);
     const addBtn = smallButton("Add", () => {
       const field = inField.value.trim(), icon = inIcon.value.trim(), label = inLabel.value.trim() || field;
@@ -999,7 +1006,7 @@
     const box = el("div");
     const row = el("label", "", "display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid #f0f3f5");
     row.dataset.key = "capacity";
-    const cap = el("input", "", "width:4em;padding:2px 6px;font-size:12px;text-align:right"); cap.type = "number"; cap.min = "1"; cap.step = "1";
+    const cap = el("input", "", "width:4em;padding:2px 6px;font-size:13px;text-align:right"); cap.type = "number"; cap.min = "1"; cap.step = "1";
     cap.className = "spm-input"; cap.value = String(capacity());
     cap.addEventListener("change", () => { const v = Number(cap.value); if (v > 0) setSetting("capacity", v); else cap.value = String(capacity()); });
     row.append(el("span", "Per person", "flex:1"), cap, el("span", "pts", `color:${C.muted}`),
@@ -1010,7 +1017,7 @@
     trow.dataset.key = "teamCapacity";
     const what = !team ? "shown on a single-sprint board" : team.why === "sprint" ? `from the sprint · ${team.cap} pts`
       : team.why === "estimate" ? `estimated · ${team.people} × ${capacity()} = ${team.cap} pts` : team.why === "selected" ? `${team.people} selected · ${team.cap} pts` : `one person · ${team.cap} pts`;
-    trow.append(el("span", "Team", "flex:1"), el("span", what, `color:${C.muted};font-size:12px`),
+    trow.append(el("span", "Team", "flex:1"), el("span", what, `color:${C.muted};font-size:13px`),
       infoDot("The sprint total and column totals are measured against the team's pooled capacity: the sprint record's capacity field, or an estimate of people × per-person capacity. With people selected in the board's filter, their capacities instead.", "Team"));
     box.append(row, trow);
     return box;
@@ -1020,14 +1027,14 @@
     const list = healthList(), problems = list.filter((x) => x.level === "problem");
     if (!list.length) return null;
     const box = el("div", "", problems.length
-      ? "margin:0 12px 8px;background:#fff4d6;border:1px solid #f0d58a;color:#6b4700;border-radius:5px;padding:5px 8px;font-size:12px"
-      : `margin:0 12px 8px;background:#f4f6f8;border:1px solid ${C.line};color:${C.muted};border-radius:5px;padding:5px 8px;font-size:12px`);
+      ? "margin:0 12px 8px;background:#fff4d6;border:1px solid #f0d58a;color:#6b4700;border-radius:5px;padding:8px 12px;font-size:13px"
+      : `margin:0 12px 8px;background:#f4f6f8;border:1px solid ${C.line};color:${C.muted};border-radius:5px;padding:8px 12px;font-size:13px`);
     box.className = "spm-health";
     const head = el("div", "", "display:flex;gap:6px;align-items:center");
     head.append(el("span", problems.length ? `⚠ ${problems.length} problem${problems.length === 1 ? "" : "s"} on this page` : `ℹ ${list.length} note${list.length === 1 ? "" : "s"} on this page`, "flex:1"));
     const details = el("div", "", "display:none;margin-top:5px");
     const toggle = smallButton("Details", () => { const open = details.style.display === "none"; details.style.display = open ? "block" : "none"; toggle.textContent = open ? "Hide" : "Details"; });
-    toggle.style.cssText = "border:0;background:none;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font-size:12px";
+    toggle.style.cssText = "border:0;background:none;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font-size:13px";
     head.append(toggle);
     for (const x of list) {
       const row = el("div", "", "display:flex;gap:6px;padding:2px 0;line-height:1.35");
@@ -1046,7 +1053,7 @@
   };
   // In the header of ⚙: the whole script on or off
   const scriptSwitch = (note) => {
-    const row = el("label", "", "display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;font-weight:600");
+    const row = el("label", "", "display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;font-weight:600");
     row.dataset.key = "scriptOn";
     row.title = OFF ? "Turn the script back on. Reloads the page." : "Off: plain ServiceNow everywhere, until you turn it back on here. Reloads the page.";
     const cb = el("input"); cb.type = "checkbox"; cb.className = "spm-switch"; cb.checked = !OFF;
@@ -1097,7 +1104,7 @@
       }
     };
     for (const t of TABS) {
-      const b = el("button", t.title, "border:0;background:none;padding:6px 0;font:600 13px inherit;cursor:pointer;border-bottom:2px solid transparent");
+      const b = el("button", t.title, `border:0;background:none;padding:6px 0;font:600 13px ${FONT};cursor:pointer;border-bottom:2px solid transparent`);
       b.type = "button";
       b.className = "spm-tab";
       b.dataset.tab = t.id;
@@ -1130,7 +1137,7 @@
       gear.textContent = "⚙";
       gear.title = "Sprint Plan Mode settings: choose what's shown";
       gear.style.cssText = `width:34px;height:34px;border-radius:50%;border:0;color:#fff;background:${C.navy};` +
-        `font:17px ${FONT};cursor:pointer;box-shadow:0 4px 14px rgba(3,45,66,.3)`;
+        `font:20px/1 ${FONT};cursor:pointer;box-shadow:0 4px 14px rgba(3,45,66,.3)`;
       gear.addEventListener("click", (e) => { if (e.isTrusted) openSettings(); });
       const btn = document.createElement("button");
       btn.id = "sn-spm-toggle-v2";
@@ -1311,7 +1318,7 @@
       n.appendChild(chip);
     }
     n.appendChild(mk(doc, "div", "Fill these in before saving, or mark them not needed. This never blocks saving.",
-      "font-size:12px;margin-top:2px"));
+      "font-size:13px;margin-top:2px"));
   };
 
   // A "Copy Story" button in the form header, next to Update (the real one is in a menu)
@@ -1998,7 +2005,7 @@
   const editPoints = (num, pill) => {
     const info = cardInfo[num];
     if (!info) return;
-    const input = mk(document, "input", "", "width:52px;font:12px inherit;padding:0 4px;border:1px solid #278efc;border-radius:3px");
+    const input = mk(document, "input", "", `width:52px;font:13px ${FONT};padding:0 4px;border:1px solid #278efc;border-radius:3px`);
     input.type = "number"; input.step = "any"; input.min = "0";
     input.value = info.points;
     stopCardEvents(input);
@@ -2119,7 +2126,7 @@
         stopCardEvents(tools);
         const pill = mk(document, "span", "", "position:relative;overflow:hidden;display:inline-block;min-width:3.8em;" +
           "text-align:center;border:1px solid color-mix(in srgb, currentColor 45%, transparent);border-radius:1em;" +
-          "padding:0 .6em .15em;font-size:1em;line-height:1.35;color:inherit;background:transparent;cursor:text;white-space:nowrap");
+          "padding:0 .6em .15em;font-size:13px;line-height:1.35;color:inherit;background:transparent;cursor:text;white-space:nowrap");
         pill.className = "spm-pts";
         pill.title = "Story points: double-click to edit";
         pill.addEventListener("dblclick", (e) => { e.preventDefault(); editPoints(num, pill); });
@@ -2173,7 +2180,7 @@
     miss.dataset.key = key;
     miss.replaceChildren(...list.map((m) => {
       const i = mk(document, "span", m.icon, "display:inline-flex;align-items:center;justify-content:center;" +
-        `width:1.65em;height:1.65em;border-radius:50%;background:${C.red};color:#fff;font:700 .68em ${FONT};cursor:help`);
+        `width:1.65em;height:1.65em;border-radius:50%;background:${C.red};color:#fff;font:700 11px ${FONT};cursor:help`);
       i.title = `Missing ${m.label}`;
       return i;
     }));
@@ -2269,8 +2276,8 @@
     hideNoteTip();
     document.querySelectorAll(".spm-note-tip").forEach((t) => t.remove());
     noteTipFor = anchor;
-    noteTip = mk(document, "div", "", "position:fixed;z-index:2147483647;max-width:24em;padding:6px 9px;background:#fff;color:" + C.text +
-      `;border:1px solid ${C.border};border-radius:4px;box-shadow:0 2px 8px rgba(3,45,66,.2);font:12px/1.4 ${FONT};` +
+    noteTip = mk(document, "div", "", "position:fixed;z-index:2147483647;max-width:24em;padding:8px 12px;background:#fff;color:" + C.text +
+      `;border:1px solid ${C.border};border-radius:4px;box-shadow:0 2px 8px rgba(3,45,66,.2);font:13px/1.4 ${FONT};` +
       "white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none");
     noteTip.className = "spm-ui spm-note-tip";
     noteTip.setAttribute("role", "tooltip");
@@ -3862,13 +3869,13 @@
         tabs.dataset.key = key;
         tabs.replaceChildren(...labels.map((l) => {
           const t = mk(document, "span", l.name, `flex:0 1 auto;min-width:1.4em;max-width:10em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;` +
-            `padding:.08em .55em;font-size:.75em;line-height:1.3;border:1px solid ${l.border || l.bg};border-top:0;` +
+            `padding:.08em .55em;font-size:11px;line-height:1.3;border:1px solid ${l.border || l.bg};border-top:0;` +
             `border-radius:0 0 .4em .4em;background:${l.bg};color:${inkOn(l.bg)}`);
           t.className = "spm-sk-tab";
           t.style.setProperty("--spm-lc", l.bg);
           t.title = l.name;
           return t;
-        }), ...(more ? [Object.assign(mk(document, "span", more, "flex:0 0 auto;padding:.08em .45em;font-size:.75em;line-height:1.3;" +
+        }), ...(more ? [Object.assign(mk(document, "span", more, "flex:0 0 auto;padding:.08em .45em;font-size:11px;line-height:1.3;" +
           "border:1px solid currentColor;border-top:0;border-radius:0 0 .4em .4em;opacity:.75"), { className: "spm-sk-tab spm-sk-tab-more" })] : []));
       }
       card.classList.add("spm-sk-tabbed");
@@ -3903,7 +3910,7 @@
         const shown = Math.min(total, 12);
         ck.replaceChildren(...list.slice(0, shown).map((it, i) => {
           const box = mk(document, "span", it.done ? "✓" : "", "display:inline-flex;align-items:center;justify-content:center;" +
-            "width:1.05em;height:1.05em;border:1.5px solid currentColor;border-radius:.18em;font-size:.95em;line-height:1;cursor:help;" +
+            "width:1.05em;height:1.05em;border:1.5px solid currentColor;border-radius:.18em;font-size:13px;line-height:1;cursor:help;" +
             (all ? `background:${C.copy};border-color:${C.copy};color:#fff` : "opacity:.8"));
           box.className = it.done ? "spm-sk-box spm-sk-done" : "spm-sk-box";
           box.title = (it.name || `Checklist item ${i + 1} of ${total}`) + (it.done ? " (done)" : "");
@@ -3937,13 +3944,13 @@
         // Slim pills: as tall as the (reduced) avatar, with light borders
         const pill = mk(document, "span", "", "position:relative;display:inline-flex;align-items:center;align-self:stretch;min-width:3em;" +
           "justify-content:center;border:1px solid color-mix(in srgb, currentColor 25%, transparent);border-radius:1em;" +
-          "padding:0 .5em;font-size:.9em;color:inherit;cursor:text;white-space:nowrap");
+          "padding:0 .5em;font-size:13px;color:inherit;cursor:text;white-space:nowrap");
         pill.className = "spm-pts spm-sk-pts";
         pill.dataset.noBar = "1";
         stopCardEvents(pill);
         pill.addEventListener("dblclick", (e) => { e.preventDefault(); editPoints(num, pill); });
         // Work notes: [comment bubble with the count] [age], in one pill as tall as the avatar|points pill
-        const act = mk(document, "span", "", "display:none;align-items:center;align-self:stretch;gap:.35em;padding:0 .5em;font-size:.9em;" +
+        const act = mk(document, "span", "", "display:none;align-items:center;align-self:stretch;gap:.35em;padding:0 .5em;font-size:13px;" +
           "border:1px solid color-mix(in srgb, currentColor 25%, transparent);border-radius:1em;white-space:nowrap;cursor:help");
         act.className = "spm-sk-activity";
         hoverTip(act, () => showNoteTip(act, foot.dataset.num));   // the last work note
@@ -4146,7 +4153,7 @@
           const keep = rmiss.querySelector(".spm-sk-projicon");
           rmiss.replaceChildren(...list.map((m) => Object.assign(mk(document, "span", m.icon,
             `display:inline-flex;align-items:center;justify-content:center;min-width:1.25em;height:1.25em;padding:0 .2em;border-radius:.25em;` +
-            `background:${C.red};color:#fff;font:700 .62em ${FONT};letter-spacing:.02em;cursor:help`), { title: `Missing ${m.label}` })));
+            `background:${C.red};color:#fff;font:700 11px ${FONT};letter-spacing:.02em;cursor:help`), { title: `Missing ${m.label}` })));
           if (keep) rmiss.append(keep);
           rmiss.title = list.length ? `Missing ${list.map((m) => m.label).join(", ")}` : "";
         }
@@ -4216,7 +4223,7 @@
       el.className = `spm-ui spm-card-sub ${cls}`;
       after.after(el);
     }
-    const css = `color:${color};font-size:.85em;font-weight:400;line-height:1.3;margin-top:.15em;` +
+    const css = `color:${color};font-size:13px;font-weight:400;line-height:1.3;margin-top:.15em;` +
       "white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
     if (el.dataset.css !== css) { el.style.cssText = css; el.dataset.css = css; }
     if (el.textContent !== text) el.textContent = text;
@@ -4270,7 +4277,7 @@
   };
   const pillCss = () => {
     const s = cardSurface();
-    return `display:inline-block;background:${s.bg};color:${s.color};font:600 .85em ${s.font};line-height:1.35;` +
+    return `display:inline-block;background:${s.bg};color:${s.color};font:600 13px ${s.font};line-height:1.35;` +
       `padding:.08em .7em;border-radius:1em;box-shadow:0 0 0 1px color-mix(in srgb, ${s.color} 18%, transparent);white-space:nowrap`;
   };
   // Metric rail: the totals as square boxes like the cards' points column (bold number over a
@@ -4279,7 +4286,7 @@
   const boxCss = (vertical) => {
     const s = cardSurface();
     return `display:inline-flex;${vertical ? "flex-direction:column;align-items:center;justify-content:center;gap:1px" : "align-items:baseline;gap:.3em"};` +
-      `background:${s.bg};color:${s.color};font:700 .95em ${s.font};line-height:1.1;padding:.2em .45em;border-radius:3px;` +
+      `background:${s.bg};color:${s.color};font:700 13px ${s.font};line-height:1.1;padding:.2em .45em;border-radius:3px;` +
       `box-shadow:0 0 0 1px color-mix(in srgb, ${s.color} 18%, transparent);white-space:nowrap;box-sizing:border-box`;
   };
   const styleIf = (n, css) => { if (n.dataset.css !== css) { n.style.cssText = css; n.dataset.css = css; } };
@@ -4290,7 +4297,7 @@
         pill.dataset.key = key;
         pill.replaceChildren(...(kind === "cell" ? [] : [mk(document, "span", "Σ", "font-weight:600;opacity:.7")]),
           Object.assign(mk(document, "span", String(r)), { className: "spm-n" }),
-          Object.assign(mk(document, "span", unit(r).toUpperCase(), "font-size:.62em;font-weight:600;letter-spacing:.07em;opacity:.75"), { className: "spm-u" }));
+          Object.assign(mk(document, "span", unit(r).toUpperCase(), "font-size:11px;font-weight:600;letter-spacing:.07em;opacity:.75"), { className: "spm-u" }));
       }
     } else {
       const text = `${kind === "cell" ? "" : "Σ "}${fmtTotal(value)}`;
@@ -4375,8 +4382,8 @@
         "gap:.18em;border-left:1px solid color-mix(in srgb, currentColor 30%, transparent);line-height:1;color:inherit;pointer-events:auto");
       box.className = "spm-ui spm-total spm-total-colbox";
       stopCardEvents(box);
-      box.append(Object.assign(mk(document, "span", "", "font-size:1.3em;font-weight:700"), { className: "spm-n" }),
-        Object.assign(mk(document, "span", "", "font-size:.62em;text-transform:uppercase;letter-spacing:.07em;opacity:.8"), { className: "spm-u" }),
+      box.append(Object.assign(mk(document, "span", "", "font-size:14px;font-weight:700"), { className: "spm-n" }),
+        Object.assign(mk(document, "span", "", "font-size:11px;text-transform:uppercase;letter-spacing:.07em;opacity:.8"), { className: "spm-u" }),
         Object.assign(mk(document, "span", "", "position:relative;display:block;width:1.8em;height:.24em;border-radius:.12em;overflow:hidden;" +
           "background:color-mix(in srgb, currentColor 25%, transparent)"), { className: "spm-colbox-bar" }));
       box.lastChild.append(mk(document, "span", "", "position:absolute;left:0;top:0;bottom:0"));
@@ -4614,7 +4621,7 @@
         const pct = Math.round((total / cap) * 100);
         let badge = chip.querySelector(".spm-ring-pct");
         if (total > cap) {
-          if (!badge) { badge = mk(document, "span", "", `margin-left:.35em;color:${C.red};font-weight:700;font-size:.8em`); badge.className = "spm-ui spm-ring-pct"; nameEl.after(badge); }
+          if (!badge) { badge = mk(document, "span", "", `margin-left:.35em;color:${C.red};font-weight:700;font-size:11px`); badge.className = "spm-ui spm-ring-pct"; nameEl.after(badge); }
           badge.textContent = `${pct}%`;
         } else badge?.remove();
         const r = (v) => Math.round(v * 10) / 10;
@@ -4659,8 +4666,8 @@
     if (!box) {
       box = mk(document, inline ? "span" : "div", "", inline
         ? "display:inline-flex;align-items:center;gap:.6em;margin-left:1.2em;padding-left:1em;vertical-align:middle;white-space:nowrap;" +
-          "border-left:1px solid color-mix(in srgb, currentColor 22%, transparent);font-size:.72em;font-weight:400;line-height:1.3"
-        : "display:flex;align-items:center;gap:.6em;padding:.35em .6em;font-size:.95em;white-space:nowrap");
+          "border-left:1px solid color-mix(in srgb, currentColor 22%, transparent);font-size:13px;font-weight:400;line-height:1.3"
+        : "display:flex;align-items:center;gap:.6em;padding:.35em .6em;font-size:13px;white-space:nowrap");
       box.className = "spm-ui spm-sprint-total";
       box.dataset.inline = String(inline);
       box.setAttribute("role", "status");
@@ -4680,7 +4687,7 @@
     const key = `${stories.length}|${pts}|${cap}|${hidden}|${silent}|${tc.why}`;
     if (box.dataset.key === key) return;
     box.dataset.key = key;
-    const big = (t) => mk(document, "b", t, "font-size:1.25em;font-weight:700");
+    const big = (t) => mk(document, "b", t, "font-size:14px;font-weight:700");
     const muted = (t) => mk(document, "span", t, "opacity:.65");
     const bar = mk(document, "span", "", "position:relative;display:inline-block;width:7em;height:.42em;border-radius:.21em;overflow:hidden;" +
       "background:color-mix(in srgb, currentColor 15%, transparent)");

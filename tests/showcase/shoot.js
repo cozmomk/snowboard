@@ -265,6 +265,28 @@ const pictures = {
       await h.wait(500);
       await h.page.screenshot({ path: file, clip: { x: 0, y: 78, width: 1312, height: on ? 1102 : 610 } });
     } finally { await h.close(); }
+  },
+  // the planning queue has no "before": only the script has it
+  async plan(on, file) {
+    if (!on) return false;
+    const h = await open(on, { width: 1312, height: 800 });
+    try {
+      await ready(h, on);
+      await h.turnOn();
+      await h.page.click("#sn-spm-plan-btn");
+      const step = async (t) => h.until(() => h.board().evaluate((x) => document.querySelector(".spm-pl-title")?.value === x, t), 8000, t);
+      await step("Room photos in search");
+      await h.board().click("#sn-spm-plan .spm-pl-foot button:nth-of-type(2)");
+      while (!/Book a desk/.test(await h.board().evaluate(() => document.querySelector(".spm-pl-title")?.value || ""))) {
+        await h.board().click("#sn-spm-plan .spm-pl-foot button:nth-of-type(2)");
+        await h.wait(400);
+      }
+      await h.board().fill("[aria-label='Points, copy']", "5");
+      await h.board().fill("[aria-label='Points, original']", "3");
+      await h.board().fill("#sn-spm-plan textarea", "Map and desk picker done. Double bookings move to the next sprint.");
+      await h.wait(400);
+      await (await h.board().$(".spm-pl-box")).screenshot({ path: file });
+    } finally { await h.close(); }
   }
 };
 
@@ -274,7 +296,7 @@ const pictures = {
     if (!name.includes(only)) continue;
     for (const on of [false, true]) {
       const file = path.join(OUT, `${name}-${on ? "after" : "before"}.png`);
-      await take(on, file);
+      if (await take(on, file) === false) continue;
       console.log(path.relative(process.cwd(), file));
     }
   }

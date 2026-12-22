@@ -13,7 +13,7 @@ module.exports = async (check) => {
     await h.page.click("#sn-spm-gear");
     await h.until(() => h.page.evaluate(() => !!document.getElementById("sn-spm-settings")), 3000, "panel");
     const tabs = await h.page.evaluate(() => [...document.querySelectorAll("#sn-spm-settings .spm-tab")].map((t) => t.textContent));
-    check("four tabs: Cards, Totals, Card view, Rollover", tabs.join() === "Cards,Totals,Card view,Rollover", tabs);
+    check("five tabs: Cards, Totals, Card view, Rollover, Plan", tabs.join() === "Cards,Totals,Card view,Rollover,Plan", tabs);
     const want = { cards: ["cardStyle", "points", "sizeBar", "enhTitle", "projectOnCards", "checklists", "rollover", "wrapTitle", "wrapNote", "ageColors", "missing"],
       totals: ["totals", "sprintTotal", "capacityRings", "capacity", "teamCapacity"], view: ["cvOn", "cvFacts", "cvDetails", "cvSplit"], rollover: ["sideBySide", "condensed"] };
     const got = {};

@@ -412,12 +412,23 @@ function attach(page, db, log) {
       // db.dropFields: fields the instance doesn't return (renamed, removed, or no access)
       return json(nums.filter((n) => db[n] && !db[n].deleted).map((n) => { const r = row(n, db[n]); for (const f of db.dropFields || []) delete r[f]; return r; }));
     }
+    // The planning queue: creating the copy, with everything in one POST (db.createDenied: refused)
+    if (p === "/api/now/table/rm_story" && req.method() === "POST") {
+      const b = JSON.parse(req.postData() || "{}");
+      (log.creates = log.creates || []).push(b);
+      if (db.createDenied) return route.fulfill({ status: 403, contentType: "application/json", body: '{"error":{"message":"denied"}}' });
+      const num = `STRY000${next++}`;
+      db[num] = { sd: b.short_description, state: b.state, pts: b.story_points, sprint: b.sprint, theme: b.theme, product: b.product, project: b.project, enhancement: b.enhancement, copyOf: "queue" };
+      return route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ result: { sys_id: `${num}_id`, number: num, state: b.state } }) });
+    }
     if (p.startsWith("/api/now/table/rm_story/")) {
       const n = p.split("/").pop().replace("_id", "");
       if (!db[n] || db[n].deleted) return json(null, 404);
       if (req.method() === "PATCH") {
         const body = JSON.parse(req.postData() || "{}");
+        if (db.patchDenied) return route.fulfill({ status: 403, contentType: "application/json", body: '{"error":{"message":"denied"}}' });
         log.patches.push({ n, body });
+        db[n].mod = (db[n].mod || 0) + 1;
         if (body.story_points !== undefined) db[n].pts = body.story_points;
         const names = { U1: "Kim Kay", U2: "Ann Lee", U7: "Rob Briggs" };
         for (const [k, v] of Object.entries(body)) if (!["story_points", "work_notes"].includes(k))
@@ -469,6 +480,12 @@ function attach(page, db, log) {
         return json({ work_notes: db[n].journal ? "2026-02-02 09:15:00 - Kim Kay (Work notes (Internal Only))\nVendor confirmed the date.\nSecond line.\n\n2026-01-20 11:00:00 - Ann Lee (Work notes (Internal Only))\nOlder note\n\n" : "" });
       }
       const r = row(n, db[n]);
+      if (!u.searchParams.get("sysparm_fields")) {   // the whole record (the planning queue)
+        const x = db[n], uv = x.uv || {};
+        Object.assign(r, { short_description: allField(x.sd), description: allField(x.desc !== undefined ? x.desc : "details"), acceptance_criteria: allField(x.ac || "<p>Works</p>"),
+          assignment_group: allField("G", "Business Applications"), release: allField(""), blocked: allField("false"), sys_mod_count: allField(String(x.mod || 0)), work_notes: allField(""), top_task: allField(`${n}_id`), u_team: allField("BA") });
+        for (const [k, w] of Object.entries(uv)) r[k] = allField(w.v, w.d);
+      }
       return json(u.searchParams.get("sysparm_display_value") === "all" ? r : flat(r));
     }
     // Work-note counts: the Aggregate API, or the Table API when that's refused (db.statsDenied)
@@ -520,6 +537,16 @@ function attach(page, db, log) {
       return json({});
     }
     if (p === "/api/now/table/rm_sprint/S1") return json(db.sprintCapacity ? { ...SPRINTS.S1, number: "SPRNT0010001", capacity: String(db.sprintCapacity) } : SPRINTS.S1);
+    // the board's own sprints, by id (the planning queue); db.sprints: more or other sprints
+    if (p === "/api/now/table/rm_sprint" && /^sys_idIN/.test(u.searchParams.get("sysparm_query") || "")) {
+      const ids = u.searchParams.get("sysparm_query").slice(8).split("^")[0].split(",");
+      return json(Object.values({ ...SPRINTS, ...db.sprints }).filter((s) => ids.includes(s.sys_id)).sort((a, b) => a.start_date < b.start_date ? -1 : 1)
+        .map((s) => ({ state: allField("x", ""), ...Object.fromEntries(Object.entries(s).map(([k, v]) => [k, allField(v)])) })));
+    }
+    if (p === "/api/now/table/rm_sprint" && u.searchParams.get("sysparm_limit") === "12") {
+      const after = (/start_date>([^^]+)/.exec(u.searchParams.get("sysparm_query") || "") || [])[1] || "";
+      return json(Object.values({ ...SPRINTS, ...db.sprints }).filter((s) => s.start_date > after).sort((a, b) => a.start_date < b.start_date ? -1 : 1));
+    }
     if (p === "/api/now/table/rm_sprint") return json([SPRINTS.S2]);
     if (p.startsWith("/api/now/table/rm_enhancement/")) return json(ENHANCEMENTS[p.split("/").pop()] || {});
     return route.fulfill({ status: 404, body: "not mocked: " + p });

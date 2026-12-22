@@ -16,7 +16,7 @@ module.exports = async (check) => {
     await h.until(async () => (await ours()) > 5, 8000, "the script's parts");
     await h.page.click("#sn-spm-gear");
     const p1 = await panel();
-    check("⚙ starts with Script on, switched on", p1.on && p1.first === "scriptOn" && p1.tabs === 4, p1);
+    check("⚙ starts with Script on, switched on", p1.on && p1.first === "scriptOn" && p1.tabs === 5, p1);
 
     await h.page.evaluate(() => { window.beforeReload = true; });
     await h.page.click("#sn-spm-settings [data-key='scriptOn'] input");

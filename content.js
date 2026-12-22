@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.53.0";
+  const VERSION = "3.54.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -106,7 +106,7 @@
   };
   // One feature failing must not stop the others: each runs on its own, and a failure is reported once
   const FEATURE_NAMES = { boardCards: "Board cards (badges, icons, card styles)", boardTotals: "Point totals, sprint total and capacity rings",
-    processForm: "Story form helpers", copyStep: "The rollover steps", toggle: "The Sprint Plan Mode button" };
+    plan: "The planning queue", processForm: "Story form helpers", copyStep: "The rollover steps", toggle: "The Sprint Plan Mode button" };
   const safely = (name, fn) => {
     try { fn(); } catch (err) {
       warnOnce(`crash-${name}`, `${FEATURE_NAMES[name] || name} stopped working: ${err && err.message}. The rest keeps running`);
@@ -231,6 +231,13 @@
     { section: "form", key: "sideBySide", label: "Side-by-side copy and original", hint: "Two popups while rolling a story over", def: true },
     { section: "form", key: "condensed", label: "Condensed story form", hint: "Main fields only (Show all fields still works)", def: true }
   ];
+  // The planning queue's fields: [field, label, shown side by side ("each") or once for both, on by default]
+  const PLAN_FIELDS = [["state", "State", "each", true], ["story_points", "Points", "each", true], ["sprint", "Sprint", "each", true],
+    ["assigned_to", "Assigned to", "each"], ["enhancement", "Enhancement", "both"], ["epic", "Epic", "both"], ["project", "Project", "both"],
+    ["theme", "Theme", "both"], ["product", "Product", "both"], ["release", "Release", "both"], ["description", "Description", "both"], ["acceptance_criteria", "Acceptance criteria", "both"]];
+  SETTINGS.push(...PLAN_FIELDS.map(([f, label, , on]) => ({ section: "plan", key: `plan_${f}`, label, def: !!on })),
+    { section: "plan", key: "planOneNote", label: "One comment for both", hint: "The planning queue's comment is added to the copy and the original. Off: a box for each", def: true });
+  const planKeysList = () => [...PLAN_FIELDS.map(([f]) => `plan_${f}`), "planOneNote"];
   let settingsCache = null, settingsAt = 0;
   const settings = () => {
     if (!settingsCache || Date.now() - settingsAt > 400) {
@@ -906,7 +913,8 @@
     { id: "cards", title: "Cards", groups: [["Card style", ["cardStyle"]], ["On every card", ["points", "sizeBar", "enhTitle", "projectOnCards", "checklists", "rollover"]], ["Text", ["wrapTitle", "wrapNote", "ageColors"]], ["", ["missing"]]] },
     { id: "totals", title: "Totals", groups: [["On the board", ["totals", "sprintTotal", "capacityRings"]], ["Capacity", ["@capacity"]]] },
     { id: "view", title: "Card view", groups: [["", ["cvOn"]], ["When you open a card", ["cvFacts", "cvDetails", "cvSplit"]]] },
-    { id: "rollover", title: "Rollover", groups: [["While rolling a story over", ["sideBySide", "condensed"]]] }
+    { id: "rollover", title: "Rollover", groups: [["While rolling a story over", ["sideBySide", "condensed"]]] },
+    { id: "plan", title: "Plan", groups: [["Fields in the planning queue", PLAN_FIELDS.map(([f]) => `plan_${f}`)], ["Comment", ["planOneNote"]]] }
   ];
   const STYLE_PREVIEW = { none: [[5, 4], [11, 4]], quiet: [[4, 20], [9, 4], [15, 12]], metric: [[5, 15], [11, 15]] };
   const KEY_TAB = "sn_spm_settings_tab";
@@ -4969,6 +4977,500 @@
     }
   };
 
+  // ---- Plan the sprint: a queue of the sprint's unfinished stories ---------------------------
+  // One story at a time, in a small dialog over the board: the copy that closes in this sprint on
+  // the left, the original that moves on at the right, one title and one comment over both. Nothing
+  // is written until Submit. Then the copy (if there is one) is created already filled in and
+  // Complete, the original is changed, and the next story loads. "Only move" makes no copy at all,
+  // for a story nobody worked on.
+  // The copy is a new record with the fields below, as Copy Story leaves them on the live form
+  // (Copy Story itself can't wait for Submit: it saves a draft copy as soon as it's clicked).
+  const PLAN_COPY_FIELDS = ["description", "acceptance_criteria", "sprint", "story_points", "assigned_to", "assignment_group", "release",
+    "enhancement", "epic", "project", "project_phase", "theme", "product", "demand", "defect", "classification", "priority"];
+  const PLAN_KINDS = { state: "choice", story_points: "number", sprint: "sprint", description: "text", acceptance_criteria: "html" };   // the rest: ref
+  const plan = { open: false, at: 0, queue: [], drafts: {}, recs: {}, results: {}, info: {}, stories: [], sprints: [], next: {}, sprint: "", busy: false, msg: "", sig: "" };
+  const planRoot = () => document.getElementById("sn-spm-plan");
+  const px = (tag, cls, text) => { const n = mk(document, tag, text); if (cls) n.className = cls; return n; };
+  const planFieldOn = (f) => !!settings()[`plan_${f}`];
+  const planCurrent = () => plan.queue[plan.at];
+  const ensurePlanStyles = () => {
+    if (document.getElementById("sn-spm-plan-style")) return;
+    const css = mk(document, "style");
+    css.id = "sn-spm-plan-style";
+    css.textContent = `
+      #sn-spm-plan{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(3,45,66,.45);font-size:14px}
+      #sn-spm-plan .spm-pl-box{outline:0;display:flex;flex-direction:column;width:760px;max-width:100%;max-height:100%;background:#fff;color:${C.text};border-radius:8px;box-shadow:0 12px 40px rgba(3,45,66,.35);overflow:hidden}
+      #sn-spm-plan button,#sn-spm-plan input,#sn-spm-plan select,#sn-spm-plan textarea{font-family:inherit;font-size:14px;margin:0}
+      #sn-spm-plan button.spm-btn,#sn-spm-plan .spm-pl-head select{font-size:13px}
+      /* fields: light grey under the pointer, white with the accent border while editing */
+      #sn-spm-plan .spm-input{border-radius:4px}#sn-spm-plan .spm-input:hover:not(:disabled):not(:focus){background:#f4f6f8}
+      #sn-spm-plan .spm-input:focus{background:#fff;border-color:#278efc}
+      #sn-spm-plan :is(button,select,a,input):focus-visible{outline:2px solid #278efc;outline-offset:1px}
+      .spm-pl-head{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid ${C.line};font-size:13px}
+      .spm-pl-head select{width:auto;max-width:240px}
+      .spm-pl-count{margin-left:auto;color:${C.muted};white-space:nowrap}
+      .spm-pl-bar{height:3px;background:${C.line}}.spm-pl-bar > span{display:block;height:100%;background:${C.copy}}
+      .spm-pl-body{padding:16px;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
+      .spm-pl-body > *{flex:0 0 auto}
+      .spm-pl-meta{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:${C.muted}}.spm-pl-meta a{color:${C.original}}
+      #sn-spm-plan input.spm-pl-title{font-size:20px;padding:4px 8px}
+      .spm-pl-mode{display:flex;border:1px solid ${C.border};border-radius:6px;overflow:hidden}
+      .spm-pl-mode label{flex:1;padding:8px 12px;cursor:pointer;margin:0;font-weight:400}.spm-pl-mode label + label{border-left:1px solid ${C.border}}
+      .spm-pl-mode label.spm-on{background:#e8f1fb;color:${C.original};font-weight:600}.spm-pl-mode label:focus-within{outline:2px solid #278efc;outline-offset:-2px}
+      .spm-pl-grid{display:grid;grid-template-columns:96px minmax(0,1fr) minmax(0,1fr);gap:8px 12px;align-items:center}
+      .spm-pl-grid.spm-pl-one{grid-template-columns:96px minmax(0,1fr)}
+      .spm-pl-col{font-size:13px;color:${C.muted};border-bottom:2px solid;padding-bottom:4px;align-self:end}
+      .spm-pl-col b{display:block;font-size:14px}.spm-pl-col.spm-copy{border-color:${C.copy}}.spm-pl-col.spm-copy b{color:${C.copy}}
+      .spm-pl-col.spm-orig{border-color:${C.original}}.spm-pl-col.spm-orig b{color:${C.original}}
+      .spm-pl-k{font-size:13px;color:${C.muted}}.spm-pl-wide{grid-column:2 / -1}
+      .spm-pl-ref{position:relative}.spm-pl-opts{position:absolute;left:0;right:0;top:100%;z-index:2;background:#fff;border:1px solid ${C.border};border-radius:4px;box-shadow:0 6px 18px rgba(3,45,66,.2);max-height:200px;overflow-y:auto}
+      .spm-pl-opts:empty{display:none}.spm-pl-opts div{padding:4px 8px;cursor:pointer;font-size:13px}.spm-pl-opts div.spm-on,.spm-pl-opts div[role=option]:hover{background:#e8f1fb}
+      .spm-pl-notes{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}.spm-pl-notes.spm-pl-two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+      .spm-pl-notes label{display:block;font-size:13px;font-weight:400;color:${C.muted};margin:0}.spm-pl-notes textarea{margin-top:4px !important}
+      .spm-pl-msg{font-size:13px;padding:8px 12px;border-radius:4px;background:#fff4d6;color:#6b4700}.spm-pl-msg.spm-bad{background:#fdecea;color:#7f1d1d}
+      .spm-pl-foot{display:flex;align-items:center;gap:8px;padding:12px 16px;border-top:1px solid ${C.line}}
+      .spm-pl-last{flex:1;min-width:0;font-size:13px;color:${C.muted}}.spm-pl-last a,.spm-pl-list a{color:${C.original}}
+      #sn-spm-plan button.spm-pl-go{background:${C.copy};border-color:${C.copy};color:#fff;font-weight:600;padding:6px 16px}
+      #sn-spm-plan button:disabled{opacity:.55;cursor:default}
+      .spm-pl-list{margin:0;padding:0;list-style:none;font-size:13px}.spm-pl-list li{display:flex;gap:8px;padding:6px 0;border-top:1px solid ${C.line}}.spm-pl-list span:nth-child(2){flex:1}
+      .spm-pl-fields{flex:0 0 auto;padding:8px 16px;border-bottom:1px solid ${C.line};background:#f7f9fa;font-size:13px;display:grid;grid-template-columns:1fr 1fr;gap:0 24px;max-height:40vh;overflow-y:auto}
+      .spm-pl-fields label{margin:0;font-weight:400}`;
+    document.head.appendChild(css);
+  };
+  // Every sprint on the board that still has unfinished stories, in date order, and which one to
+  // plan: the one ServiceNow calls Current, else by date. A sprint that started less than two days
+  // ago gives way to the one before it, whose leftovers are what planning day is about.
+  const planStories = () => {
+    const seen = new Set();
+    return findCards().filter(({ num, card }) => {
+      const i = cardInfo[num];
+      if (!i || !i.sprint || seen.has(num) || !isShown(card) || CFG.noRolloverStates.test(i.stateLabel || "") || isCopyCard(card)) return false;
+      return seen.add(num);
+    }).map(({ num }) => num);
+  };
+  const planPickSprint = (list, now = Date.now()) => {
+    const live = list.find((s) => /^(current|active)$/i.test(s.state));
+    if (live) return live.id;
+    const started = list.filter((s) => s.start && s.start <= now).reverse();
+    const pick = started[0] && started[1] && now - started[0].start < 2 * 864e5 ? started[1] : started[0];
+    return (pick || list[0] || {}).id || "";
+  };
+  const planLoadSprints = async (nums) => {
+    const ids = [...new Set(nums.map((n) => plan.info[n].sprint))].filter((id) => /^\w+$/.test(id));
+    if (!ids.length) return [];
+    const rows = await api(`/api/now/table/rm_sprint?sysparm_query=${encodeURIComponent(`sys_idIN${ids.join(",")}^ORDERBYstart_date`)}` +
+      "&sysparm_fields=sys_id,short_description,start_date,state,assignment_group&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=100");
+    return (rows || []).map((r) => ({ id: uvVal(r.sys_id), name: uvDisp(r.short_description), startRaw: uvVal(r.start_date), start: parseUtc(uvVal(r.start_date)),
+      state: uvDisp(r.state), group: uvVal(r.assignment_group) })).filter((s) => ids.includes(s.id));
+  };
+  // The sprints after this one for the same group, soonest first: the first is the default
+  const planLoadNext = async (s) => {
+    if (!s || !s.startRaw) return [];
+    const q = `${/^\w+$/.test(s.group) ? `assignment_group=${s.group}^` : ""}start_date>${s.startRaw}^ORDERBYstart_date`;
+    const rows = await api(`/api/now/table/rm_sprint?sysparm_query=${encodeURIComponent(q)}&sysparm_fields=sys_id,short_description&sysparm_limit=12`);
+    return (rows || []).map((r) => ({ id: r.sys_id, name: r.short_description }));
+  };
+  // links: also what its linked records are called, for the fields' names and hovers (nice to have: a refusal shows ServiceNow's own display value)
+  const planLoadRec = async (num, links) => {
+    const url = `/api/now/table/${CFG.table}/${plan.info[num].id}?sysparm_display_value=all&sysparm_exclude_reference_link=true`;
+    const [rec, names] = await Promise.all([api(url), links ? api(`${url}&sysparm_fields=${UV_LINK_FIELDS.join(",")}`).catch(() => null) : null]);
+    if (!rec || !uvVal(rec.number)) throw new Error("the story didn't come back");
+    return { ...names, ...rec };
+  };
+  const planClosed = () => {
+    const ch = Array.isArray(uvChoices.state) ? uvChoices.state : [];
+    for (const label of CFG.closedStateLabels) { const c = ch.find((x) => x.label.trim().toLowerCase() === label); if (c) return c.value; }
+    return "";
+  };
+  // What will be written, kept per story while the page is open, so closing the dialog or going
+  // back loses nothing
+  const planDraft = (num) => {
+    const rec = plan.recs[num], was = plan.drafts[num], mod = uvVal(rec.sys_mod_count);
+    if (was && was.mod === mod) return was;   // (changed by someone since: start from the latest values, below)
+    const next = (plan.next[plan.sprint] || [])[0];
+    const side = (over) => ({ state: uvVal(rec.state), story_points: uvVal(rec.story_points), assigned_to: uvVal(rec.assigned_to), ...over });
+    const shared = {};
+    for (const [f, , where] of PLAN_FIELDS) if (where === "both") shared[f] = f === "acceptance_criteria" ? htmlToText(uvVal(rec[f])) : uvVal(rec[f]);
+    // Not started yet, or copied already: nothing to claim in this sprint, so no copy unless asked for
+    const copy = !CFG.toDoStates.test(uvDisp(rec.state)) && !copiedAt(num);
+    return (plan.drafts[num] = { mod, copyMode: copy, title: uvVal(rec.short_description), shared, base: { ...shared }, names: {}, note: "", copyNote: "", pointsTouched: false,
+      copy: side({ state: planClosed(), sprint: uvVal(rec.sprint) }), orig: side({ sprint: next ? next.id : "" }),
+      ...(was ? { copyMode: was.copyMode, note: was.note, copyNote: was.copyNote, made: was.made, dirty: true } : {}), ...(was && was.made ? { copy: was.copy } : {}) });
+  };
+  // Only what differs from the story as it was read; the note goes along when there is one
+  const planChanges = (d, rec) => {
+    const out = {};
+    if (d.title.trim() !== uvVal(rec.short_description)) out.short_description = d.title.trim();
+    for (const f of ["state", "story_points", "sprint", "assigned_to"]) if (d.orig[f] !== uvVal(rec[f])) out[f] = d.orig[f];
+    for (const f of Object.keys(d.shared)) if (d.shared[f] !== d.base[f]) out[f] = f === "acceptance_criteria" ? textToHtml(d.shared[f]) : d.shared[f];
+    if (d.note.trim()) out[CFG.notesField] = d.note.trim();
+    return out;
+  };
+  const planCopyBody = (d, rec) => {
+    const out = {};
+    for (const f of [...PLAN_COPY_FIELDS, ...Object.keys(rec).filter((k) => /^u_\w+$/.test(k))]) if (uvVal(rec[f])) out[f] = uvVal(rec[f]);
+    for (const f of Object.keys(d.shared)) if (d.shared[f] !== d.base[f]) out[f] = f === "acceptance_criteria" ? textToHtml(d.shared[f]) : d.shared[f];
+    Object.assign(out, d.copy, { short_description: d.title.trim() });
+    const note = (settings().planOneNote ? d.note : d.copyNote).trim();
+    if (note) out[CFG.notesField] = note;
+    return out;
+  };
+  const planCreateCopy = async (body) => {
+    const r = await fetch(`/api/now/table/${CFG.table}?sysparm_fields=sys_id,number,state&sysparm_exclude_reference_link=true`, {
+      method: "POST", credentials: "same-origin",
+      headers: { Accept: "application/json", "Content-Type": "application/json", "X-UserToken": W.g_ck || "" }, body: JSON.stringify(body)
+    });
+    if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { refused: true });
+    return (await r.json()).result;
+  };
+  const planSprintName = (id) => {
+    const s = [...plan.sprints, ...(plan.next[plan.sprint] || [])].find((x) => x.id === id);
+    return s ? s.name : "no sprint";
+  };
+  const planSubmit = async () => {
+    const num = planCurrent(), d = plan.drafts[num];
+    if (!num || !d || plan.busy || plan.results[num]) return;
+    const say = (text, bad) => { plan.msg = text; plan.bad = !!bad; };
+    if (!d.title.trim()) { say("The story needs a title.", true); planDraw(); return; }
+    if (!d.orig.sprint && !d.noSprintOk) { d.noSprintOk = true; say("No sprint is picked for the original. Pick one, or submit again to leave it without a sprint.", true); planDraw(); return; }
+    const withCopy = d.copyMode && !d.made;
+    if (withCopy && !d.copy.state) { say("The copy's closed state couldn't be found. Pick its State, or choose Only move.", true); planDraw(); return; }
+    if (!withCopy && !d.made && !Object.keys(planChanges(d, plan.recs[num])).length) { say("Nothing would change. Use Skip to leave the story as it is.", true); planDraw(); return; }
+    plan.busy = true; say(""); planDraw();
+    let moved = false;
+    try {
+      // someone else changed it since it was read: show that, and let the next Submit go ahead
+      const fresh = await planLoadRec(num);
+      if (uvVal(fresh.sys_mod_count) !== d.mod) {
+        plan.recs[num] = await planLoadRec(num, true);
+        say("This story was changed by someone while it was open here. Nothing was saved. The latest values are loaded and your comment is kept: check them, then submit again.", true);
+        return;
+      }
+      if (withCopy) {
+        try { d.made = await planCreateCopy(planCopyBody(d, fresh)); } catch (err) {
+          if (err.refused) say(`The copy wasn't created (${err.message}), so nothing was saved.`, true);
+          else say("The connection dropped while the copy was being created, so it may or may not exist. Check the board before you submit again. The original hasn't changed.", true);
+          return;
+        }
+        markCopied(num);
+        logEvent(`${num} copied → ${(d.made || {}).number || "a new story"}, closed with ${d.copy.story_points || "no"} points (planning queue)`);
+      }
+      const changes = planChanges(d, fresh);
+      try { if (Object.keys(changes).length) await apiPatch(plan.info[num].id, changes); } catch (err) {
+        say(d.made ? `The copy ${d.made.number} was created, but the original wasn't changed (${err.message}). Submit again to retry the original only; no second copy is made.`
+          : /^HTTP/.test(err.message) ? `Not saved (${err.message}). Nothing changed.` : "The connection dropped while saving. Submit again: the story is checked first.", true);
+        return;
+      }
+      plan.results[num] = { done: true, copy: d.made || null, open: !!d.made && String(d.made.state) !== d.copy.state, to: planSprintName(d.orig.sprint), moved: "sprint" in changes };
+      logEvent(`${num} ${"sprint" in changes ? `moved to ${plan.results[num].to}` : "updated"} (planning queue)`);
+      cardFetchAt = 0;
+      plan.last = num;
+      moved = true;
+      planGo(1);
+    } catch (err) {
+      say(`Couldn't check the story before saving (${err.message}), so nothing was saved.`, true);
+    } finally { plan.busy = false; planDraw(moved); }
+  };
+  // The next (or previous) story that isn't submitted yet; past the end: the summary
+  const planGo = (step) => {
+    let k = plan.at + step;
+    while (k >= 0 && k < plan.queue.length && (plan.results[plan.queue[k]] || {}).done) k += step;
+    if (k < 0) return;
+    plan.at = Math.min(k, plan.queue.length);
+    plan.msg = "";
+    planLoadStep();
+  };
+  const planLoadStep = () => {
+    planDraw(true);
+    const want = [plan.queue[plan.at], plan.queue[plan.at + 1]].filter((n) => n && !plan.recs[n]);   // and the one after, so Submit moves on at once
+    for (const num of want) {
+      planLoadRec(num, true).then((rec) => { plan.recs[num] = plan.recs[num] || rec; }, (err) => { if (num === planCurrent()) { plan.msg = `Couldn't read ${num} (${err.message}). Skip it, or close and try again.`; plan.bad = true; } })
+        .then(() => { if (num === planCurrent()) planDraw(true); });
+    }
+  };
+  const planSetSprint = async (id) => {
+    plan.sprint = id; plan.at = -1; plan.msg = "";
+    plan.queue = plan.stories.filter((n) => plan.info[n].sprint === id);
+    plan.loading = true; planDraw();
+    try { if (!plan.next[id]) plan.next[id] = await planLoadNext(plan.sprints.find((s) => s.id === id)); } catch (err) { plan.msg = `The later sprints couldn't be read (${err.message}).`; plan.bad = true; }
+    if (plan.sprint !== id) return;
+    plan.loading = false;
+    planGo(1);
+  };
+  // The status box and the buttons in the page's corners would sit on top of the dialog: out of sight while it's open
+  const planCover = (on) => {
+    try {
+      const doc = window.top.document;
+      if (on && !doc.getElementById("sn-spm-plan-cover")) {
+        const css = mk(doc, "style", "html.spm-planning :is(#sn-spm-dock,#sn-spm-controls,#sn-spm-settings){display:none !important}");
+        css.id = "sn-spm-plan-cover";
+        doc.head.appendChild(css);
+      }
+      doc.documentElement.classList.toggle("spm-planning", on);
+    } catch {}
+  };
+  const planOpen = async () => {
+    if (plan.open) return;
+    ensureStyles(); ensurePlanStyles();
+    Object.assign(plan, { open: true, loading: true, busy: false, msg: "", bad: false, queue: [], at: 0, results: {}, recs: {}, sprints: [], stories: [], sprint: "", last: null, back: document.activeElement });
+    // the stories are read again each time, so drafts are kept only for what was typed
+    for (const n of Object.keys(plan.drafts)) if (!plan.drafts[n].dirty || plan.drafts[n].made) delete plan.drafts[n];
+    const root = px("div", "spm-ui"); root.id = "sn-spm-plan";
+    stopCardEvents(root);
+    root.addEventListener("keydown", planKeys);
+    for (const ev of ["keyup", "keypress"]) root.addEventListener(ev, (e) => e.stopPropagation());
+    document.body.appendChild(root);
+    planCover(true);
+    planDraw();
+    fetchChoices("state");
+    try {
+      for (let k = 0; k < 40 && ((uvChoices.state || {}).loading || !Object.keys(cardInfo).length || cardFetching); k++) await new Promise((r) => setTimeout(r, 150));
+      plan.stories = planStories();
+      plan.info = Object.fromEntries(plan.stories.map((n) => [n, { ...cardInfo[n] }]));   // the board refreshes its own copy while this is open
+      plan.sprints = await planLoadSprints(plan.stories);
+      if (!plan.open) return;
+      await planSetSprint(planPickSprint(plan.sprints));
+    } catch (err) { plan.loading = false; plan.msg = `Couldn't read the sprint (${err.message}).`; plan.bad = true; planDraw(); }
+  };
+  const planClose = () => {
+    if (plan.busy) return;   // a save is on its way: its outcome has to be seen
+    plan.open = false;
+    hideNoteTip();
+    planRoot()?.remove();
+    planCover(false);
+    if (plan.back && plan.back.isConnected) plan.back.focus();
+  };
+  const planKeys = (e) => {
+    e.stopPropagation();
+    if (e.key === "Escape") { e.preventDefault(); planClose(); return; }
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); planSubmit(); return; }
+    if (e.key !== "Tab") return;
+    const all = [...planRoot().querySelectorAll("button,input,select,textarea,a[href]")].filter((n) => !n.disabled && n.offsetParent);   // Tab stays in the dialog
+    const first = all[0], last = all[all.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  };
+  const planLink = (num, id) => {
+    const a = px("a", "", num); a.href = `/${CFG.table}.do?sys_id=${encodeURIComponent(id)}`; a.target = "_blank"; a.rel = "noopener";
+    a.title = "Open the story form in a new tab";
+    return a;
+  };
+  const planSelect = (label, options, value, onChange) => {
+    const s = px("select", "spm-input"); s.setAttribute("aria-label", label);
+    const list = options.some((o) => o.value === value) ? options : [{ value, label: value ? value : "Pick one…" }, ...options];
+    for (const o of list) { const op = px("option", "", o.label); op.value = o.value; s.append(op); }
+    s.value = value;
+    s.addEventListener("change", () => onChange(s.value));
+    return s;
+  };
+  // Search as you type; the pick is only kept in the draft. An emptied box clears the field.
+  const planRef = (f, label, link, onPick) => {
+    const name = link.name;
+    const box = px("div", "spm-pl-ref"), input = px("input", "spm-input"), list = px("div", "spm-pl-opts");
+    input.type = "text"; input.value = name; input.placeholder = f === "assigned_to" || f === "product" ? "Search…" : f === "theme" ? "Number or name…" : "Number or description…";
+    hoverTip(input, () => { if (shown && link.lines.length) showListTip(input, shown, link.lines); }); input.autocomplete = "off";
+    input.setAttribute("aria-label", label); input.setAttribute("role", "combobox"); input.setAttribute("aria-expanded", "false"); list.setAttribute("role", "listbox");
+    let shown = name, opts = [], at = -1, timer = 0, seq = 0;
+    const draw = () => {
+      list.replaceChildren(...opts.map((o, i) => { const r = px("div", i === at ? "spm-on" : "", o.label); r.setAttribute("role", "option"); r.setAttribute("aria-selected", String(i === at));
+        r.addEventListener("mousedown", (e) => { e.preventDefault(); pick(o); }); return r; }));
+      input.setAttribute("aria-expanded", String(opts.length > 0));
+    };
+    const shut = () => { clearTimeout(timer); seq++; opts = []; at = -1; draw(); };
+    const pick = (o) => { shown = o.name || o.label; link = { lines: o.number ? [`Number: ${o.number}`] : [] }; input.value = shown; onPick(o.value, { name: shown, lines: link.lines }); shut(); };
+    input.addEventListener("input", () => {
+      clearTimeout(timer);
+      const my = ++seq, q = input.value.trim();
+      if (q.length < 2) { opts = []; draw(); return; }
+      timer = setTimeout(() => refSearch(UV_TABLES[f], q, "").then((r) => { if (my !== seq) return; opts = r; at = r.length ? 0 : -1; draw(); if (!r.length) list.append(px("div", "", "No matches")); },
+        (err) => { if (my === seq) list.replaceChildren(px("div", "", `Can't search here (${err.message})`)); }), 250);
+    });
+    input.addEventListener("keydown", (e) => {
+      if (!opts.length) return;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); at = Math.max(0, Math.min(opts.length - 1, at + (e.key === "ArrowDown" ? 1 : -1))); draw(); }
+      else if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); if (opts[at]) pick(opts[at]); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); input.value = shown; shut(); }
+    });
+    input.addEventListener("blur", () => { if (!input.value.trim() && shown) pick({ value: "", label: "" }); else input.value = shown; shut(); });
+    box.append(input, list);
+    return box;
+  };
+  const planControl = (num, d, f, label, who) => {
+    const rec = plan.recs[num], into = who === "both" ? d.shared : d[who], kind = PLAN_KINDS[f] || "ref";
+    const name = who === "both" ? label : `${label}, ${who === "copy" ? "copy" : "original"}`;
+    const set = (v) => { into[f] = v; d.dirty = true; };
+    if (kind === "choice") {
+      const ch = Array.isArray(uvChoices[f]) ? uvChoices[f] : [];
+      return planSelect(name, ch.length ? ch : [{ value: uvVal(rec[f]), label: uvDisp(rec[f]) }], into[f], set);
+    }
+    if (kind === "sprint") {
+      const cur = { value: uvVal(rec.sprint), label: `${uvDisp(rec.sprint)} (this sprint)` };
+      const next = (plan.next[plan.sprint] || []).map((s, i) => ({ value: s.id, label: i ? s.name : `${s.name} (next)` }));
+      return planSelect(name, who === "copy" ? [cur, ...next] : [...next, cur, { value: "", label: "No sprint" }], into[f], (v) => { set(v); planDraw(); });
+    }
+    if (kind === "ref") {
+      const known = d.names[`${who}.${f}`] || (uvVal(rec[f]) && UV_LINKS[f] ? uvLink(rec, f) : { name: uvDisp(rec[f]), lines: [] });
+      return planRef(f, name, known, (v, link) => { d.names[`${who}.${f}`] = link; set(v); });
+    }
+    const input = px(kind === "number" ? "input" : "textarea", "spm-input");
+    if (kind === "number") { input.type = "number"; input.step = "any"; input.min = "0"; input.dataset.points = who; }
+    input.value = into[f];
+    input.setAttribute("aria-label", name);
+    input.addEventListener("input", () => {
+      set(input.value.trim());
+      if (f !== "story_points" || !d.copyMode) return;
+      // the original's points follow the copy's until they're changed themselves, as in the side-by-side view
+      if (who === "orig") d.pointsTouched = true;
+      else if (!d.pointsTouched) { d.orig.story_points = d.copy.story_points; const o = planRoot().querySelector("[data-points='orig']"); if (o) o.value = d.copy.story_points; }
+    });
+    return input;
+  };
+  const planFieldSwitches = () => {
+    const box = px("div", "spm-pl-fields");
+    for (const k of planKeysList()) box.append(switchRow(SETTINGS.find((s) => s.key === k)));
+    return box;
+  };
+  const planSig = () => planKeysList().map((k) => !!settings()[k]).join();
+  const planStep = (num, body) => {
+    const rec = plan.recs[num], info = plan.info[num];
+    if (!rec || plan.loading) { if (!plan.msg) body.append(px("div", "spm-pl-k", "Loading the story…")); return; }
+    const d = planDraft(num);
+    const meta = px("div", "spm-pl-meta");
+    meta.append(planLink(num, info.id), px("span", "", uvDisp(rec.assigned_to) || "Unassigned"));
+    if (info.enhancementText) meta.append(px("span", "", info.enhancementText));
+    const title = px("input", "spm-input spm-pl-title"); title.value = d.title; title.setAttribute("aria-label", d.copyMode ? "Title of the copy and the original" : "Title");
+    title.addEventListener("input", () => { d.title = title.value; d.dirty = true; });
+    const mode = px("div", "spm-pl-mode"); mode.setAttribute("role", "radiogroup"); mode.setAttribute("aria-label", "What to do with this story");
+    for (const [on, text] of [[true, "Close a copy here, move the rest"], [false, "Only move (no work to claim)"]]) {
+      const l = px("label", d.copyMode === on ? "spm-on" : ""), rb = px("input", "spm-visually-hidden");
+      rb.type = "radio"; rb.name = "spm-plan-mode"; rb.checked = d.copyMode === on; rb.disabled = !!d.made; rb.dataset.copy = String(on);
+      rb.addEventListener("change", () => { d.copyMode = on; d.dirty = true; planDraw(); planRoot().querySelector("[name='spm-plan-mode']:checked")?.focus(); });
+      l.append(rb, px("span", "", text));
+      mode.append(l);
+    }
+    body.append(meta, title, mode);
+    if (!d.made && copiedAt(num)) body.append(px("div", "spm-pl-msg", `${num} was already copied at ${hhmm(copiedAt(num))}, so Only move is picked. Choose the other option if it needs a second copy.`));
+    const grid = px("div", "spm-pl-grid" + (d.copyMode ? "" : " spm-pl-one"));
+    const head = (cls, name, text) => { const h = px("div", `spm-pl-col ${cls}`); h.append(px("b", "", name), px("span", "", text)); return h; };
+    grid.append(px("span"));
+    if (d.copyMode) grid.append(head("spm-copy", "Copy", `closes in ${planSprintName(d.copy.sprint)}`));
+    grid.append(head("spm-orig", d.copyMode ? "Original" : "Story", d.orig.sprint === uvVal(rec.sprint) ? `stays in ${uvDisp(rec.sprint)}` : `moves to ${planSprintName(d.orig.sprint)}`));
+    for (const [f, label, where] of PLAN_FIELDS) {
+      if (!planFieldOn(f) || !(f in rec)) continue;
+      grid.append(px("span", "spm-pl-k", label));
+      if (where === "both") { const c = planControl(num, d, f, label, "both"); c.classList.add("spm-pl-wide"); grid.append(c); continue; }
+      if (d.copyMode) grid.append(planControl(num, d, f, label, "copy"));
+      grid.append(planControl(num, d, f, label, "orig"));
+    }
+    body.append(grid);
+    const one = settings().planOneNote || !d.copyMode;
+    const notes = px("div", "spm-pl-notes" + (one ? "" : " spm-pl-two"));
+    const noteBoxFor = (key, text) => {
+      const l = px("label", "", text), t = px("textarea", "spm-input"); t.rows = 3; t.value = d[key]; t.dataset.note = key;
+      t.addEventListener("input", () => { d[key] = t.value; d.dirty = true; });
+      l.append(t); return l;
+    };
+    if (!one) notes.append(noteBoxFor("copyNote", "Any update for the copy? (optional work note)"));
+    notes.append(noteBoxFor("note", !d.copyMode ? "Any update? (optional work note)" : one ? "Any update? (optional work note, added to both)" : "Any update for the original? (optional work note)"));
+    body.append(notes);
+  };
+  const planSummary = (body) => {
+    const done = plan.queue.filter((n) => (plan.results[n] || {}).done), left = plan.queue.filter((n) => !(plan.results[n] || {}).done);
+    if (!plan.queue.length) { if (!plan.msg) body.append(px("div", "", "No unfinished stories to plan on this board. Stories hidden by the board's filter aren't included.")); return; }
+    body.append(px("b", "", left.length ? `${done.length} planned, ${left.length} skipped` : `All ${done.length} planned`));
+    const ul = px("ul", "spm-pl-list");
+    for (const n of plan.queue) {
+      const r = plan.results[n], li = px("li");
+      li.append(planLink(n, plan.info[n].id), px("span", "", plan.recs[n] ? uvVal(plan.recs[n].short_description) : ""));
+      const what = px("span", "", !r ? "Skipped, unchanged" : r.moved ? `→ ${r.to}` : "Updated");
+      if (r && r.copy) what.append(", copy ", planLink(r.copy.number, r.copy.sys_id), r.open ? " (check its State)" : "");
+      li.append(what); ul.append(li);
+    }
+    body.append(ul);
+  };
+  function planDraw(focus) {
+    const root = planRoot();
+    if (!root || !plan.open) return;
+    hideNoteTip();
+    const num = planCurrent(), box = px("div", "spm-pl-box");
+    const scroll = (root.querySelector(".spm-pl-body") || {}).scrollTop || 0;
+    box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-label", "Plan the sprint"); box.tabIndex = -1;
+    plan.sig = planSig();
+    const head = px("div", "spm-pl-head");
+    head.append(px("b", "", "Plan the sprint"));
+    if (plan.sprints.length) {
+      const pick = planSelect("Sprint to plan", plan.sprints.map((s) => ({ value: s.id, label: `${s.name} · ${plan.stories.filter((n) => plan.info[n].sprint === s.id).length}` })), plan.sprint, planSetSprint);
+      pick.disabled = plan.busy;
+      head.append(pick);
+    }
+    head.append(px("span", "spm-pl-count", num ? `${plan.at + 1} of ${plan.queue.length}` : ""));
+    const fields = smallButton("Fields", () => { plan.fields = !plan.fields; planDraw(); planRoot().querySelector(".spm-pl-fieldsbtn")?.focus(); });
+    fields.classList.add("spm-pl-fieldsbtn"); fields.setAttribute("aria-expanded", String(!!plan.fields));
+    fields.title = "Choose what each step shows (also in ⚙ > Plan)";
+    const x = smallButton("✕", planClose); x.setAttribute("aria-label", "Close"); x.disabled = plan.busy;
+    head.append(fields, x);
+    const bar = px("div", "spm-pl-bar"), fill = px("span");
+    fill.style.width = `${plan.queue.length ? Math.round(plan.queue.filter((n) => (plan.results[n] || {}).done).length / plan.queue.length * 100) : 0}%`;
+    bar.append(fill);
+    const body = px("div", "spm-pl-body");
+    if (plan.loading) { if (!plan.msg) body.append(px("div", "spm-pl-k", "Reading the sprint…")); } else if (num) planStep(num, body); else planSummary(body);
+    if (plan.msg) { const m = px("div", "spm-pl-msg" + (plan.bad ? " spm-bad" : ""), plan.msg); m.setAttribute("role", "alert"); body.append(m); }
+    const foot = px("div", "spm-pl-foot"), last = px("span", "spm-pl-last"), r = plan.last && plan.results[plan.last];
+    last.setAttribute("role", "status");
+    if (r && num) {
+      last.append("Saved ", planLink(plan.last, plan.info[plan.last].id), r.moved ? ` → ${r.to}` : "");
+      if (r.copy) last.append(", copy ", planLink(r.copy.number, r.copy.sys_id), r.open ? " (ServiceNow didn't accept its State: check it)" : "");
+    }
+    foot.append(last);
+    if (num) {
+      const back = smallButton("Back", () => planGo(-1)), skip = smallButton("Skip", () => planGo(1));
+      const d = plan.drafts[num], go = smallButton(plan.busy ? "Saving…" : d && d.made ? "Retry the original" : "Submit and next", planSubmit);
+      go.classList.add("spm-pl-go"); go.title = "Ctrl+Enter (⌘+Enter)";
+      back.disabled = plan.busy || !plan.queue.slice(0, plan.at).some((n) => !(plan.results[n] || {}).done);
+      skip.disabled = plan.busy; skip.title = "Leave this story as it is";
+      go.disabled = plan.busy || plan.loading || !plan.recs[num];
+      foot.append(back, skip, go);
+    } else if (!plan.loading) {
+      if (plan.queue.some((n) => !(plan.results[n] || {}).done)) foot.append(smallButton("Go through the skipped ones", () => { plan.at = -1; planGo(1); }));
+      const end = smallButton("Done", planClose); end.classList.add("spm-pl-go"); foot.append(end);
+    }
+    box.append(head, bar, ...(plan.fields ? [planFieldSwitches()] : []), body, foot);
+    if (plan.busy) body.querySelectorAll("input,select,textarea").forEach((n) => { n.disabled = true; });
+    const act = document.activeElement, had = root.contains(act);
+    const label = had && act.getAttribute("aria-label"), key = had && act.closest("[data-key]") && act.closest("[data-key]").dataset.key;
+    root.replaceChildren(box);
+    body.scrollTop = focus ? 0 : scroll;
+    if (focus || (had && !root.contains(document.activeElement))) {
+      const pts = body.querySelector("[data-points]");
+      const same = focus ? null : [...box.querySelectorAll("input,select,textarea,button")].find((n) => (label && n.getAttribute("aria-label") === label) || (key && (n.closest("[data-key]") || { dataset: {} }).dataset.key === key));
+      if (focus && pts && !pts.disabled) { pts.focus(); pts.select(); } else (same && !same.disabled ? same : box).focus();
+    }
+  }
+  // The board's frame offers the queue to the page's top frame, where the button sits
+  const planTick = () => {
+    if (isBoardFrame()) {
+      try { window.top.__spmPlan = { win: window, open: planOpen }; } catch {}
+      if (plan.open && !isOn() && !plan.busy) planClose();
+      if (plan.open && !plan.busy && plan.sig !== planSig()) planDraw();   // a field was switched in ⚙
+    }
+    if (window !== window.top) return;
+    const wrap = document.getElementById("sn-spm-controls");
+    if (!wrap) return;
+    let board = null;
+    try { const p = window.__spmPlan; board = p && p.win && !p.win.closed && p.win.document.querySelector("li.vtb-card") ? p : null; } catch {}
+    let covered = false;
+    try { covered = !!board && !!board.win.document.getElementById("sn-spm-plan"); } catch {}
+    if (!covered) planCover(false);   // e.g. the board was left with the dialog open
+    let b = document.getElementById("sn-spm-plan-btn");
+    if (!board || !isOn()) { b?.remove(); return; }
+    if (b) return;
+    b = mk(document, "button", "▶ Plan the sprint", `padding:8px 16px;border-radius:18px;border:0;color:#fff;background:${C.original};font:600 13px ${FONT};cursor:pointer;box-shadow:0 4px 14px rgba(3,45,66,.3)`);
+    b.id = "sn-spm-plan-btn"; b.type = "button";
+    b.title = "Go through this sprint's unfinished stories one by one: close a copy, move the original, next";
+    b.addEventListener("click", (e) => { if (e.isTrusted && window.__spmPlan) window.__spmPlan.open(); });
+    wrap.prepend(b);
+  };
+
   let lastMode = null;
   const watchMode = () => {
     const now = isOn();
@@ -4985,6 +5487,7 @@
     safely("boardCards", boardCards);     // points badges and missing-field icons are always shown; ⇥ only works when ON
     safely("boardTotals", boardTotals);   // point totals per column, swimlane and cell (visible cards only)
     safely("cardView", cardView);         // the board's card view: key facts, work notes apart from field changes
+    safely("plan", planTick);             // the planning queue's button, and the queue while it's open
     safely("refPopup", () => reapRefPopup(!isOn()));
     safely("health", healthBadge);
   };

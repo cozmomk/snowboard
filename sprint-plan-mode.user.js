@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.63.0
+// @version      3.63.1
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.63.0";
+  const VERSION = "3.63.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -1788,6 +1788,18 @@
     }
     moveUp();
   };
+  // A field ServiceNow insists on (Acceptance criteria once the State is Complete) can't stay hidden
+  const showInCondensed = (fields) => {
+    if (!condensed) return;
+    for (const f of fields) {
+      const id = `element.${CFG.table}.${f}`;
+      const i = condensed.hidden.findIndex(([node]) => node.id === id);
+      if (i < 0) continue;
+      const [[node, val, prio]] = condensed.hidden.splice(i, 1);
+      val ? node.style.setProperty("display", val, prio) : node.style.removeProperty("display");
+      log(`${f} is mandatory: shown in the condensed view`);
+    }
+  };
   const restoreCondensed = () => {
     if (!condensed) return;
     for (const [node, parent, next] of [...condensed.moved.values()].reverse()) {
@@ -1959,11 +1971,8 @@
   // and then the page simply stays. So a step only counts once the form leaves the page after the
   // click. If fields are missing, or the form is used again, the click didn't save anything.
   let saving = null;   // { btn, commit, refused } from the click until the page leaves
-  const missingMandatory = () => {
-    try {
-      return (gf().getMissingFields() || []).map((f) => { try { return (gf().getLabelOf(f) || f).trim(); } catch { return f; } });
-    } catch { return []; }
-  };
+  const missingMandatory = () => { try { return gf().getMissingFields() || []; } catch { return []; } };
+  const labelOf = (f) => { try { return (gf().getLabelOf(f) || f).trim(); } catch { return f; } };
   const notSaved = () => { const s = saving; saving = null; s?.refused?.(); };
   const whenSaved = (btn, num, commit, refused) => {
     const mine = saving = { btn, commit, refused };
@@ -1971,7 +1980,9 @@
     if (missing.length) setTimeout(() => {
       if (saving !== mine) return;   // clicked again
       notSaved();
-      logEvent(`${num} was not saved: ServiceNow needs ${missing.join(", ")}. Fill in and try again`, null, true);
+      showInCondensed(missing);
+      fieldBox(missing[0])?.scrollIntoView({ block: "center" });
+      logEvent(`${num} was not saved: ServiceNow needs ${missing.map(labelOf).join(", ")}. Fill in and try again`, null, true);
     }, 1500);
   };
   window.addEventListener("pagehide", () => { const s = saving; saving = null; s?.commit(); });
@@ -2093,6 +2104,7 @@
     if (isRefFrame() || !onStoryForm()) return;
     const wf = getWf();
     if (wf.step !== "COPY_OPEN" || storyNumber() === wf.orig) return;
+    showInCondensed(missingMandatory());
     sessionStorage.setItem(KEY_COPY_PTS, String(gf().getValue(CFG.pointsField) || ""));
     sessionStorage.setItem(KEY_COPY_FIELDS, JSON.stringify(readSyncFields()));
     if (wf.origDone && !copyFollowUpDone) {

@@ -36,7 +36,11 @@ module.exports = async (check) => {
     check("saved on the second try: counted", h.db.STRY0000001.sprint === "S2");
     await h.wait(1200);
 
-    await refuse(h.main(), "sysverb_update", ["description"]);
+    const shown = (f) => h.main().evaluate((x) => document.getElementById(`element.rm_story.${x}`).offsetParent !== null, f);
+    check("condensed form: Acceptance criteria hidden while it isn't needed", !(await shown("acceptance_criteria")));
+    await refuse(h.main(), "sysverb_update", ["acceptance_criteria"]);
+    await h.wait(1200);
+    check("mandatory: shown in the condensed form, before any Update", await shown("acceptance_criteria"));
     await h.main().click("#sysverb_update");
     await h.wait(2200);
     let hist = await h.history();

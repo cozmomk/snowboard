@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.67.1";
+  const VERSION = "3.67.2";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -3398,6 +3398,11 @@
       input.setAttribute("aria-label", `Search ${label}`); input.setAttribute("role", "combobox"); input.setAttribute("aria-expanded", "false");
       const list = mk(document, "div"); list.className = "spm-uv-opts"; list.setAttribute("role", "listbox");
       let opts = [], at = -1, timer = 0, seq = 0, short = null;   // short: the list offered before typing, null while it loads
+      // While a list or a search is still coming, arrow presses are kept and applied to it, and Enter
+      // does nothing: nothing is saved that wasn't on screen.
+      let searching = false, moves = 0;
+      const waiting = () => searching || (!short && input.value.trim().length < 2);
+      const move = (n) => { for (; n > 0; n--) at = Math.min(opts.length - 1, at + 1); for (; n < 0; n++) at = Math.max(0, at - 1); };
       const note = (text) => Object.assign(mk(document, "div", text), { className: "spm-uv-opt spm-uv-none" });
       const has = (o, q) => `${o.label} ${o.number}`.toLowerCase().includes(q.toLowerCase());
       const draw = () => {
@@ -3414,22 +3419,27 @@
         if (on) { if (on.offsetTop < list.scrollTop) list.scrollTop = on.offsetTop; else if (on.offsetTop + on.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = on.offsetTop + on.offsetHeight - list.clientHeight; }
       };
       const drawShort = () => {
-        const q = input.value.trim(), clear = cur.v && !q ? [{ value: "", label: `Clear ${label.toLowerCase()}` }] : [];
-        opts = [...(short || []).filter((o) => o.value !== cur.v && has(o, q)), ...clear]; at = -1; draw();
+        const q = input.value.trim(), clear = short && cur.v && !q ? [{ value: "", label: `Clear ${label.toLowerCase()}` }] : [];
+        opts = [...(short || []).filter((o) => o.value !== cur.v && has(o, q)), ...clear]; at = -1;
+        if (short && moves) { move(moves); moves = 0; }
+        draw();
         if (!short) list.prepend(note("Loading…"));
       };
       const run = () => {
         const q = input.value.trim(), my = ++seq;
-        if (q.length < 2) { drawShort(); return; }
+        if (q.length < 2) { searching = false; drawShort(); return; }
         refSearch(table, q, "").then((r) => { if (my !== seq) return;
+          searching = false;
           const near = new Set((short || []).map((o) => o.value));   // the shortlist's matches first
           opts = [...r.filter((o) => near.has(o.value)), ...r.filter((o) => !near.has(o.value))];
           for (const o of (short || []).filter((x) => has(x, q) && !r.some((y) => y.value === x.value)).reverse()) opts.unshift({ ...o, head: "" });
-          at = opts.length ? 0 : -1; draw();
+          at = opts.length ? 0 : -1;
+          if (opts.length) move(moves);
+          moves = 0; draw();
           if (!opts.length) list.replaceChildren(note("No matches")); })
-          .catch((err) => { if (my === seq) { msg.textContent = `Can't search ${label.toLowerCase()} here (${err.message}); change it in the classic form.`; msg.hidden = false; } });
+          .catch((err) => { if (my === seq) { searching = false; moves = 0; msg.textContent = `Can't search ${label.toLowerCase()} here (${err.message}); change it in the classic form.`; msg.hidden = false; } });
       };
-      input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, 250); });
+      input.addEventListener("input", () => { clearTimeout(timer); seq++; searching = true; moves = 0; timer = setTimeout(run, 250); });
       // 🔍: ServiceNow's own lookup window for the table (search, filter, all columns); a pick there
       // comes back here through the window's usual hand-off [unverified on every instance]
       const look = mk(document, "button", "🔍"); look.type = "button"; look.className = "spm-uv-look";
@@ -3439,13 +3449,12 @@
       ed.append(look);
       input.addEventListener("keydown", (e) => {
         if (e.key === "Escape") { e.preventDefault(); close(); }
-        else if (e.key === "ArrowDown") { e.preventDefault(); at = Math.min(opts.length - 1, at + 1); draw(); }
-        else if (e.key === "ArrowUp") { e.preventDefault(); at = Math.max(0, at - 1); draw(); }
-        else if (e.key === "Enter") { e.preventDefault(); if (opts[at]) commit(opts[at].value); }
+        else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); const n = e.key === "ArrowDown" ? 1 : -1; if (waiting()) moves = Math.max(0, moves + n); else { move(n); draw(); } }
+        else if (e.key === "Enter") { e.preventDefault(); if (!waiting() && opts[at]) commit(opts[at].value); }
       });
       input.addEventListener("blur", () => setTimeout(() => { if (ed.isConnected && !ed.classList.contains("spm-uv-busy")) close(); }, 150));
       ed.append(input, list);
-      setTimeout(run, 0);
+      drawShort();
       shortList(info, field, table).catch(() => []).then((l) => { short = l; if (ed.isConnected && input.value.trim().length < 2) drawShort(); });
     }
     ed.append(msg);

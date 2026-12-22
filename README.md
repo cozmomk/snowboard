@@ -345,6 +345,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.67.2 | Fix: in a linked field, arrow down and Enter pressed before its list had loaded could clear the field, and a key pressed just as the list opened could be lost. Enter now does nothing until the list is there |
 | 3.67.1 | Planning queue: **Progress made (continue)** is now **Delivered part (continue)** |
 | 3.67.0 | Planning queue: **Partly done** is now **Progress made (continue)** and **No progress** is **No progress (move)**. The work completed carries a green **✓ Complete** sign that turns solid once saved, the line under the answers says which sprint gets credit for the points, and the footer and the end say what was completed |
 | 3.66.0 | Planning queue: **Partly done** is now one card that asks for the points and what got done. On Submit the update is saved on the story, ServiceNow's own Copy Story makes the copy, the copy is completed, and the story moves on, shown as it happens; a save that stops halfway goes on from there. New ⚙ switch **Take completed points off** (on for new users, off for anyone already using the script) |

@@ -46,6 +46,31 @@ module.exports = async (check) => {
     const spr = await open("sprint");
     check("Sprint: the list of sprints ahead, not a search", spr[0] === "# Current and next" || /^Clear/.test(spr[0]), spr);
     await shut("sprint");
+    // Keys pressed before the list is there: never a save of something not shown, and none lost after
+    let hold = 1200;
+    await h.page.route((u) => /sys_user_grmember|scrum_theme/.test(u.href), async (r) => { await new Promise((ok) => setTimeout(ok, hold)); await r.fallback(); });
+    const n0 = h.log.patches.length, on = (f) => b.evaluate((s) => document.querySelector(`${s} .spm-uv-on`)?.textContent, cell(f));
+    await b.evaluate(() => { const real = Date.now; Date.now = () => real() + 6e5; });   // the kept lists are out of date
+    await b.click(`${cell("assigned_to")} .spm-uv-val`);
+    for (const k of ["ArrowDown", "ArrowDown", "Enter"]) await b.press(`${cell("assigned_to")} input`, k);
+    await h.wait(300);
+    check("while the list loads, Enter saves nothing (it used to clear the field) and Clear isn't offered", h.log.patches.length === n0 && (await lines("assigned_to")).join() === "Loading…", { p: h.log.patches.slice(n0), l: await lines("assigned_to") });
+    await h.until(async () => (await lines("assigned_to")).length > 2, 5000, "members").catch(() => {});
+    check("…and the arrow presses count once it's there", await on("assigned_to") === "Rob Briggs", await on("assigned_to"));
+    await shut("assigned_to");
+    hold = 0;
+    const quick = await b.evaluate(async (s) => { document.querySelector(`${s} .spm-uv-val`).click(); const i = document.querySelector(`${s} input`), key = (key) => i.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      for (let k = 0; k < 20; k++) await Promise.resolve();
+      key("ArrowDown"); await new Promise((ok) => setTimeout(ok, 300)); return document.querySelector(`${s} .spm-uv-on`)?.textContent; }, cell("assigned_to"));
+    check("a list already read: a key pressed the moment it opens isn't lost", quick === "Ann Lee", quick);
+    hold = 1200;
+    await b.press(`${cell("assigned_to")} input`, "ArrowDown");
+    await b.type(`${cell("assigned_to")} input`, "zz");
+    await b.press(`${cell("assigned_to")} input`, "Enter");
+    await h.wait(300);
+    check("Enter right after typing doesn't save the pick from before", h.log.patches.length === n0, h.log.patches.slice(n0));
+    await shut("assigned_to");
+    hold = 0;
     const enh = await open("enhancement");
     check("nothing to suggest: only Clear, and the search still works", enh.join("|") === "Clear enhancement", enh);
     await shut("enhancement");

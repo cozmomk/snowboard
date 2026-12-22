@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.59.1";
+  const VERSION = "3.60.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -77,6 +77,7 @@
   const OLD_MODE_KEYS = ["sn_vtb_sprint_plan_mode", "sn_spm_mode"];
   const OLD_BUTTON_IDS = ["sn-sprint-plan-toggle", "sn-spm-toggle"];
   const KEY_WF = "sn_spm_workflow";
+  const KEY_DONE = "sn_spm_done";     // { copy, orig } of the last finished rollover (this tab)
   const KEY_COPIED = "sn_spm_copied";        // { STRY…: timestamp } stories copied recently, all tabs
   const KEY_LAST_AUTO = "sn_spm_last_auto";  // last auto-click, all tabs
   const TAG = "[Sprint Plan Mode]";
@@ -788,10 +789,10 @@
   const getLog = () => {
     try { return JSON.parse(sessionStorage.getItem(KEY_LOG)) || []; } catch { return []; }
   };
-  const logEvent = (msg, onceKey) => {
+  const logEvent = (msg, onceKey, warn) => {
     const l = getLog();
     if (onceKey && l.some((e) => e.k === onceKey)) return;   // don't repeat on page reloads
-    l.push({ t: Date.now(), msg, k: onceKey || null });
+    l.push({ t: Date.now(), msg, k: onceKey || null, ...(warn && { w: 1 }) });
     sessionStorage.setItem(KEY_LOG, JSON.stringify(l.slice(-40)));
     log(msg);
     renderBanner();
@@ -826,7 +827,7 @@
     const last = l[l.length - 1];
     if (last) {
       const d = mk(doc, "div"); d.className = "spm-last";
-      d.append(mk(doc, "b", "✔ "), mk(doc, "span", last.msg));
+      d.append(mk(doc, "b", last.w ? "⚠ " : "✔ ", last.w ? `color:${C.red}` : ""), mk(doc, "span", last.msg));
       b.appendChild(d);
     }
     const row = mk(doc, "div"); row.className = "spm-row";
@@ -1222,6 +1223,9 @@
     Array.from(document.querySelectorAll("a, button, input[type=button], input[type=submit]"))
       .find((el) => CFG.copyLinkText.includes((el.textContent || el.value || "").trim().toLowerCase()));
 
+  const stateText = () => {
+    try { const sel = gf().getControl("state"); return sel.options ? sel.options[sel.selectedIndex]?.text.trim() || "" : ""; } catch { return ""; }
+  };
   const setClosedState = () => {
     const sel = gf().getControl("state");
     if (!sel || !sel.options) return false;
@@ -1285,9 +1289,9 @@
   const INSTANCE = Math.random().toString(36).slice(2);   // this page's script run
   const getDismissed = () => { try { return JSON.parse(localStorage.getItem(KEY_DISMISS)) || {}; } catch { return {}; } };
   const isDismissed = (num, f) => !!getDismissed()[`${num}:${f}`];
-  const dismissField = (nums, f) => {
+  const dismissField = (nums, ...fields) => {
     const d = getDismissed();
-    for (const num of nums) d[`${num}:${f}`] = Date.now();
+    for (const num of nums) for (const f of fields) d[`${num}:${f}`] = Date.now();
     const keys = Object.keys(d).sort((a, b) => d[b] - d[a]).slice(0, 300);   // keep the newest 300
     localStorage.setItem(KEY_DISMISS, JSON.stringify(Object.fromEntries(keys.map((k) => [k, d[k]]))));
     checkRequired();
@@ -1382,6 +1386,13 @@
     reportMissing(num, missing);
   };
 
+  // "Not needed" on the original also holds for its new copy
+  const carryDismissed = (from, to) => {
+    const d = getDismissed();
+    const fields = Object.keys(d).filter((k) => k.startsWith(`${from}:`)).map((k) => k.slice(from.length + 1));
+    if (fields.length) dismissField([to], ...fields);
+  };
+
   // A "Copy Story" button in the form header, next to Update (the real one is in a menu)
   const addCopyButton = (onClick) => {
     if (document.getElementById("sn-spm-copy-btn")) return;
@@ -1403,7 +1414,8 @@
   // RIGHT. Whichever story this form is stays editable; the other one loads in a reference panel.
   const ROLE = {
     COPY: { color: C.copy, tag: "COPY", title: "Complete — work that was done", side: "left" },
-    ORIGINAL: { color: C.original, tag: "ORIGINAL", title: "Work planned", side: "right" }
+    ORIGINAL: { color: C.original, tag: "ORIGINAL", title: "Work planned", side: "right" },
+    CLOSED: { color: C.muted, tag: "CLOSED", title: "Nothing left to roll over", side: "left" }
   };
   const KEY_SPLIT = "sn_spm_split";   // "0" = user hid the side-by-side view (this tab)
   const splitWanted = () => CFG.sideBySide && settings().sideBySide && sessionStorage.getItem(KEY_SPLIT) !== "0";
@@ -1912,6 +1924,31 @@
     }
   };
 
+  // ---- Was it really saved? ------------------------------------------------------
+  // ServiceNow can refuse Save or Update (a mandatory field is empty, a script on the form says no)
+  // and then the page simply stays. So a step only counts once the form leaves the page after the
+  // click. If fields are missing, or the form is used again, the click didn't save anything.
+  let saving = null;   // { btn, commit, refused } from the click until the page leaves
+  const missingMandatory = () => {
+    try {
+      return (gf().getMissingFields() || []).map((f) => { try { return (gf().getLabelOf(f) || f).trim(); } catch { return f; } });
+    } catch { return []; }
+  };
+  const notSaved = () => { const s = saving; saving = null; s?.refused?.(); };
+  const whenSaved = (btn, num, commit, refused) => {
+    const mine = saving = { btn, commit, refused };
+    const missing = missingMandatory();
+    if (missing.length) setTimeout(() => {
+      if (saving !== mine) return;   // clicked again
+      notSaved();
+      logEvent(`${num} was not saved: ServiceNow needs ${missing.join(", ")}. Fill in and try again`, null, true);
+    }, 1500);
+  };
+  window.addEventListener("pagehide", () => { const s = saving; saving = null; s?.commit(); });
+  for (const type of ["pointerdown", "input"]) {
+    document.addEventListener(type, (e) => { if (saving && e.isTrusted && !saving.btn.contains(e.target)) notSaved(); }, true);
+  }
+
   // ---- The ORIGINAL in the second popup (copy step) --------------------------
   // While the copy is open on the left, the original on the right moves to the next sprint and
   // its Points follow the copy's. Its Save button keeps the popup open (Update acts as Save).
@@ -1987,8 +2024,15 @@
         if (!isOn() || w.step !== "COPY_OPEN" || w.orig !== num) return;
         const sprintName = gf().getDisplayBox(CFG.sprintField)?.value || "";
         const pts = gf().getValue(CFG.pointsField) || "";
-        setWf({ ...w, origDone: true });
-        logEvent(`${num} saved with sprint ${sprintName} and ${pts || "no"} points (Save pressed on the ORIGINAL)`, `origsaved:${num}`);
+        setWf({ ...w, origSaving: true });   // so the copy's Update, if it's quicker, doesn't move it again
+        whenSaved(save, num, () => {
+          const now = getWf();
+          if (now.step === "COPY_OPEN" && now.orig === num) setWf({ ...now, origDone: true });
+          logEvent(`${num} saved with sprint ${sprintName} and ${pts || "no"} points (Save pressed on the ORIGINAL)`, `origsaved:${num}`);
+        }, () => {
+          const now = getWf();
+          if (now.step === "COPY_OPEN" && now.orig === num) setWf({ ...now, origSaving: false });
+        });
       }, { capture: true });
       if (upd) {
         upd.addEventListener("click", (e) => {   // Update would leave this popup: save instead
@@ -5006,7 +5050,14 @@
     // A: original story open -> wait for Copy Story to be clicked
     if (wf.step === "IDLE") {
       removeSplit();
-      showStory("ORIGINAL", num, gf().getValue("short_description") || "", null);
+      const closed = CFG.noRolloverStates.test(stateText());
+      showStory(closed ? "CLOSED" : "ORIGINAL", num, gf().getValue("short_description") || "", null);
+      let done = null;   // ServiceNow can leave the copy open after its Update
+      try { done = JSON.parse(sessionStorage.getItem(KEY_DONE)); } catch {}
+      if (closed && done && done.copy === num) {
+        banner(`${num} is closed and ${done.orig} is in the next sprint. Close this story and pick the next one.`);
+        return;
+      }
       const link = findCopyLink();
       if (!link) { banner(`${num} has no "Copy Story" action, so it can't be rolled over here.`); return; }
       const sd = gf().getValue("short_description") || "";
@@ -5082,6 +5133,17 @@
         });
         return;
       }
+      if (wf.copyNum && wf.copyNum !== num) {   // the copy was left unfinished: this is another story, not the copy
+        logEvent(`Rollover of ${wf.orig} stopped: ${num} was opened before the copy ${wf.copyNum} was closed`, null, true);
+        resetWf();
+        handledKey = null;
+        processForm();
+        return;
+      }
+      if (!wf.copyNum) {
+        setWf({ ...wf, copyNum: num });
+        carryDismissed(wf.orig, num);
+      }
       logEvent(`${wf.orig} copied → ${num}`, `copied:${num}`);
       const st = setClosedState();
       if (st && st.from !== st.to) logEvent(`${num} state changed from ${st.from} to ${st.to} (not saved yet)`, `state:${num}`);
@@ -5096,19 +5158,24 @@
           if (!isOn() || hasPending()) return;   // card still saving: the Update is re-sent after
           const points = gf().getValue(CFG.pointsField);
           const note = (notesControl() && gf().getValue(CFG.notesField) || "").trim();
-          if (note) logEvent(`${num} work note added (${note.length} characters)`);
-          logEvent(`${num} saved and closed with ${points || "no"} points (Update pressed)`, `saved:${num}`);
           const copyFields = readSyncFields();
-          sessionStorage.removeItem(KEY_COPY_PTS);
-          sessionStorage.removeItem(KEY_COPY_FIELDS);
-          if (getWf().origDone) {
-            logEvent(`Rollover of ${wf.orig} done`, `done:${wf.orig}`);
-            resetWf();
-            return;
-          }
-          setWf({ step: "ROLLOVER", orig: wf.orig, origId: wf.origId, origSd: wf.origSd,
-            copy: num, copyId: recordId(), copySd: gf().getValue("short_description") || "", points, copyFields });
-        }, { capture: true, once: true });
+          const id = recordId(), copySd = gf().getValue("short_description") || "";
+          whenSaved(upd, num, () => {
+            if (note) logEvent(`${num} work note added (${note.length} characters)`);
+            logEvent(`${num} saved and closed with ${points || "no"} points (Update pressed)`, `saved:${num}`);
+            sessionStorage.removeItem(KEY_COPY_PTS);
+            sessionStorage.removeItem(KEY_COPY_FIELDS);
+            const now = getWf();
+            if (now.origDone || now.origSaving) {
+              logEvent(`Rollover of ${wf.orig} done`, `done:${wf.orig}`);
+              sessionStorage.setItem(KEY_DONE, JSON.stringify({ copy: num, orig: wf.orig }));
+              resetWf();
+              return;
+            }
+            setWf({ step: "ROLLOVER", orig: wf.orig, origId: wf.origId, origSd: wf.origSd,
+              copy: num, copyId: id, copySd, points, copyFields });
+          });
+        }, { capture: true });
       }
       for (const del of document.querySelectorAll("#sysverb_delete, #sysverb_delete_bottom")) {
         del.addEventListener("click", () => {
@@ -5160,9 +5227,11 @@
         upd.addEventListener("click", () => {
           if (!isOn() || hasPending()) return;   // card still saving: the Update is re-sent after
           const sprintName = gf().getDisplayBox(CFG.sprintField)?.value || "";
-          logEvent(`${num} saved with sprint ${sprintName} (Update pressed). Rollover done.`, `done:${num}`);
-          resetWf();
-        }, { capture: true, once: true });
+          whenSaved(upd, num, () => {
+            logEvent(`${num} saved with sprint ${sprintName} (Update pressed). Rollover done.`, `done:${num}`);
+            resetWf();
+          });
+        }, { capture: true });
       }
       banner(`wait: looking up the next sprint for ${num}…`);
       findNextSprint()

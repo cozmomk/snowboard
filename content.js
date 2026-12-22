@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.72.0";
+  const VERSION = "3.73.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -382,17 +382,9 @@
       li.vtb-card.spm-quiet.spm-sk-avatar .vtb-card-assignees-meta{border:0 !important;margin-right:0 !important;padding:0 !important}
       li.vtb-card.spm-quiet .spm-sk-pts{border:0 !important;border-radius:0 !important;padding:0 !important;min-width:0 !important;align-self:center !important}
       li.vtb-card.spm-quiet .spm-sk-pts .spm-n{font-weight:700}
-      li.vtb-card.spm-quiet .spm-sk-activity,li.vtb-card.spm-quiet .spm-sk-prog[data-on="1"]{border:0 !important;border-left:1px solid color-mix(in srgb,currentColor 22%,transparent) !important;
+      li.vtb-card.spm-quiet .spm-sk-prog[data-on="1"]{border:0 !important;border-left:1px solid color-mix(in srgb,currentColor 22%,transparent) !important;
         border-radius:0 !important;padding:0 0 0 .65em !important;align-self:center !important;background:none !important;gap:.25em}
       li.vtb-card.spm-quiet .spm-sk-prog[data-on="1"]{display:inline-flex !important}
-      li.vtb-card.spm-quiet .spm-sk-activity.spm-sk-stale{color:#a15c00 !important;font-weight:600}
-      li.vtb-card.spm-quiet .spm-sk-notes{border:0 !important;padding:0 !important;min-width:0 !important;gap:.25em}
-      li.vtb-card.spm-quiet .spm-sk-notes::before{content:"";width:1em;height:.9em;background:currentColor;opacity:.8;
-        -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 14'%3E%3Cpath d='M2 1h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H7l-4 3v-3H2a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1z' fill='none' stroke='black' stroke-width='1.4'/%3E%3C/svg%3E") center/contain no-repeat;
-        mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 14'%3E%3Cpath d='M2 1h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H7l-4 3v-3H2a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1z' fill='none' stroke='black' stroke-width='1.4'/%3E%3C/svg%3E") center/contain no-repeat}
-      li.vtb-card.spm-quiet .spm-sk-age::before{content:"· ";opacity:.7}
-      li.vtb-card.spm-quiet .spm-sk-check,li.vtb-card.spm-quiet .spm-sk-miss{display:none !important}
-      li.vtb-card.spm-quiet .spm-sk-activity,li.vtb-card.spm-quiet .spm-sk-addnote,li.vtb-card.spm-quiet .spm-sk-nonote{display:none !important}
       .spm-sk-noterow{display:flex;align-items:center;gap:.45em;margin:.35em -.4em 0;padding:.15em .4em;border-radius:.3em;cursor:pointer;min-width:0;font-size:13px}
       .spm-sk-noterow:hover,.spm-sk-noterow:focus-visible{background:color-mix(in srgb, currentColor 8%, transparent);outline:none}
       .spm-sk-noterow .spm-sk-notetext{flex:1;min-width:0;display:flex;align-items:baseline;white-space:nowrap;color:color-mix(in srgb, currentColor 62%, transparent)}
@@ -488,13 +480,11 @@
       .spm-sk-ckerr{color:#b3261e;font-size:11px;margin-top:3px}
       .spm-cv-facts{display:flex;flex-wrap:nowrap;align-items:stretch;border-bottom:1px solid color-mix(in srgb, currentColor 12%, transparent);font-size:13px;color:inherit}
       .spm-cv-fact{padding:8px 14px;border-right:1px solid color-mix(in srgb, currentColor 10%, transparent);min-width:0;flex:0 0 auto;overflow:hidden}
-      .spm-cv-fact:last-child{flex:0 1 auto}
-      .spm-cv-fact:last-child{border-right:0}
+      .spm-cv-fact:last-child{flex:0 1 auto;border-right:0}
       .spm-cv-fl{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:color-mix(in srgb, currentColor 58%, transparent);margin-bottom:2px;white-space:nowrap}
       .spm-cv-fv{font-weight:600;display:flex;align-items:center;gap:6px;white-space:nowrap;min-width:0}
       .spm-cv-fv > *{min-width:0;overflow:hidden;text-overflow:ellipsis}
       .spm-cv-fv small{font-weight:400;color:color-mix(in srgb, currentColor 60%, transparent);font-size:11px}
-      .spm-cv-fv .spm-cv-big{font-size:14px;font-weight:700;line-height:1}
       .spm-cv-fv .spm-sk-step{font-size:11px;font-weight:600;line-height:18px;padding:0 7px;border-radius:9px;background:color-mix(in srgb, currentColor 8%, transparent)}
       .spm-cv-fv .spm-sk-step.spm-sk-due{background:color-mix(in srgb, rgb(var(--spm-warn)) 22%, transparent);color:color-mix(in srgb, rgb(var(--spm-warn)) 42%, currentColor)}
       .spm-cv-fv .spm-sk-status{font-size:11px;line-height:18px;padding:0 7px;border-radius:9px;text-transform:none;letter-spacing:0;font-weight:600}
@@ -755,7 +745,6 @@
       .spm-ring-chip .user-pill > :not(.spm-ring),.spm-ring-chip .avatar-container > :not(.spm-ring){position:relative;z-index:1}
       .spm-sk-activity.spm-sk-fresh{color:${C.copy} !important}
       .spm-sk-activity.spm-sk-fresh::before{content:"";width:.45em;height:.45em;border-radius:50%;background:currentColor;flex:0 0 auto}
-      li.vtb-card.spm-quiet .spm-sk-addnote,li.vtb-card.spm-quiet .spm-sk-nonote{align-self:center}
       /* crowded footers: the points and pills keep their size; the missing-fields text gives way */
       li.vtb-card.spm-sketch .spm-sk-foot > :not(.spm-sk-misstext){flex-shrink:0 !important}
       li.vtb-card.spm-sketch .spm-sk-misstext{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -1349,7 +1338,9 @@
     }
     if (OFF) return;
     const btn = document.getElementById("sn-spm-toggle-v2");
-    btn.textContent = isOn() ? "● Sprint Plan Mode: ON" : "○ Sprint Plan Mode: OFF";
+    const text = isOn() ? "● Sprint Plan Mode: ON" : "○ Sprint Plan Mode: OFF";
+    if (btn.textContent === text) return;
+    btn.textContent = text;
     btn.style.backgroundColor = isOn() ? C.copy : C.navy;
   };
 
@@ -1426,7 +1417,7 @@
       const n = (was ? was.n : 0) + 1;
       failedReads[path] = { n, error: err.message, until: n < 2 ? 0 : Date.now() + Math.min(5000 * 2 ** (n - 2), 3e5) };
       throw err;
-    }
+    } finally { boardChanged(); }
   };
   // ServiceNow ignores a search condition on a field that doesn't exist and answers with other records
   // (checked on a live instance), so sprints found by date and team are checked before one is used
@@ -1445,6 +1436,14 @@
     if (!m) return null;
     const d = new Date(Date.UTC(+m[2], +m[3] - 1, +m[4] + 14));
     return m[1] + d.toISOString().slice(0, 10);
+  };
+
+  // Reads for many stories: in batches, two at a time (or one, when the first answer decides the rest)
+  const inBatches = (list, size, read, atOnce = 2) => {
+    const chunks = [];
+    for (let k = 0; k < list.length; k += size) chunks.push(list.slice(k, k + size));
+    const next = () => (chunks.length ? read(chunks.shift()).then(next) : null);
+    return Promise.all(Array.from({ length: atOnce }, () => Promise.resolve().then(next)));
   };
 
   // Next sprint = same assignment group, earliest start_date after the current one.
@@ -1476,10 +1475,15 @@
   // A field can be dismissed per story ("not needed"), e.g. stories without a project.
   const KEY_DISMISS = "sn_spm_dismissed";
   const INSTANCE = Math.random().toString(36).slice(2);   // this page's script run
-  const getDismissed = () => { try { return JSON.parse(localStorage.getItem(KEY_DISMISS)) || {}; } catch { return {}; } };
+  let dismissedRaw = null, dismissedMap = {};   // parsed again only when what's saved changed
+  const getDismissed = () => {
+    let raw = null; try { raw = localStorage.getItem(KEY_DISMISS); } catch {}
+    if (raw !== dismissedRaw) { dismissedRaw = raw; try { dismissedMap = JSON.parse(raw) || {}; } catch { dismissedMap = {}; } }
+    return dismissedMap;
+  };
   const isDismissed = (num, f) => !!getDismissed()[`${num}:${f}`];
   const dismissField = (nums, ...fields) => {
-    const d = getDismissed();
+    const d = { ...getDismissed() };
     for (const num of nums) for (const f of fields) d[`${num}:${f}`] = Date.now();
     const keys = Object.keys(d).sort((a, b) => d[b] - d[a]).slice(0, 300);   // keep the newest 300
     localStorage.setItem(KEY_DISMISS, JSON.stringify(Object.fromEntries(keys.map((k) => [k, d[k]]))));
@@ -1768,9 +1772,14 @@
   // (the original). The board frame notices, checks with ServiceNow that the copy is really
   // gone, and reopens the original on its own, where ServiceNow's popup usually sits.
   const KEY_GEO = "sn_spm_popup_geo";
+  let boardFrame = false, boardFrameAt = 0;   // asked several times a tick, looked up once
   const isBoardFrame = () => {
-    try { return !onStoryForm() && (location.pathname.includes("vtb.do") || !!document.querySelector(".sn-vtb, .sn-vtb-body")); }
-    catch { return false; }
+    if (Date.now() - boardFrameAt > 400) {
+      boardFrameAt = Date.now();
+      try { boardFrame = !onStoryForm() && (location.pathname.includes("vtb.do") || !!document.querySelector(".sn-vtb, .sn-vtb-body")); }
+      catch { boardFrame = false; }
+    }
+    return boardFrame;
   };
   const openSolo = (wf, note) => {
     document.getElementById("sn-spm-solo-popup")?.remove();
@@ -2062,6 +2071,7 @@
       warnOnce(`unsaved-${lost.join()}`, `ServiceNow didn't confirm saving ${lost.map((f) => `"${f}"`).join(", ")}: the field may have been renamed or removed, or you can't see it`);
       throw Object.assign(new Error(`ServiceNow didn't confirm ${lost.join(", ")}`), { lost, saved });
     }
+    boardChanged();
     return saved;
   };
   const saveNote = async (num) => {
@@ -2351,9 +2361,7 @@
     cardFetchAt = Date.now();
     for (const n of nums) askedAt[n] = cardFetchAt;
     const extra = cardFields().map((m) => m.field).join(",");
-    const chunks = [];
-    for (let k = 0; k < nums.length; k += 150) chunks.push(nums.slice(k, k + 150));
-    chunks.reduce((prev, chunk) => prev.then(() => {
+    inBatches(nums, 150, (chunk) => {
       const q = encodeURIComponent(`numberIN${chunk.join(",")}`);
       // enhancement.short_description: dot-walked, so one request covers the Enhancement text too
       return api(`/api/now/table/${CFG.table}?sysparm_query=${q}&sysparm_fields=sys_id,number,story_points,state,${CFG.sprintField},assigned_to,sys_created_on,sys_updated_on,${extra},enhancement.short_description,project,project.short_description,project.sys_class_name` +
@@ -2381,7 +2389,7 @@
               created: parseUtc(v("sys_created_on")), updated: parseUtc(v("sys_updated_on")) };
           }
         });
-    }), Promise.resolve())
+    })
       .catch((err) => warnOnce("card-lookup", `Couldn't read the stories on the board (${err.message}); badges, icons and totals can't be filled in`))
       .finally(() => { cardFetching = false; });
   };
@@ -2532,6 +2540,8 @@
     const unknown = cards.map((c) => c.num).filter((n) => !cardInfo[n] && !(Date.now() - askedAt[n] < 20000));
     if (unknown.length && !cardFetching) fetchCardInfo([...new Set(unknown)]);
     else if (Date.now() - cardFetchAt > 20000 && cards.length) fetchCardInfo([...new Set(cards.map((c) => c.num))]);
+    passColumns = null;
+    cardMiddles = new Map(settings().quietCards ? cards.map((c) => [c.card, middleOf(c.card)]) : []);
     for (const { num, leaf, card } of cards) {
       const info = cardInfo[num];
       if (!info) continue;
@@ -2541,7 +2551,8 @@
       let tools = leaf.previousElementSibling && leaf.previousElementSibling.classList.contains("spm-card-tools")
         ? leaf.previousElementSibling : null;
       for (const extra of siblings) if (extra !== tools) extra.remove();
-      if (!tools || tools.dataset.num !== num || tools.dataset.inst !== INSTANCE) {
+      if (settings().sketchCards && card.matches("li.vtb-card")) { tools?.remove(); tools = null; }   // the number's row is hidden there
+      else if (!tools || tools.dataset.num !== num || tools.dataset.inst !== INSTANCE) {
         tools?.remove();
         tools = mk(document, "span", "", "display:inline-flex;align-items:center;gap:.3em;margin-right:.45em;vertical-align:middle");
         tools.className = "spm-ui spm-card-tools";
@@ -2559,8 +2570,8 @@
         tools.append(miss, pill);
         leaf.before(tools);
       }
-      renderMissing(tools.querySelector(".spm-miss"), num, info);
-      const pill = tools.querySelector(".spm-pts");
+      if (tools) renderMissing(tools.querySelector(".spm-miss"), num, info);
+      const pill = tools && tools.querySelector(".spm-pts");
       if (pill) {
         pill.style.display = settings().points ? "" : "none";
         if (pill.isConnected && pill.dataset.busy !== "1") setPill(pill, info.points);
@@ -2635,10 +2646,8 @@
     if (notesOff || notesBusy || !ids.length) return;
     notesBusy = true;
     notesAt = Date.now();
-    const chunks = [];
-    for (let k = 0; k < ids.length; k += 100) chunks.push(ids.slice(k, k + 100));
     const base = (chunk) => `element=${CFG.notesField}^element_idIN${chunk.join(",")}`;
-    chunks.reduce((prev, chunk) => prev.then(() =>
+    inBatches(ids, 100, (chunk) =>
       api(`/api/now/stats/${CFG.journalTable}?sysparm_query=${encodeURIComponent(base(chunk))}` +
         "&sysparm_count=true&sysparm_group_by=element_id&sysparm_max_fields=sys_created_on")
         .then((rows) => {
@@ -2660,7 +2669,7 @@
               n.count++;
               n.last = Math.max(n.last, parseUtc(r.sys_created_on));
             }
-          }))), Promise.resolve())
+          })))
       .catch((err) => {
         notesOff = true;
         noteOnce("note-counts", `Couldn't read work-note counts from ${CFG.journalTable} (${err.message}); the count and age are left off the cards`);
@@ -2790,18 +2799,10 @@
     if (!id || !/^\w+$/.test(id)) { log("last-note tooltip: no record id yet for", num); return; }
     log("last-note tooltip for", num);
     openTip(anchor);
-    const place = () => {
-      if (!noteTip) return;
-      const r = anchor.getBoundingClientRect(), t = noteTip.getBoundingClientRect();
-      const top = r.bottom + 6 + t.height > innerHeight ? r.top - 6 - t.height : r.bottom + 6;
-      noteTip.style.left = `${Math.max(4, Math.min(r.left, innerWidth - t.width - 4))}px`;
-      noteTip.style.top = `${Math.max(4, top)}px`;
-    };
     const ni = noteInfo[id] || {};
     const fill = (n) => {
       if (!noteTip || noteTipFor !== anchor) return;
       const when = n && n.at ? new Date(n.at) : ni.last ? new Date(ni.last) : null;
-      const days = when ? Math.max(0, Math.floor((Date.now() - when) / 864e5)) : null;
       const body = mk(document, "div");
       if (!n) body.textContent = "Loading…";
       else if (n.error) body.textContent = `Couldn't read the note's text (${n.error}).`;
@@ -2812,7 +2813,7 @@
       foot.textContent = [by, when && when.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }),
         ni.count > 1 ? `${ni.count} work notes` : ""].filter(Boolean).join(" · ");
       noteTip.replaceChildren(body, ...(foot.textContent ? [foot] : []));
-      place();
+      placeTip(anchor);
     };
     const cached = lastNote[id];
     if (cached && (cached.error || !ni.last || cached.at >= ni.last)) { fill(cached); return; }
@@ -2833,7 +2834,7 @@
     method: "POST", credentials: "same-origin",
     headers: { Accept: "application/json", "Content-Type": "application/json", "X-UserToken": W.g_ck || "" },
     body: JSON.stringify({ checklist, name, order: String(order), complete: "false" })
-  }).then(async (r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return ((await r.json()).result || {}).sys_id || ""; });
+  }).then(async (r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return ((await r.json()).result || {}).sys_id || ""; }).finally(boardChanged);
   let checksAt = 0, checksBusy = false, checksOff = false;
   // Tick or untick one checklist item from the card's drawer: one PATCH of its "complete" field,
   // as the user, the same change as ticking it on the story form
@@ -2841,15 +2842,13 @@
     method: "PATCH", credentials: "same-origin",
     headers: { Accept: "application/json", "Content-Type": "application/json", "X-UserToken": W.g_ck || "" },
     body: JSON.stringify({ complete: done ? "true" : "false" })
-  }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); });
+  }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); }).finally(boardChanged);
   const fetchChecklists = (ids) => {
     ids = ids.filter((id) => /^\w+$/.test(id));
     if (checksOff || checksBusy || !ids.length) return;
     checksBusy = true;
     checksAt = Date.now();
-    const chunks = [];
-    for (let k = 0; k < ids.length; k += 100) chunks.push(ids.slice(k, k + 100));
-    chunks.reduce((prev, chunk) => prev.then(() =>
+    inBatches(ids, 100, (chunk) =>
       api(`/api/now/table/${CFG.checklistItemTable}?sysparm_query=${encodeURIComponent(`checklist.documentIN${chunk.join(",")}^ORDERBYorder`)}` +
         "&sysparm_fields=sys_id,checklist,checklist.document,name,complete,order&sysparm_exclude_reference_link=true&sysparm_limit=2000")
         .then((rows) => {
@@ -2870,7 +2869,7 @@
             const was = new Map((checkInfo[id] || []).map((i) => [i.id, i]));
             checkInfo[id] = mine && got[id] && mine.length === got[id].length ? mine : (got[id] || []).map((i) => i.id && was.has(i.id) ? Object.assign(was.get(i.id), i) : i);
           }
-        })), Promise.resolve())
+        }))
       .catch((err) => {
         checksOff = true;
         noteOnce("checklists", `Couldn't read checklist item names from ${CFG.checklistItemTable} (${err.message}); the boxes show without names`);
@@ -2890,9 +2889,7 @@
       (!noteTexts[id] || (noteInfo[id].last && noteTexts[id].at < noteInfo[id].last)));
     if (!want.length) return;
     noteTextsBusy = true;
-    const chunks = [];
-    for (let k = 0; k < want.length; k += 50) chunks.push(want.slice(k, k + 50));
-    chunks.reduce((prev, chunk) => prev.then(() =>
+    inBatches(want, 50, (chunk) =>
       api(`/api/now/table/${CFG.table}?sysparm_query=${encodeURIComponent(`sys_idIN${chunk.join(",")}`)}` +
         `&sysparm_fields=sys_id,${CFG.notesField}&sysparm_display_value=true&sysparm_exclude_reference_link=true&sysparm_limit=${chunk.length}`)
         .then((rows) => {
@@ -2900,7 +2897,7 @@
             const id = r.sys_id, e = newestJournalEntry(r[CFG.notesField]);
             if (id) noteTexts[id] = { text: e ? e.text : "", by: e ? e.by : "", at: (noteInfo[id] && noteInfo[id].last) || Date.now() };
           }
-        })), Promise.resolve())
+        }))
       .catch((err) => noteOnce("note-texts", `Couldn't read the latest work notes for the cards (${err.message}); the note line shows the age only`))
       .finally(() => { noteTextsBusy = false; });
   };
@@ -2953,9 +2950,8 @@
     if (!ask.length) return;
     stateDatesBusy = true;
     stateDatesAt = Date.now();
-    const mode = stepMode, chunks = [];
-    for (let k = 0; k < ask.length; k += 50) chunks.push(ask.slice(k, k + 50));
-    chunks.reduce((prev, chunk) => prev.then(() => stepQueries[mode](chunk).then((out) => Object.assign(stateDates, out))), Promise.resolve())
+    const mode = stepMode;
+    inBatches(ask, 50, (chunk) => stepQueries[mode](chunk).then((out) => Object.assign(stateDates, out)), 1)
       .catch((err) => {
         if (mode === "audit") { stepMode = "history"; stateDatesAt = 0; return; }   // try the record history next
         stepMode = "age";
@@ -3228,13 +3224,17 @@
     }
   };
   // The column a card sits in (by position) and its header's name, without the count
+  // For each pass over the cards, the headers' places and names and the cards' middles, read once and
+  // before anything is drawn: measuring between changes makes the browser lay the board out per card
+  let passColumns = null, cardMiddles = new Map();
+  const middleOf = (card) => { const r = card.getBoundingClientRect(); return (r.left + r.right) / 2; };
   const columnName = (card) => {
-    const r = card.getBoundingClientRect(), x = (r.left + r.right) / 2;
-    for (const h of document.querySelectorAll("li.v-lane-header-item")) {
-      const hr = h.getBoundingClientRect();
-      if (x >= hr.left && x <= hr.right) { const t = h.querySelector(".vtb-lane-header-title"); return t ? ownText(t).trim() : ""; }
-    }
-    return "";
+    const x = cardMiddles.has(card) ? cardMiddles.get(card) : middleOf(card);
+    passColumns = passColumns || [...document.querySelectorAll("li.v-lane-header-item")].map((h) => {
+      const hr = h.getBoundingClientRect(), t = h.querySelector(".vtb-lane-header-title");
+      return { left: hr.left, right: hr.right, name: t ? ownText(t) : "" };
+    });
+    return (passColumns.find((c) => x >= c.left && x <= c.right) || { name: "" }).name;
   };
   // Time in this step (Quiet): a clock with "41d" on the top line, tinted amber when it's been
   // CFG.nudgeNoteDays or more on a story not finished; hover tells the step, since when, and the
@@ -3246,7 +3246,8 @@
     const mo = Math.round(days / 30.44);
     return mo < 24 ? `${mo}mo` : `${Math.round((days / 365.25) * 10) / 10}y`;
   };
-  const fmtDay = (ms) => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  const dayFormat = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });   // one, kept: making it is the slow part
+  const fmtDay = (ms) => dayFormat.format(ms);
   const clockIcon = () => {
     const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
     svg.setAttribute("width", "10"); svg.setAttribute("height", "10"); svg.setAttribute("viewBox", "0 0 12 12"); svg.setAttribute("aria-hidden", "true");
@@ -3366,7 +3367,6 @@
   const numberLike = {};     // table -> one of its numbers, for the prefix and length (ENHC0001001)
   const searchFields = {};   // table -> the display fields it has (name, number, short_description), read once
   const uvData = {};       // story sys_id -> { f: { v, d } } | { error } | { loading }
-  let uvRefs = null;       // field -> referenced table (UV_TABLES)
   const uvChoices = {};    // field -> [{ value, label }] | { error } | { loading }
   const uvVal = (x) => (x && typeof x === "object" ? x.value : x) || "";
   const uvDisp = (x) => (x && typeof x === "object" ? x.display_value : x) || "";
@@ -3388,7 +3388,6 @@
   const fetchDetails = (id) => {
     if (!/^\w+$/.test(id)) return;
     uvData[id] = { ...(uvData[id] || {}), loading: true };
-    if (!uvRefs) uvRefs = { ...UV_TABLES };   // from the live form (no dictionary read: a refused one leaves error messages on the next page)
     return api(`/api/now/table/${CFG.table}/${id}?sysparm_fields=${[...UV_FIELDS, ...UV_LINK_FIELDS].join(",")}&sysparm_display_value=all&sysparm_exclude_reference_link=true`)
       .then((r) => { uvData[id] = { f: r || {} }; })
       .catch((err) => { uvData[id] = { error: err.message }; });
@@ -3685,7 +3684,7 @@
       input.addEventListener("blur", () => setTimeout(() => { if (ed.isConnected && !ed.classList.contains("spm-uv-busy")) close(); }, 150));
       ed.append(input);
     } else if (kind === "ref") {
-      const table = (uvRefs && uvRefs[field]) || UV_TABLES[field];
+      const table = UV_TABLES[field];
       input = mk(document, "input"); input.type = "search"; input.placeholder = field === "theme" ? "Number or name…" : (UV_LINKS[field] || []).length ? "Number or description…" : `Search ${label.toLowerCase()}…`;
       input.setAttribute("aria-label", `Search ${label}`); input.setAttribute("role", "combobox"); input.setAttribute("aria-expanded", "false");
       const list = mk(document, "div"); list.className = "spm-uv-opts"; list.setAttribute("role", "listbox");
@@ -4516,7 +4515,8 @@
     modal.querySelectorAll(".sn-stream").forEach((s) => noteHint(s, ""));
   };
   // The board keeps a closed card view in the page, so only an open one counts
-  const openCardView = () => document.querySelector(".vtb-card-details-modal.in, .vtb-card-details-modal[style*='block']");
+  // (looked up by class name: the browser keeps that list, so asking twice a second costs nothing)
+  const openCardView = () => [...document.getElementsByClassName("vtb-card-details-modal")].find((m) => m.matches(".in, [style*='block']")) || null;
   // Back to the board's own card view
   const cardViewOff = (modal) => {
     modal.querySelectorAll(".spm-cv-facts, .spm-cv-tabs, .spm-cv-empty, .spm-cv-relpanel, .spm-cv-sum, .spm-uv-side, .spm-uv-panels, .spm-uv-crit, .spm-uv-ttl").forEach((n) => n.remove());
@@ -4531,7 +4531,7 @@
   });
   const cardView = () => {
     const modal = openCardView();
-    document.querySelectorAll(".spm-cv-facts, .spm-cv-tabs, .spm-cv-empty").forEach((n) => { if (!modal || !modal.contains(n)) n.remove(); });
+    for (const c of ["spm-cv-facts", "spm-cv-tabs", "spm-cv-empty"]) for (const n of [...document.getElementsByClassName(c)]) if (!modal || !modal.contains(n)) n.remove();
     if (!modal) { if (cvNotesFor && cvNotesFor.seen) cvNotesFor = null; return; }
     // All fields / Board card: a switch in the top bar, both views named, beside the board's arrows
     const on = settings().cvOn !== false;
@@ -5034,7 +5034,7 @@
       const all = done === total;
       ckState = { done, total, list, all };
       const key = `${done}/${total}|${named ? list.map((i) => (i.done ? "1" : "0") + i.name).join("\u0001") : ""}`;
-      if (ck.dataset.key !== key) {
+      if (!quiet && ck.dataset.key !== key) {
         ck.dataset.key = key;
         const shown = Math.min(total, 12);
         ck.replaceChildren(...list.slice(0, shown).map((it, i) => {
@@ -5051,7 +5051,8 @@
       }
       const subs = card.querySelectorAll(".spm-card-sub");
       const anchor = subs.length ? subs[subs.length - 1] : head;
-      if (anchor && ck.previousElementSibling !== anchor) anchor.after(ck);
+      if (quiet) ck.remove();   // shown as the bar in the footer instead
+      else if (anchor && ck.previousElementSibling !== anchor) anchor.after(ck);
     }
 
     // Footer: [avatar | points] [work notes] [age] … [E T P]
@@ -5061,13 +5062,14 @@
       const av = meta.querySelector(":scope > .vtb-card-assignees-meta");
       card.classList.toggle("spm-sk-avatar", !!(settings().points && av && av.querySelector(".avatar-container, .avatar")));
       let foot = meta.querySelector(":scope > .spm-sk-foot");
-      if (!foot || foot.dataset.num !== num || foot.dataset.inst !== INSTANCE) {
+      if (!foot || foot.dataset.num !== num || foot.dataset.inst !== INSTANCE || foot.dataset.quiet !== String(quiet)) {
         foot?.remove();
         // position + z-index: above anything the board lays over the card, so hovering reaches the pills
         foot = mk(document, "span", "", "position:relative;z-index:3;display:flex;align-items:center;gap:.5em;flex:1 1 auto;min-width:0;white-space:nowrap");
         foot.className = "spm-ui spm-sk-foot";
         foot.dataset.num = num;
         foot.dataset.inst = INSTANCE;
+        foot.dataset.quiet = String(quiet);
         // Clicks on the footer go through to the board's own card click (its default view), except
         // on the points, where a double-click edits them
         // Slim pills: as tall as the (reduced) avatar, with light borders
@@ -5135,7 +5137,8 @@
         // No work notes yet where none are expected (Draft, Ready, finished): quiet text
         const none = mk(document, "span", "no notes", "display:none;opacity:.6;white-space:nowrap");
         none.className = "spm-sk-nonote";
-        foot.append(pill, prog, addCk, act, add, none, miss, missText);
+        // the quiet styles show these elsewhere (the note line, the letters), so they aren't added there
+        foot.append(pill, prog, addCk, ...(quiet ? [] : [act, add, none, miss]), missText);
       }
       const want = av ? av.nextElementSibling : meta.firstElementChild;
       if (want !== foot) av ? av.after(foot) : meta.prepend(foot);
@@ -5148,13 +5151,15 @@
       const prog = foot.querySelector(".spm-sk-prog"), missText = foot.querySelector(".spm-sk-misstext");
       if (prog) {
         prog.dataset.on = ckState ? "1" : "";
-        if (ckState) {
+        const open = !!card.querySelector(".spm-sk-ckdrawer"), key = ckState ? `${ckState.done}|${ckState.total}|${open}|${ckState.list.map((i) => (i.done ? "1" : "0") + i.name).join("\u0001")}` : "";
+        if (ckState && prog.dataset.key !== key) {
+          prog.dataset.key = key;
           prog.firstChild.firstChild.style.width = `${Math.round((100 * ckState.done) / ckState.total)}%`;
           prog.lastChild.textContent = ckState.all ? `✓ ${ckState.total}/${ckState.total}` : `${ckState.done}/${ckState.total}`;
           prog.lastChild.style.color = ckState.all ? C.copy : "";
           prog._spmTip = checklistTip(ckState.list, ckState.done, ckState.total);
           prog.setAttribute("aria-label", `${prog._spmTip.head}. Opens the checklist`);
-          prog.setAttribute("aria-expanded", card.querySelector(".spm-sk-ckdrawer") ? "true" : "false");
+          prog.setAttribute("aria-expanded", String(open));
         }
       }
       const addCkEl = foot.querySelector(".spm-sk-addck");
@@ -5187,7 +5192,6 @@
         // Amber once the newest work note is older than CFG.staleNoteDays
         const stale = days !== null && days > CFG.staleNoteDays;
         age.classList.toggle("spm-sk-stale", stale);
-        age.style.display = days === null ? "none" : "";
         age.style.fontWeight = stale ? "600" : "";
         const act = age.parentElement;   // the whole pill turns amber
         if (act) {
@@ -5317,16 +5321,19 @@
   //     the outermost element holding only that title;
   //  2) else the first part of the card's content wrapper (div.vtb-card-component-wrapper) that
   //     has text and isn't the meta section with the date and STRY number.
+  const titleBlocks = new WeakMap();   // card -> its title block, looked up again once it no longer holds just the title
   const cardTitleBlock = (card) => {
     const label = (card.getAttribute("aria-label") || "").trim();
     if (label) {
+      const known = titleBlocks.get(card);
+      if (known && card.contains(known) && ownText(known) === label) return known;
       const hits = [...card.querySelectorAll("*")].filter((n) => !n.closest(".spm-ui") && n.textContent.trim() === label);
       if (hits.length) {
         let block = hits[hits.length - 1];   // deepest match
         // (the script's own parts, such as the sketch layout's #number, don't count as text here)
-        const textOf = (node) => { const c = node.cloneNode(true); c.querySelectorAll(".spm-ui").forEach((x) => x.remove()); return c.textContent.trim(); };
         while (block.parentElement && block.parentElement !== card &&
-          textOf(block.parentElement) === label) block = block.parentElement;
+          ownText(block.parentElement) === label) block = block.parentElement;
+        titleBlocks.set(card, block);
         return block;
       }
     }
@@ -5766,7 +5773,7 @@
   };
 
   // An element's text without the script's own additions (the sprint total sits inside the title)
-  const ownText = (n) => { const c = n.cloneNode(true); c.querySelectorAll(".spm-ui").forEach((x) => x.remove()); return c.textContent.trim(); };
+  const ownText = (n) => { if (!n.querySelector(".spm-ui")) return n.textContent.trim(); const c = n.cloneNode(true); c.querySelectorAll(".spm-ui").forEach((x) => x.remove()); return c.textContent.trim(); };
   const boardTitle = () => {
     if (CFG.sprintTotalAnchor) { const n = document.querySelector(CFG.sprintTotalAnchor); if (n) return n; }
     const cols = document.querySelector(".v-lane-headers, li.v-lane-header-item");
@@ -5839,13 +5846,6 @@
         : tc.why === "selected" ? `the capacity of the ${tc.people} people selected in the filter, ${cap} points (${tc.people} × ${capacity()} in ⚙)`
         : `one person's capacity, ${cap} points (⚙)`) +
       (hidden > 0 ? `. ${hidden} card${hidden === 1 ? " is" : "s are"} hidden by the board's filter and not counted.` : "");
-  };
-
-  const removeCardTools = () => {
-    document.querySelectorAll("li.vtb-card.spm-wrap-title, li.vtb-card.spm-wrap-note, li.vtb-card.spm-flat-ages").forEach((n) => n.classList.remove("spm-wrap-title", "spm-wrap-note", "spm-flat-ages"));
-    document.querySelectorAll(".spm-card-tools, .spm-card-sub, li.vtb-card > .spm-roll").forEach((n) => n.remove());
-    document.querySelectorAll("li.vtb-card.spm-sketch").forEach(unsketch);
-    document.querySelectorAll("li.vtb-card.spm-pos").forEach((n) => n.classList.remove("spm-pos"));
   };
 
   // In the story form: was this story sent here by the board's "Copy to next sprint"?
@@ -6930,9 +6930,9 @@
     const wrap = document.getElementById("sn-spm-controls");
     if (!wrap) return;
     let board = null;
-    try { const p = window.__spmPlan; board = p && p.win && !p.win.closed && p.win.document.querySelector("li.vtb-card") ? p : null; } catch {}
+    try { const p = window.__spmPlan; board = p && p.win && !p.win.closed && p.win.document.getElementsByClassName("vtb-card").length ? p : null; } catch {}
     let covered = false;
-    try { covered = !!board && !!board.win.document.querySelector("#sn-spm-plan,#sn-spm-new"); } catch {}
+    try { covered = !!board && ["sn-spm-plan", "sn-spm-new"].some((id) => board.win.document.getElementById(id)); } catch {}
     if (!covered) planCover(false);   // e.g. the board was left with the dialog open
     let b = document.getElementById("sn-spm-plan-btn");
     if (!board || !isOn()) { b?.remove(); return; }
@@ -6942,6 +6942,44 @@
     b.title = "Go through this sprint's unfinished stories one by one: record what's done, move the rest, or close them";
     b.addEventListener("click", (e) => { if (e.isTrusted && window.__spmPlan) window.__spmPlan.open(); });
     wrap.prepend(b);
+  };
+
+  // ---- Redraw the board only when something changed ---------------------------------
+  // Going over every card twice a second kept the browser busy on a board nobody touched. Now the
+  // cards and totals are redrawn when the board's own page changes, one of our requests comes back,
+  // someone clicks or types, or a setting or the window's size changes. A full pass every
+  // boardPassMs stays as the safety net, and carries the regular re-reads. In a hidden tab: only real changes
+  // (so a board opened in the background is ready when you get to it).
+  const boardPassMs = 5000;
+  let boardDirty = true, boardSettle = false, boardAt = 0, boardSig = "", boardWatch = null, boardKick = 0;
+  // our own parts and an open popup don't change the cards; a tooltip of ours on the page neither
+  const fromBoard = (m) => {
+    const n = m.target.nodeType === 1 ? m.target : m.target.parentElement;
+    if (!n || n.closest(".spm-ui, .modal")) return false;
+    return n !== document.body || [...m.addedNodes, ...m.removedNodes].some((x) => x.nodeType === 1 && !x.classList.contains("spm-ui"));
+  };
+  function boardChanged() {   // soon, so an answer shows at once and what depends on it is asked for right away
+    boardDirty = true;
+    if (!boardKick && isBoardFrame()) boardKick = setTimeout(() => { boardKick = 0; boardPass(); }, 30);
+  }
+  const boardPass = () => {
+    if (!document.body || !isBoardFrame()) return;
+    if (!boardWatch) {
+      boardWatch = new MutationObserver((list) => { boardDirty = boardDirty || list.some(fromBoard); });
+      for (const ev of ["click", "keydown", "change"]) document.addEventListener(ev, () => { boardDirty = true; }, true);
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) boardChanged(); });
+    }
+    const sig = [localStorage.getItem(KEY_SETTINGS), localStorage.getItem(KEY_DISMISS), isOn(), innerWidth, innerHeight].join("|");
+    if (sig !== boardSig) { boardSig = sig; boardDirty = true; settingsCache = null; }
+    if (!boardDirty && (document.hidden || (!boardSettle && Date.now() - boardAt < boardPassMs))) return;
+    boardSettle = boardDirty;   // once more on the next tick: what was drawn can move what is measured
+    boardDirty = false; boardAt = Date.now();
+    boardWatch.disconnect();              // our own changes now don't count (and being watched makes them slower)
+    safely("boardCards", boardCards);     // points badges and missing-field icons are always shown; ⇥ only works when ON
+    safely("boardTotals", boardTotals);   // point totals per column, swimlane and cell (visible cards only)
+    if (["boardCards", "boardTotals"].some((n) => failures[n] && !partsOff.has(n))) boardDirty = true;   // try again on the next tick, up to safely()'s limit
+    boardWatch.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true,
+      attributeFilter: ["class", "style", "id", "hidden", "title", "aria-label", "data-original-title"] });
   };
 
   let lastMode = null;
@@ -6957,8 +6995,7 @@
     safely("oldVersions", suppressOldVersions); safely("mode", watchMode); safely("toggle", ensureToggle);
     safely("processForm", processForm); safely("condensed", syncCondensed); safely("enhancementInfo", showEnhancementInfo); safely("enhancementNew", showNewEnhancement);
     if (isOn()) safely("copyStep", () => { ensureCopyNotes(); copyStepTick(); beatDock(); fitFormScroll(); beatRefPopup(); idleDock(); rescueOriginal(); });
-    safely("boardCards", boardCards);     // points badges and missing-field icons are always shown; ⇥ only works when ON
-    safely("boardTotals", boardTotals);   // point totals per column, swimlane and cell (visible cards only)
+    safely("board", boardPass);           // badges, icons and totals, when something changed
     safely("cardView", cardView);         // the board's card view: key facts, tabs
     safely("plan", planTick);             // the planning queue's button, and the queue while it's open
     safely("refPopup", () => reapRefPopup(!isOn()));
@@ -6971,5 +7008,7 @@
     return;
   }
   tick();
-  setInterval(tick, 500);
+  // Frames with no board and no form (lists, menus, dashboards) are looked at every 2 s after the first 10 s
+  let ticks = 0;
+  setInterval(() => { if (++ticks <= 20 || ticks % 4 === 0 || window === window.top || boardFrame || gf()) tick(); }, 500);
 })();

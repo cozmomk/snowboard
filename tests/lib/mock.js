@@ -275,7 +275,7 @@ function attach(page, db, log) {
     "project.short_description": allField((PROJECTS[r.project] || {}).short_description || ""), "project.sys_class_name": allField(r.project ? "pm_project" : ""),
     enhancement: allField(r.enhancement, (ENHANCEMENTS[r.enhancement] || {}).number),
     "enhancement.short_description": allField((ENHANCEMENTS[r.enhancement] || {}).short_description || ""),
-    sprint: allField(r.sprint || "", (SPRINTS[r.sprint] || {}).short_description || ""),
+    sprint: r.uv && r.uv.sprint ? allField(r.uv.sprint.v, r.uv.sprint.d) : allField(r.sprint || "", (SPRINTS[r.sprint] || {}).short_description || ""),   // as saved, like the real one
     sys_created_on: allField(new Date(Date.now() - (r.createdDays || 30) * 864e5).toISOString().slice(0, 19).replace("T", " ")),
     sys_updated_on: allField(new Date(Date.now() - (r.updatedDays || 1) * 864e5).toISOString().slice(0, 19).replace("T", " ")),
     assigned_to: allField(r.assignee || "U1", USERS[r.assignee] || "Kim Kay"),

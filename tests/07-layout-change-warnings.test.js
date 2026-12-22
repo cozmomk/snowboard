@@ -7,7 +7,7 @@ module.exports = async (check) => {
   const h = await start({ settings: { sketchCards: true } });
   try {
     const b = h.board();
-    await h.until(() => b.evaluate(() => !!document.querySelector(".spm-card-tools")), 8000, "badges");
+    await h.until(() => b.evaluate(() => !!document.querySelector(".spm-card-tools, .spm-rail, .spm-sk-foot")), 8000, "badges");
     await b.evaluate(() => {
       document.querySelectorAll(".vtb-card-component-meta-wrapper").forEach((m) => m.classList.remove("vtb-card-component-meta-wrapper"));
       document.querySelectorAll("li.swim-lane-li").forEach((s) => s.classList.replace("swim-lane-li", "swim-lane-renamed"));

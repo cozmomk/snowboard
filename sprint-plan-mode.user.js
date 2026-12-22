@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.63.3
+// @version      3.64.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.63.3";
+  const VERSION = "3.64.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -316,7 +316,33 @@
     original: "#1565c0",   // ORIGINAL: work planned
     red: "#c62828"
   };
+  // ServiceNow's classic pages load Source Sans Pro's bold weights as families of their own
+  // (SourceSansProSemibold, SourceSansProBold), so bold text in "SourceSansPro" gets a faint imitation.
+  // This gives the family its real weights, from the same font files.
+  const realBold = (doc) => {
+    if (doc.getElementById("sn-spm-bold") || !doc.fonts || !doc.head) return;
+    const WEIGHTS = { SourceSansProSemibold: 600, SourceSansProBold: 700 }, faces = [...doc.fonts], name = (f) => f.replace(/["']/g, "");
+    if (!faces.some((f) => name(f.family) in WEIGHTS) || faces.some((f) => name(f.family) === "SourceSansPro" && /bold|[6-9]00/.test(f.weight))) return;
+    const out = [];
+    const walk = (sheet) => {
+      let rules; try { rules = sheet.cssRules; } catch { return; }   // another site's stylesheet
+      for (const r of rules || []) {
+        if (r.styleSheet) walk(r.styleSheet);
+        const w = r.type === 5 && WEIGHTS[name(r.style.getPropertyValue("font-family"))];   // 5: @font-face
+        if (!w) continue;
+        const src = r.style.getPropertyValue("src").replace(/url\((["']?)(.*?)\1\)/g, (_, q, u) => `url("${new URL(u, sheet.href || doc.baseURI).href}")`);
+        out.push(`@font-face{font-family:SourceSansPro;font-weight:${w};src:${src}}`);
+      }
+    };
+    [...doc.styleSheets].forEach(walk);
+    if (!out.length) return;
+    const css = doc.createElement("style");
+    css.id = "sn-spm-bold";
+    css.textContent = out.join("\n");
+    doc.head.appendChild(css);
+  };
   const ensureStyles = (doc = document) => {
+    realBold(doc);   // first: the page's fonts may load after our stylesheet
     if (doc.getElementById("sn-spm-style")) return;
     const css = doc.createElement("style");
     css.id = "sn-spm-style";

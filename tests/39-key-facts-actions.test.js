@@ -85,6 +85,10 @@ module.exports = async (check) => {
     await b.click(`${STRIP} .spm-cv-addck`);
     await h2.until(() => b.evaluate(() => !!document.activeElement?.closest(".aside-checklist")), 4000, "add item").catch(() => {});
     check("…a click opens the board's checklist panel with the cursor in its new item", await b.evaluate(() => !!document.activeElement?.closest(".aside-checklist")));
+    h2.db.STRY0000002.items = [["First item", false]];   // typed in the board's panel, which saves it
+    await h2.until(() => b.evaluate((s) => /0 of 1/.test(document.querySelector(`${s} .spm-cv-ck`)?.textContent || "") && /First item/.test(document.querySelector(".spm-uv-cklist")?.textContent || ""), STRIP), 8000, "picked up").catch(() => {});
+    check("a checklist started in the board's panel shows in the strip and the side column, without a reload", await b.evaluate((s) => /0 of 1/.test(document.querySelector(`${s} .spm-cv-ck`)?.textContent || "") &&
+      /First item/.test(document.querySelector(".spm-uv-cklist")?.textContent || ""), STRIP));
   } finally { await h2.close(); }
 
   // Story details off: the strip still works, through the board's own panel

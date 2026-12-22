@@ -33,15 +33,18 @@ const run = async (check, journal, state, activity, ac, body) => {
 
 module.exports = (check) => Promise.all([
   // Criteria empty, a recent note, tagged and not answered
-  run(check, { count: 2, daysAgo: 4 }, "2", [["note", "Ann Lee", "12-17-2026 10:00:00", "Hi <a>@Kim&nbsp;Kay</a>, can you check?"], ["note", "Kim Kay", "12-10-2026 10:00:00", "Started"]], "&lt;p&gt;&lt;/p&gt;", async (h, b) => {
+  run(check, { count: 2, daysAgo: 4 }, "2", [["note", "Kim Kay", "12-18-2026 10:00:00", "Checklist item checked: Write the spec"], ["note", "Ann Lee", "12-17-2026 10:00:00", "Hi <a>@Kim&nbsp;Kay</a>, can you check?"], ["note", "Kim Kay", "12-10-2026 10:00:00", "Started"]], "&lt;p&gt;&lt;/p&gt;", async (h, b) => {
     const d = await dots(b);
     check("acceptance criteria empty: a red dot that names the field", d.story === "crit:Required field missing: Acceptance criteria", d);
-    check("tagged and not answered: red, even with a recent note, saying who and how it clears", d.notes === "crit:You were tagged: Ann Lee, 12-17-2026 10:00:00. Clears when you add a note", d);
+    check("tagged and not answered: red, even with a recent note, saying who and how it clears (a checklist tick, which ServiceNow also writes as a note, is not an answer)", d.notes === "crit:You were tagged: Ann Lee, 12-17-2026 10:00:00. Clears when you add a note", d);
     check("no dot on Field changes or Related", d.changes === "" && d.related === "", d);
     const g = await b.evaluate(() => { const t = document.querySelector(".spm-cv-tab[data-k='story']"), r = t.getBoundingClientRect(), x = t.querySelector(".spm-dot").getBoundingClientRect(), n = t.nextElementSibling.getBoundingClientRect();
       return { size: [x.width, x.height].join(), corner: x.top < r.top + r.height / 2 && x.left >= r.right - 4, clear: x.right < n.left, label: t.firstChild.textContent, crit: document.querySelector(".spm-uv-crit").getClientRects().length > 0 }; });
     check("the dot: 8px, on the tab's top-right corner, clear of the next tab", g.size === "8,8" && g.corner && g.clear, g);
     check("the tab is named for what it holds, and shows the criteria", g.label === "Description & criteria" && g.crit, g);
+    const wide = await b.evaluate(() => { const v = document.querySelector(".vtb-card-details-description .sn-focus-textarea-value"), was = v.innerHTML; v.textContent = "https://example.com/" + "x".repeat(300);
+      const fits = v.scrollWidth <= v.clientWidth + 1; v.innerHTML = was; return fits; });
+    check("a long link in the description wraps instead of being cut off", wide);
     await b.hover(".spm-cv-tab[data-k='notes']");
     check("hovering the tab says why", await b.evaluate(() => /You were tagged.*Ann Lee/s.test(document.querySelector(".spm-note-tip")?.textContent || "")));
     // Fill the criteria: the dot goes
@@ -51,7 +54,7 @@ module.exports = (check) => Promise.all([
     await h.until(async () => (await dots(b)).story === "", 5000, "story dot gone").catch(() => {});
     check("criteria filled in: the red dot goes", (await dots(b)).story === "", await dots(b));
     // The user answers (the board adds the entry on top): no longer red
-    await b.evaluate(() => { const li = [...document.querySelectorAll(".vtb-card-details-modal li.h-card")].find((x) => x.querySelector(".sn-card-component-createdby").textContent === "Kim Kay"); li.parentElement.prepend(li.cloneNode(true)); });
+    await b.evaluate(() => { const li = [...document.querySelectorAll(".vtb-card-details-modal li.h-card")].find((x) => x.querySelector(".sn-card-component-createdby").textContent === "Kim Kay" && /Started/.test(x.textContent)); li.parentElement.prepend(li.cloneNode(true)); });
     await h.until(async () => /^ok/.test((await dots(b)).notes), 4000, "answered").catch(() => {});
     check("answered with a newer note: back to green", (await dots(b)).notes === "ok:Recent work note: 4 days ago", await dots(b));
     // The note line opens on Work notes, that once; the title opens the tab last chosen

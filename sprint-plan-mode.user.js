@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.63.1
+// @version      3.63.2
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.63.1";
+  const VERSION = "3.63.2";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -495,6 +495,8 @@
       .spm-cv-tab[aria-pressed="true"]{color:inherit;font-weight:600;border-bottom-color:var(--spm-cv-accent, rgb(var(--spm-info)))}
       .spm-cv-tab .spm-cv-count{font-size:11px;font-weight:400;color:color-mix(in srgb, currentColor 55%, transparent);font-variant-numeric:tabular-nums}
       .spm-cv-tab:focus-visible{outline:2px solid #278efc;outline-offset:2px}
+      .spm-cv-on .spm-cv-tab:focus:not(:focus-visible){outline:0 !important;box-shadow:none !important}
+      .spm-cv-on :is(.vtb-card-details-description .sn-focus-textarea-value,.spm-uv-crit .spm-uv-val){overflow-wrap:anywhere}
       .spm-cv-tab{position:relative}.spm-cv-tab[hidden],.spm-cv-tab .spm-cv-count:empty{display:none}
       /* Status dot: the one marker for "this tab needs a look" or "all good", on the tab's top-right
          corner. Three tones only (crit, warn, ok), always with the reason in words (tooltip, screen readers) */
@@ -3592,7 +3594,7 @@
     const more = mk(document, "div"); more.className = "spm-uv-native-bar";
     more.append(mk(document, "span", native ? "The board's panel is open below." : "In the board's panel:"));
     const redraw = () => { box.dataset.key = ""; drawPanels(side, modal, num, info); };   // at once, so the links match what's shown
-    if (native) more.append(link("Back to details", () => { modal.classList.remove("spm-uv-native"); redraw(); }));
+    if (native) more.append(link("Back to details", () => { modal.classList.remove("spm-uv-native"); if (settings().checklists !== false) fetchChecklists([info.id]); redraw(); }));
     else for (const [view, text] of [["assignees", "People"], ["labels", "Edit labels"], ["attachments", "Upload"], ["checklist", "Reorder checklist"]])
       if (modal.querySelector(`#${view}-view`)) more.append(link(text, () => { nativeView(modal, view); redraw(); }));
     parts.push(more);
@@ -3644,9 +3646,11 @@
     if (!me) return null;
     const tag = new RegExp(`@\\[?${me.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "iu");
     for (const e of entries) {
+      const text = plainText((e.querySelector(".sn-card-component_summary") || e).textContent);
+      if (/^Checklist (created|deleted|item )/i.test(text)) continue;   // written by ServiceNow when a checklist changes: not an answer
       const by = plainText(e.querySelector(".sn-card-component-createdby")?.textContent);
       if (by.toLowerCase() === me.toLowerCase()) return null;
-      if (tag.test(plainText((e.querySelector(".sn-card-component_summary") || e).textContent))) return { by, when: plainText(e.querySelector(".date-calendar")?.textContent) };
+      if (tag.test(text)) return { by, when: plainText(e.querySelector(".date-calendar")?.textContent) };
     }
     return null;
   };
@@ -3904,6 +3908,8 @@
       const pv = parseFloat(info.points), share = Number.isFinite(pv) && pv > 0 ? Math.round((pv / capacity()) * 100) : null;
       const ckOn = settings().checklists !== false;
       if (ckOn && !(info.id in checkInfo)) fetchChecklists([info.id]);
+      // the board's own checklist panel is open: what is started or changed there shows here too
+      else if (ckOn && Date.now() - checksAt > 4000 && modal.querySelector(".aside-checklist")?.getClientRects().length) fetchChecklists([info.id]);
       const items = checkInfo[info.id] || [], ckDone = items.filter((i) => i.done).length;
       const ckKey = info.id in checkInfo ? items.map((i) => `${i.done ? 1 : 0}${i.name}`).join("\u0001") : "?";
       const proj = settings().projectOnCards ? (info.projectText || "").trim() : "";

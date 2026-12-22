@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.59.0
+// @version      3.59.1
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.59.0";
+  const VERSION = "3.59.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -913,6 +913,7 @@
     removeSplit();
     reapRefPopup(true);
     document.getElementById("sn-spm-card")?.remove();
+    restoreFormScroll();
     document.getElementById("sn-spm-enh-info")?.remove();
     restoreCondensed();
     noteBox = null;
@@ -1545,6 +1546,24 @@
     if (pop.style.height !== ph) pop.style.setProperty("height", ph, "important");
     const rp = pop.ownerDocument.getElementById("sn-spm-ref-popup");
     if (rp && rp.style.height !== ph) rp.style.height = ph;
+  };
+
+  // ServiceNow sizes the form's scrolling area to the frame without counting our COPY / ORIGINAL
+  // header above it, which pushed the last lines of the form out of reach below the frame.
+  const formScroll = () => document.getElementById(`${CFG.table}.form_scroll`);
+  const fitFormScroll = () => {
+    const area = document.getElementById("sn-spm-card") && formScroll();
+    if (!area) return;
+    const over = area.getBoundingClientRect().bottom - innerHeight;
+    if (over < 1 || area.offsetHeight - over < 100) return;
+    area.dataset.snSpmHeight = area.style.height;   // ServiceNow's own, for when the header goes
+    area.style.height = `${Math.floor(area.offsetHeight - over)}px`;
+  };
+  const restoreFormScroll = () => {
+    const area = formScroll();
+    if (!area || area.dataset.snSpmHeight === undefined) return;
+    area.style.height = area.dataset.snSpmHeight;
+    delete area.dataset.snSpmHeight;
   };
 
   const restorePopups = (doc) => {
@@ -5750,7 +5769,7 @@
   const tick = () => {
     safely("oldVersions", suppressOldVersions); safely("mode", watchMode); safely("toggle", ensureToggle);
     safely("processForm", processForm); safely("condensed", syncCondensed); safely("enhancementInfo", showEnhancementInfo);
-    if (isOn()) safely("copyStep", () => { ensureCopyNotes(); copyStepTick(); beatDock(); beatRefPopup(); idleDock(); rescueOriginal(); });
+    if (isOn()) safely("copyStep", () => { ensureCopyNotes(); copyStepTick(); beatDock(); fitFormScroll(); beatRefPopup(); idleDock(); rescueOriginal(); });
     safely("boardCards", boardCards);     // points badges and missing-field icons are always shown; ⇥ only works when ON
     safely("boardTotals", boardTotals);   // point totals per column, swimlane and cell (visible cards only)
     safely("cardView", cardView);         // the board's card view: key facts, work notes apart from field changes

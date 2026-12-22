@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.67.2
+// @version      3.68.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.67.2";
+  const VERSION = "3.68.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -240,7 +240,7 @@
     { section: "view", key: "cvOn", label: "Restyle the card view", hint: "Off: the board's own card view, as ServiceNow shows it (also from the All fields / Board card switch in the card view's top bar)", def: true },
     { section: "view", key: "cvFacts", label: "Key facts strip", hint: "Under the card view's header: state and time in this step, points and share of the sprint, assignee, sprint (click to change it), checklist (click to go to it) and project", def: true },
     { section: "view", key: "cvDetails", label: "Story details in the card view", hint: "Every field from the card view and the story form in one place: Status, People, Planning, Classification and Acceptance criteria, each editable in place (one save per field)", def: true },
-    { section: "view", key: "cvSplit", label: "Story tabs", hint: "Description & criteria, Work notes, Field changes and Related, one at a time, with a dot on a tab that needs a look. Off: the description above one mixed activity list", def: true },
+    { section: "view", key: "cvSplit", label: "Story tabs", hint: "Summary, Work notes, Field changes and Related, one at a time, with a dot on a tab that needs a look. Off: the description above one mixed activity list", def: true },
     { section: "cards", key: "checklists", label: "Checklists", hint: "Quiet and Metric rail: the checklist bar and its drawer, and the add-checklist icon. Off for teams that don't use checklists (nothing is read from checklists then)", def: true },
     { section: "cards", key: "projectOnCards", label: "Project on cards", hint: "The project's name under the Enhancement, on cards that have one", def: true },
     { section: "cards", key: "missing", label: "Missing-field icons", hint: "A red letter on cards where one of the fields below is empty", def: true },
@@ -426,7 +426,7 @@
       .spm-sk-compbtn.spm-sk-compsave{background:${C.original};border-color:${C.original};color:#fff}
       .spm-sk-compbtn:disabled{opacity:.5;cursor:default}
       .spm-sk-compbtn:focus-visible{outline:2px solid #278efc;outline-offset:1px}
-      li.vtb-card.spm-sketch,.spm-cv-facts,.spm-cv-tabs,.spm-cv-relpanel{--spm-crit:var(--now-color_alert--critical-2, 198, 40, 40);--spm-warn:var(--now-color_alert--warning-2, 224, 168, 0);
+      li.vtb-card.spm-sketch,.spm-cv-facts,.spm-cv-tabs,.spm-cv-relpanel,.spm-cv-sum{--spm-crit:var(--now-color_alert--critical-2, 198, 40, 40);--spm-warn:var(--now-color_alert--warning-2, 224, 168, 0);
         --spm-info:var(--now-color_alert--info-2, 21, 101, 192)}
       .spm-sk-step{white-space:nowrap;display:inline-flex;align-items:center;gap:.25em;border-radius:.3em;padding:0 .35em;line-height:1.5;cursor:default;
         color:color-mix(in srgb, currentColor 80%, transparent)}.spm-sk-step:empty{display:none}
@@ -535,7 +535,39 @@
       .spm-dot[data-tone="warn"]{--spm-dot:var(--spm-warn)}.spm-dot[data-tone="ok"]{--spm-dot:var(--now-color_alert--positive-2, 46, 125, 50)}
       .spm-cv-empty{font-size:13px;color:color-mix(in srgb, currentColor 55%, transparent);padding:4px 0}
       .vtb-card-details-modal.spm-cv-tabbed:not(.spm-cv-story) :is(.vtb-card-details-description,.spm-uv-crit),
-        .vtb-card-details-modal.spm-cv-tabbed.spm-cv-story :is(.vtb-card-details-stream,.sn-stream){display:none !important}
+        .vtb-card-details-modal.spm-cv-tabbed.spm-cv-story .sn-stream :is(li.h-card,.spm-cv-empty){display:none !important}
+      /* Summary: the long texts cut to the lines there is room for, the board's own note box as one
+         quiet line until it's used, the latest activity, then the progress tiles */
+      .spm-cv-clamp{display:-webkit-box !important;-webkit-box-orient:vertical;overflow:hidden !important;padding-bottom:0 !important}
+      .spm-cv-on .vtb-card-details-description{position:relative}
+      .spm-cv-more{border:0;background:none;padding:0;margin-left:auto;font:400 13px ${FONT};letter-spacing:0;text-transform:none;color:var(--spm-cv-accent, rgb(var(--spm-info)));cursor:pointer;border-radius:4px}
+      .spm-cv-more:hover{text-decoration:underline}.spm-cv-more:focus-visible{outline:2px solid #278efc;outline-offset:2px}.spm-cv-more[hidden]{display:none}
+      .vtb-card-details-description > .spm-cv-more{display:block}.vtb-card-details-description > .spm-cv-more[hidden]{display:none}
+      .spm-uv-on .vtb-card-details-description > .spm-cv-more{position:absolute;top:14px;right:var(--spm-gut)}
+      .spm-uv-crit .spm-uv-gh{display:flex;align-items:baseline}
+      .spm-cv-story .vtb-card-details-description :is(.sn-focus-textarea-toggle,a.btn-link){display:none !important}
+      div.spm-uv-crit .spm-uv-val.spm-uv-text > span{white-space:pre-wrap;overflow:visible;text-overflow:clip}
+      .spm-cv-story .record-inputs:has(textarea:placeholder-shown:not(:focus)) textarea{box-sizing:border-box;height:32px !important;min-height:0 !important;padding-top:5px !important;padding-bottom:5px !important}
+      .spm-cv-story .record-inputs:has(textarea:placeholder-shown:not(:focus)) :is(.sn-controls,.sn-stream-input-decorator){display:none !important}
+      .spm-cv-sum{font-size:13px;margin:0 var(--spm-gut, 16px) 16px}
+      .spm-cv-act{padding:4px 0;color:color-mix(in srgb, currentColor 68%, transparent);display:flex;gap:12px;align-items:baseline}
+      .spm-cv-actwhat{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .spm-cv-actwho{flex:0 0 auto;max-width:45%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .spm-cv-act.spm-cv-cmt{display:block;color:inherit;background:#fff;border:1px solid color-mix(in srgb, currentColor 14%, transparent);border-radius:4px;padding:8px 12px;margin:4px 0}
+      .spm-cv-cmthead{display:flex;gap:12px;align-items:baseline}.spm-cv-cmthead b{font-weight:600}
+      .spm-cv-cmthead > :last-child{margin-left:auto;color:color-mix(in srgb, currentColor 62%, transparent)}
+      .spm-cv-cmttext{font-size:14px;line-height:20px;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+      .spm-cv-sumhead{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:color-mix(in srgb, currentColor 62%, transparent);margin:12px 0 4px}
+      .spm-cv-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:16px}
+      .spm-cv-stat{background:#fff;border:1px solid color-mix(in srgb, currentColor 14%, transparent);border-radius:4px;padding:8px 12px;min-width:0}
+      .spm-cv-stat .spm-cv-sumhead{margin:0 0 4px}
+      .spm-cv-statname{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--spm-cv-accent, rgb(var(--spm-info)));text-decoration:none}
+      a.spm-cv-statname:hover{text-decoration:underline}
+      .spm-cv-statmain{font-size:14px;margin-top:4px;display:flex;gap:8px;align-items:baseline;font-variant-numeric:tabular-nums}.spm-cv-statmain b{font-weight:700}
+      .spm-cv-statmain > :nth-child(2){margin-left:auto;color:color-mix(in srgb, currentColor 62%, transparent)}
+      .spm-cv-statbar{display:flex;gap:1px;height:6px;border-radius:3px;overflow:hidden;margin:6px 0;background:color-mix(in srgb, currentColor 14%, transparent)}
+      .spm-cv-statbar > i{background:rgb(var(--now-color_alert--positive-2, 46, 125, 50))}.spm-cv-statbar > i.spm-cv-doing{background:rgb(var(--spm-info))}
+      .spm-cv-statsub{color:color-mix(in srgb, currentColor 68%, transparent)}
       .sn-stream.spm-cv-rel li.h-card{display:none !important}
       .sn-stream:is(.spm-cv-changes,.spm-cv-rel) > :is(.record-inputs,.record-inputs-pad){display:none !important}
       .spm-cv-relpanel{font-size:13px;margin-bottom:12px}
@@ -1906,6 +1938,7 @@
       body: JSON.stringify(body)
     });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    for (const p of Object.values(progInfo)) p.at = 0;   // the Summary's points and counts: read again
     return r.json().then((j) => j.result, () => null);
   };
   const saveNote = async (num) => {
@@ -2967,6 +3000,23 @@
     return /green/.test(t) ? "rgb(var(--now-color_alert--positive-2, 46, 125, 50))" : /yellow|amber/.test(t) ? "rgb(var(--now-color_alert--warning-2, 224, 168, 0))"
       : /red/.test(t) ? "rgb(var(--now-color_alert--critical-2, 198, 40, 40))" : "";
   };
+  // A project's details, through a story that has it (projInfo keeps them until the page reloads)
+  const fetchProject = (storyId, pid) => {
+    // status: the project's Green / Yellow / Red field, "status" or "overall_health" depending on the instance
+    const F = ["project.phase", "project.state", "project.status", "project.overall_health", "project.project_manager", "project.work_start", "project.start_date",
+      "project.end_date", "project.sys_created_on", "project.percent_complete"];
+    return api(`/api/now/table/${CFG.table}/${storyId}?sysparm_fields=${F.join(",")}&sysparm_display_value=all&sysparm_exclude_reference_link=true`)
+      .then((r) => {
+        const v = (f) => (r && r[f] && typeof r[f] === "object" ? r[f].value : r && r[f]) || "";
+        const dv = (f) => (r && r[f] && typeof r[f] === "object" ? r[f].display_value : r && r[f]) || "";
+        const started = parseUtc(v("project.work_start")), planned = parseUtc(v("project.start_date")), created = parseUtc(v("project.sys_created_on"));
+        const start = started || planned || created;
+        const status = [dv("project.status"), dv("project.overall_health")].find((x) => statusHue(x)) || "";
+        projInfo[pid] = { phase: dv("project.phase"), state: dv("project.state"), status, manager: dv("project.project_manager"), start,
+          startLabel: started ? "Started" : planned ? "Start date" : "Created", end: parseUtc(v("project.end_date")), percent: v("project.percent_complete") };
+      })
+      .catch((err) => { projInfo[pid] = { error: err.message }; });
+  };
   const showProjectTip = (anchor, num) => {
     const info = cardInfo[num] || {};
     const name = (info.projectText || "").trim(), pid = info.projectId;
@@ -2998,21 +3048,7 @@
     if (!pid || !/^\w+$/.test(pid) || !info.id || !/^\w+$/.test(info.id)) { fill({}); return; }
     if (projInfo[pid]) { fill(projInfo[pid]); return; }
     fill(null);
-    // status: the project's Green / Yellow / Red field, "status" or "overall_health" depending on the instance
-    const F = ["project.phase", "project.state", "project.status", "project.overall_health", "project.project_manager", "project.work_start", "project.start_date",
-      "project.end_date", "project.sys_created_on"];
-    api(`/api/now/table/${CFG.table}/${info.id}?sysparm_fields=${F.join(",")}&sysparm_display_value=all&sysparm_exclude_reference_link=true`)
-      .then((r) => {
-        const v = (f) => (r && r[f] && typeof r[f] === "object" ? r[f].value : r && r[f]) || "";
-        const dv = (f) => (r && r[f] && typeof r[f] === "object" ? r[f].display_value : r && r[f]) || "";
-        const started = parseUtc(v("project.work_start")), planned = parseUtc(v("project.start_date")), created = parseUtc(v("project.sys_created_on"));
-        const start = started || planned || created;
-        const status = [dv("project.status"), dv("project.overall_health")].find((x) => statusHue(x)) || "";
-        projInfo[pid] = { phase: dv("project.phase"), state: dv("project.state"), status, manager: dv("project.project_manager"), start,
-          startLabel: started ? "Started" : planned ? "Start date" : "Created", end: parseUtc(v("project.end_date")) };
-        fill(projInfo[pid]);
-      })
-      .catch((err) => { projInfo[pid] = { error: err.message }; fill(projInfo[pid]); });
+    fetchProject(info.id, pid).then(() => fill(projInfo[pid]));
   };
   // Opens the project's form in a new tab (the board stays as it is)
   const openProject = (num) => {
@@ -3142,7 +3178,7 @@
   // (details, assignees, labels, attachments, checklist). The script only adds its own parts and
   // hides with a stylesheet; it never moves or removes the board's elements.
   //  - Key facts strip under the header (⚙ Card view > Key facts strip)
-  //  - Description & criteria / Work notes / Field changes / Related (⚙ Card view > Story tabs)
+  //  - Summary / Work notes / Field changes / Related (⚙ Card view > Story tabs)
   // One story view: the card view the way a click on the card's title opens it (the board's own
   // click). With ⚙ Card view > Story details off, the story form instead, as before.
   const openStoryView = (card, leaf) => {
@@ -3747,7 +3783,8 @@
     const text = htmlToText(cur.v);
     const required = (CFG.cardViewRequired || []).includes("acceptance_criteria");
     const cell = mk(document, "div"); cell.className = "spm-uv-cell";
-    const val = mk(document, "button", text || `Add acceptance criteria${required ? " (required)" : ""}`); val.type = "button";
+    const val = mk(document, "button"); val.type = "button";
+    val.append(mk(document, "span", text || `Add acceptance criteria${required ? " (required)" : ""}`));   // in its own box, which Summary cuts to a few lines
     val.className = "spm-uv-val spm-uv-text" + (text ? "" : " spm-uv-empty" + (required ? " spm-uv-req" : ""));
     val.addEventListener("click", (e) => { e.preventDefault(); openEditor(cell, num, info, "acceptance_criteria", "Acceptance criteria", "html", cur); });
     cell.append(val);
@@ -3775,6 +3812,21 @@
   };
   let cvTab = "story";      // the open tab: story | notes | changes | related (kept from story to story, this page only)
   let cvNotesFor = null;    // { num, seen }: a story opened from its card's note line: it opens on Work notes, whatever cvTab says
+  // The text of a part of the board's activity list. Formatted notes and values sit in the board's
+  // <sn-html-content-wrapper>, whose text is out of the page's reach (a shadow root); its content
+  // attribute has it. Parsed in documents of their own, so nothing in them loads or runs.
+  const entryTexts = new WeakMap();   // element -> { html, text }: read again only when it changes
+  const entryText = (el) => {
+    if (!el) return "";
+    const html = el.outerHTML, known = entryTexts.get(el);
+    if (known && known.html === html) return known.text;
+    const parse = (h) => new DOMParser().parseFromString(h, "text/html"), doc = parse(html);
+    for (const w of doc.querySelectorAll("sn-html-content-wrapper[content]")) w.replaceWith(...parse(w.getAttribute("content").replace(/\s*[\r\n]\s*(<br)|(<br\s*\/?>)\s*[\r\n]\s*/gi, "$1$2")).body.childNodes);   // a line break and its <br> are one
+    const text = htmlToText(doc.body.innerHTML).split("\n").map((l) => l.replace(/\s+/g, " ").trim()).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+    entryTexts.set(el, { html, text });
+    return text;
+  };
+  const AUTO_NOTE = /^Checklist (created|deleted|item )/i;   // work notes ServiceNow writes itself
   const plainText = (t) => String(t || "").replace(/\s+/g, " ").trim();
   // Who tagged the user ("@First Last", as ServiceNow writes a mention) in a work note they haven't
   // answered: no newer note of their own. entries: the activity's own list, newest first; nothing is read.
@@ -3783,8 +3835,8 @@
     if (!me) return null;
     const tag = new RegExp(`@\\[?${me.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "iu");
     for (const e of entries) {
-      const text = plainText((e.querySelector(".sn-card-component_summary") || e).textContent);
-      if (/^Checklist (created|deleted|item )/i.test(text)) continue;   // written by ServiceNow when a checklist changes: not an answer
+      const text = plainText(entryText(e.querySelector(".sn-card-component_summary") || e));
+      if (AUTO_NOTE.test(text)) continue;   // written by ServiceNow when a checklist changes: not an answer
       const by = plainText(e.querySelector(".sn-card-component-createdby")?.textContent);
       if (by.toLowerCase() === me.toLowerCase()) return null;
       if (tag.test(text)) return { by, when: plainText(e.querySelector(".date-calendar")?.textContent) };
@@ -3954,6 +4006,261 @@
     }
     panel.replaceChildren(...own, ...parents, head, ...(rel.rows.length ? [list] : []));
   };
+  // ---- Summary tab ---------------------------------------------------------------------------
+  // The description and criteria, then the board's own note box, the three newest entries of the
+  // board's activity list (with the latest comment added when none of the three is one), then
+  // progress tiles: the enhancement and epic (points and stories done, planned through which
+  // sprint), the project, the assignee's sprint and the story itself. The long texts are cut to the
+  // lines that leave the start of the latest comment in view; "Show all" opens them.
+  const progInfo = {};      // query -> { at, busy, data, error }: points and stories by state
+  const sprintsOf = {};     // story sys_id -> how many sprints it has been planned in, or null
+  let sumOpen = { num: "" };   // the texts opened with "Show all", for the story on screen
+  const fetchProgress = (q, withOpen) => {
+    const p = progInfo[q] || (progInfo[q] = { at: 0 });
+    if (p.busy || Date.now() - p.at < 5 * 60 * 1000) return p;
+    p.busy = true; p.at = Date.now();
+    const val = (x) => (x && typeof x === "object" ? x.value : x) || "";
+    Promise.all([
+      api(`/api/now/stats/${CFG.table}?sysparm_query=${encodeURIComponent(q)}&sysparm_count=true&sysparm_sum_fields=${CFG.pointsField}&sysparm_group_by=state&sysparm_display_value=all`),
+      withOpen ? api(`/api/now/table/${CFG.table}?sysparm_query=${encodeURIComponent(`${q}^active=true`)}&sysparm_fields=sprint,sprint.short_description,sprint.end_date,${CFG.pointsField}` +
+        "&sysparm_exclude_reference_link=true&sysparm_limit=200").catch(() => null) : null
+    ]).then(([rows, open]) => {
+      const d = { done: { n: 0, p: 0 }, doing: { n: 0, p: 0 }, todo: { n: 0, p: 0 } };
+      for (const r of rows || []) {
+        const g = (r.groupby_fields || [])[0] || {}, state = g.display_value || "", st = r.stats || {};
+        if (CFG.skipStates.test(state)) continue;
+        const k = d[CFG.doneStates.test(state) ? "done" : CFG.toDoStates.test(state) ? "todo" : "doing"];
+        const s = (st.sum || {})[CFG.pointsField];
+        k.n += Number(st.count) || 0; k.p += parseFloat(s && typeof s === "object" ? s.value : s) || 0;
+      }
+      d.n = d.done.n + d.doing.n + d.todo.n; d.p = d.done.p + d.doing.p + d.todo.p;
+      if (open && open.length < 200) {   // past the limit the counts would be wrong, so they're left out
+        const planned = open.filter((x) => val(x.sprint)).sort((a, b) => parseUtc(val(b["sprint.end_date"])) - parseUtc(val(a["sprint.end_date"])));
+        Object.assign(d, { through: planned.length ? val(planned[0]["sprint.short_description"]) : "", unplanned: open.length - planned.length, unsized: open.filter((x) => !parseFloat(val(x[CFG.pointsField]))).length });
+      }
+      p.data = d; p.error = "";
+    }).catch((err) => { p.error = err.message; }).finally(() => { p.busy = false; });
+    return p;
+  };
+  // From the record history the activity list shows; not kept or not readable: null, and it isn't shown
+  const fetchSprintsOf = (id) => {
+    if (id in sprintsOf || !/^\w+$/.test(id)) return;
+    sprintsOf[id] = null;
+    const val = (x) => (x && typeof x === "object" ? x.value : x) || "";
+    api(`/api/now/table/sys_history_set?sysparm_query=${encodeURIComponent(`table=${CFG.table}^idIN${id}`)}&sysparm_fields=sys_id&sysparm_limit=5`).then((sets) => {
+      const ids = (sets || []).map((s) => val(s.sys_id)).filter((x) => /^\w+$/.test(x));
+      return !ids.length ? [] : api(`/api/now/table/sys_history_line?sysparm_query=${encodeURIComponent(`setIN${ids.join(",")}^field=${CFG.sprintField}`)}&sysparm_fields=new&sysparm_limit=100`);
+    }).then((rows) => { sprintsOf[id] = new Set((rows || []).map((x) => val(x.new)).filter(Boolean)).size || null; }).catch(() => {});
+  };
+  // One entry of the board's activity list, as text
+  const readEntry = (li) => {
+    const rec = li.querySelector(".sn-card-component_records"), when = plainText(li.querySelector(".date-calendar")?.textContent);
+    // the board's "9h ago" (written twice in the page, short then long); the date and time without it
+    const ago = (/^(.*?(?:ago|now))/i.exec(plainText(li.querySelector(".date-timeago time")?.textContent)) || [])[1] || when;
+    const text = rec ? "" : entryText(li.querySelector(".sn-card-component_summary"));
+    // a value's parts ("Ready", "was", "Draft") are elements with no space between them
+    const cell = (c) => (c.children.length ? [...c.children].map((x) => plainText(entryText(x))).filter(Boolean).join(" ") : plainText(c.textContent));
+    const rows = rec ? [...rec.querySelectorAll("li")].map((r) => [...r.querySelectorAll(".sn-widget-list-table-cell")].map(cell)).filter((r) => r[0]) : [];
+    return { kind: rec ? "change" : AUTO_NOTE.test(text) ? "auto" : "comment", by: plainText(li.querySelector(".sn-card-component-createdby")?.textContent), when, ago, text, rows };
+  };
+  // The three newest; when none is a comment, the latest comment as well, however old
+  const summaryEntries = (entries, info) => {
+    const list = entries.slice(0, 3).map(readEntry);
+    if (!list.length || list.some((e) => e.kind === "comment")) return list;
+    let last = null;
+    for (let i = 3; i < entries.length && !last; i++) { const e = entries[i].querySelector(".sn-card-component_records") ? null : readEntry(entries[i]); if (e && e.kind === "comment") last = e; }
+    const nt = info && noteTexts[info.id], ni = info && noteInfo[info.id];   // not in the board's list: the story's own newest note
+    if (!last && nt && nt.text && !AUTO_NOTE.test(nt.text)) last = { kind: "comment", by: nt.by, text: nt.text, rows: [], when: "", ago: ni && ni.last ? `${ageText(ni.last)} ago` : "" };
+    return last ? [...list, { ...last, older: true }] : list;
+  };
+  // The note box's hint on Summary; put back on the other tabs
+  const noteHint = (stream, text) => {
+    const ta = stream.querySelector(".record-inputs textarea");
+    if (!ta) return;
+    if (text) { if (!("spmHint" in ta.dataset)) ta.dataset.spmHint = ta.placeholder; if (ta.placeholder !== text) ta.placeholder = text; }
+    else if ("spmHint" in ta.dataset) { ta.placeholder = ta.dataset.spmHint; delete ta.dataset.spmHint; }
+  };
+  const openTab = (modal, k) => modal.querySelector(`.spm-cv-tab[data-k='${k}']`)?.click();
+  const moreButton = (text, onClick) => {
+    const b = mk(document, "button", text); b.type = "button"; b.className = "spm-cv-more";
+    b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); onClick(b); });
+    return b;
+  };
+  const activityRow = (modal, e) => {
+    const row = mk(document, "div"); row.className = "spm-cv-act"; row.setAttribute("role", "listitem"); row.dataset.kind = e.kind;
+    if (e.kind === "comment") {
+      row.classList.add("spm-cv-cmt");
+      const head = mk(document, "div"); head.className = "spm-cv-cmthead";
+      const ago = mk(document, "span", e.ago); if (e.when && e.when !== e.ago) ago.title = e.when;
+      head.append(mk(document, "b", e.by || "Work note"), ago);
+      const all = moreButton("Read all", () => openTab(modal, "notes")); all.hidden = true;
+      row.append(head, Object.assign(mk(document, "div", e.text), { className: "spm-cv-cmttext" }), all);
+      return row;
+    }
+    const cut = (s, n) => (s.length > n ? `${s.slice(0, n).trimEnd()}…` : s);
+    const line = e.kind === "auto" ? e.text : e.rows.slice(0, 2).map(([f, v]) => (v ? `${f}: ${cut(v, 48)}` : `${f} changed`)).join(", ") + (e.rows.length > 2 ? ` and ${e.rows.length - 2} more` : "");
+    const what = mk(document, "span", line || "Changed"); what.className = "spm-cv-actwhat";
+    const who = mk(document, "span", [e.by, e.ago].filter(Boolean).join(" · ")); who.className = "spm-cv-actwho";
+    row.append(what, who);
+    hoverTip(what, () => showListTip(what, [e.by, e.when].filter(Boolean).join(", ") || "Change", e.rows.length ? e.rows.map(([f, v]) => cut(v ? `${f}: ${v}` : f, 120)) : [e.text]));
+    return row;
+  };
+  const num1 = (n) => String(Math.round(n * 10) / 10);
+  const count = (n, one, many) => `${num1(n)} ${n === 1 ? one : many || `${one}s`}`;
+  const statTile = (key, head, name, onOpen) => {
+    const t = mk(document, "div"); t.className = "spm-cv-stat"; t.dataset.stat = key;
+    t.append(Object.assign(mk(document, "div", head), { className: "spm-cv-sumhead" }));
+    if (name) {
+      const a = mk(document, "a", name); a.className = "spm-cv-statname"; a.href = "#"; a.title = name;
+      a.setAttribute("aria-label", `Open ${name} in a new tab`);
+      a.addEventListener("click", (e) => { e.preventDefault(); onOpen(); });
+      t.append(a);
+    }
+    return t;
+  };
+  const statSub = (t, ...lines) => { for (const l of lines) if (l) t.append(Object.assign(mk(document, "div", l.includes(" · ") ? l.split(" · ").map((x) => x.replace(/ /g, "\u00a0")).join(" · ") : l), { className: "spm-cv-statsub" })); };
+  // "227 of 231 points done", the bar (done, in progress, to do) and the stories; in stories when nothing has points
+  const statProgress = (t, p) => {
+    const d = p.data;
+    if (!d) { statSub(t, p.error ? "Couldn't be read here." : "Loading…"); return; }
+    if (!d.n) { statSub(t, "No stories yet"); return; }
+    const by = d.p ? "p" : "n", total = d[by], share = Math.floor((d.done[by] / total) * 100);
+    const main = mk(document, "div"); main.className = "spm-cv-statmain";
+    const words = mk(document, "span"); words.append(mk(document, "b", num1(d.done[by])), ` of ${by === "p" ? count(total, "point") : count(total, "story", "stories")} done`);
+    main.append(words, mk(document, "span", `${share}%`));
+    const bar = mk(document, "div"); bar.className = "spm-cv-statbar"; bar.setAttribute("aria-hidden", "true");
+    for (const k of ["done", "doing"]) if (d[k][by]) { const i = mk(document, "i"); i.className = `spm-cv-${k}`; i.style.width = `${(d[k][by] / total) * 100}%`; bar.append(i); }
+    t.append(main, bar);
+    statSub(t, [by === "p" ? `${num1(d.done.n)} of ${count(d.n, "story", "stories")} done` : "", d.doing.n ? `${num1(d.doing.n)} in progress` : "", d.todo.n ? `${num1(d.todo.n)} to start` : ""].filter(Boolean).join(" · "));
+  };
+  const drawStats = (info) => {
+    const f = (uvData[info.id] || {}).f;
+    if (!f) return [];
+    const ref = (k) => { const v = uvVal(f[k]); return /^\w+$/.test(v) ? v : ""; };
+    const tiles = [], pts = parseFloat(info.points);
+    const parents = [["enhancement", "Enhancement"], ["epic", "Epic"]].filter(([k]) => ref(k));
+    for (const [k, label] of parents) {
+      const p = fetchProgress(`${k}=${ref(k)}`, true), t = statTile(k, label, uvLink(f, k).name || label, () => openRecordTab(UV_TABLES[k], ref(k))), d = p.data;
+      statProgress(t, p);
+      if (d && d.n && d.unplanned !== undefined) statSub(t, d.through ? `Planned through ${d.through}` : "",
+        [d.unplanned ? `${count(d.unplanned, "open story", "open stories")} not in a sprint` : "", d.unsized ? `${num1(d.unsized)} without points` : ""].filter(Boolean).join(" · "));
+      tiles.push(t);
+    }
+    const pid = ref("project");
+    if (pid) {
+      if (!projInfo[pid] && !projBusy.has(pid)) { projBusy.add(pid); fetchProject(info.id, pid).finally(() => projBusy.delete(pid)); }
+      const p = projInfo[pid], t = statTile("project", "Project", uvLink(f, "project").name || "Project", () => openRecordTab(UV_TABLES.project, pid));
+      if (!p || p.error) statSub(t, p ? "Couldn't be read here." : "Loading…");
+      else {
+        const done = parseFloat(p.percent);
+        if (Number.isFinite(done)) {
+          const main = mk(document, "div"); main.className = "spm-cv-statmain"; const w = mk(document, "span"); w.append(mk(document, "b", `${Math.round(done)}%`), " complete"); main.append(w);
+          const bar = mk(document, "div"); bar.className = "spm-cv-statbar"; bar.setAttribute("aria-hidden", "true"); const i = mk(document, "i"); i.style.width = `${Math.max(0, Math.min(100, done))}%`; bar.append(i);
+          t.append(main, bar);
+        }
+        const phase = uvDisp(f.project_phase) || p.phase, left = p.end ? Math.round((new Date(p.end).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5) : 0, over = CFG.doneStates.test(p.state || "");
+        statSub(t, [phase ? `Phase: ${phase}` : "", p.status ? `Status: ${p.status}` : ""].filter(Boolean).join(" · "),
+          p.end ? `Planned end ${fmtDay(p.end)}${over ? "" : left < 0 ? ` (${ageText(p.end)} ago)` : left === 0 ? " (today)" : ` (in ${count(left, "day")})`}` : "", p.manager ? `Managed by ${p.manager}` : "");
+      }
+      tiles.push(t);
+    }
+    if (ref("assigned_to") && ref("sprint")) {
+      const p = fetchProgress(`assigned_to=${ref("assigned_to")}^sprint=${ref("sprint")}`), t = statTile("person", `${uvDisp(f.assigned_to)} in ${uvDisp(f.sprint) || "this sprint"}`);
+      statProgress(t, p);
+      tiles.push(t);
+    }
+    fetchSprintsOf(info.id);
+    const times = sprintsOf[info.id], par = parents[0] && progInfo[`${parents[0][0]}=${ref(parents[0][0])}`], all = par && par.data ? par.data.p : 0;
+    const share = pts > 0 && all >= pts ? Math.round((pts / all) * 100) : null;
+    if (times > 1 || share !== null) {
+      const t = statTile("story", "This story");
+      statSub(t, times > 1 ? `Planned in ${times} sprints so far` : "", share !== null ? `${share < 1 ? "Under 1" : share}% of the ${parents[0][1].toLowerCase()}'s points (${num1(pts)} of ${num1(all)})` : "");
+      tiles.push(t);
+    }
+    return tiles;
+  };
+  const projBusy = new Set();
+  const drawSummary = (box, modal, stream, num, info, entries) => {
+    let acts = box.querySelector(".spm-cv-acts"), stats = box.querySelector(".spm-cv-stats");
+    if (!acts) {
+      acts = mk(document, "div"); acts.className = "spm-cv-acts"; acts.setAttribute("role", "list"); acts.setAttribute("aria-label", "Latest activity");
+      stats = mk(document, "div"); stats.className = "spm-cv-stats"; stats.setAttribute("role", "group"); stats.setAttribute("aria-label", "Progress");
+      box.append(acts, stats);
+    }
+    const list = summaryEntries(entries, info), key = `${num}|${JSON.stringify(list)}`;
+    if (entries.length) noteHint(stream, list.some((e) => e.kind === "comment") ? "Add a comment (work note)…" : "Write the first comment (work note)…");
+    if (acts.dataset.key !== key) {
+      acts.dataset.key = key;
+      acts.replaceChildren(...list.flatMap((e) => {
+        const row = activityRow(modal, e);
+        if (!e.older) return [row];
+        const head = Object.assign(mk(document, "div", "Latest comment"), { className: "spm-cv-sumhead" }); head.setAttribute("role", "presentation");
+        return [head, row];
+      }));
+    }
+    for (const c of acts.querySelectorAll(".spm-cv-cmttext")) { const whole = c.scrollHeight <= c.clientHeight + 1; if (c.nextElementSibling.hidden !== whole) c.nextElementSibling.hidden = whole; }
+    if (info && info.id) {
+      if (!uvData[info.id]) fetchDetails(info.id);   // with Story details off, nothing else reads them
+      const tiles = drawStats(info), now = tiles.map((t) => t.outerHTML).join("");
+      if (stats._spmKey !== now) { stats._spmKey = now; stats.replaceChildren(...tiles); }
+      stats.hidden = !tiles.length;
+    }
+  };
+  // Cut the description and the criteria to the lines that leave the start of the latest comment (its
+  // name and first line or two) in view, each at least one line and at most eight.
+  const SUM_MAX = 8, SUM_PEEK = 56;
+  const fitSummary = (modal, box, desc, num) => {
+    if (sumOpen.num !== num) sumOpen = { num };
+    // The board cuts a long description itself, behind its own "Show more...": opened once, so there is one way to open it
+    const native = desc && desc.querySelector("a.btn-link");
+    if (native && /more/i.test(native.textContent) && box.dataset.whole !== num) { box.dataset.whole = num; native.click(); }
+    const scroller = (() => { for (let e = desc; e && e !== modal; e = e.parentElement) if (/auto|scroll/.test(getComputedStyle(e).overflowY)) return e; return modal; })();
+    const texts = [];
+    const crit = modal.querySelector(".spm-uv-crit:not([hidden])");
+    for (const [k, el, host] of [["desc", desc && desc.querySelector(".sn-focus-textarea-value"), desc], ["crit", crit && crit.querySelector(".spm-uv-val:not(.spm-uv-empty) > span"), crit && crit.querySelector(".spm-uv-gh")]]) {
+      if (!el || !host || !el.getClientRects().length) continue;   // empty, or being edited
+      let more = host.querySelector(":scope > .spm-cv-more");
+      if (!more) { more = moreButton("Show all", () => { sumOpen[k] = !sumOpen[k]; box.dataset.fit = ""; cardView(); }); more.hidden = true; host.append(more); }
+      texts.push({ k, el, more });
+    }
+    const aim = box.querySelector(".spm-cv-cmt") || box.querySelector(".spm-cv-act") || modal.querySelector(".record-inputs");
+    if (!aim) return;
+    const from = scroller === modal ? 0 : scroller.getBoundingClientRect().top;
+    const at = () => Math.round(aim.getBoundingClientRect().top - from + scroller.scrollTop);
+    const room = Math.min(scroller.clientHeight, innerHeight - Math.max(0, from));
+    const key = () => [num, room, at(), aim.className, texts.map((x) => `${x.k}${x.el.textContent.length}/${x.el.clientWidth}/${sumOpen[x.k] ? 1 : 0}`).join()].join("|");
+    if (box.dataset.fit === key()) return;
+    if (box.dataset.fit && modal.querySelector(".record-inputs textarea:focus")) return;   // nothing moves while a comment is being typed
+    for (const x of texts) {
+      x.el.classList.remove("spm-cv-clamp"); x.el.style.removeProperty("-webkit-line-clamp");
+      const cs = getComputedStyle(x.el); x.lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.4;
+      x.all = Math.max(1, Math.round((x.el.scrollHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) / x.lh));
+      x.n = sumOpen[x.k] ? x.all : 1;
+    }
+    const set = (x) => { const cut = x.n < x.all; x.el.classList.toggle("spm-cv-clamp", cut); cut ? x.el.style.setProperty("-webkit-line-clamp", String(x.n)) : x.el.style.removeProperty("-webkit-line-clamp"); };
+    texts.forEach(set);
+    let left = room - at() - Math.min(aim.offsetHeight, SUM_PEEK) - 4;
+    for (;;) {   // a line at a time, to the shorter of the two
+      const x = texts.filter((t) => !sumOpen[t.k] && t.n < Math.min(t.all, SUM_MAX) && t.lh <= left).sort((a, b) => a.n - b.n)[0];
+      if (!x) break;
+      x.n++; left -= x.lh;
+    }
+    for (const x of texts) {
+      set(x);
+      x.more.hidden = !sumOpen[x.k] && x.n >= x.all;
+      x.more.textContent = sumOpen[x.k] ? "Show less" : "Show all";
+      x.more.setAttribute("aria-expanded", String(!!sumOpen[x.k]));
+      x.more.setAttribute("aria-label", `${x.more.textContent} of the ${x.k === "desc" ? "description" : "acceptance criteria"}`);
+    }
+    const d = texts.find((x) => x.k === "desc"), line = modal.querySelector(".spm-cv-tabs");   // "Show all" ends where the tabs' line does
+    if (d && !d.more.hidden && line) { d.more.style.marginRight = ""; const by = d.more.getBoundingClientRect().right - line.getBoundingClientRect().right; if (by > 0.5) d.more.style.marginRight = `${by}px`; }
+    box.dataset.fit = key();
+  };
+  const summaryOff = (modal) => {
+    modal.querySelectorAll(".spm-cv-clamp").forEach((e) => { e.classList.remove("spm-cv-clamp"); e.style.removeProperty("-webkit-line-clamp"); });
+    modal.querySelectorAll(".spm-cv-more").forEach((e) => e.remove());
+    modal.querySelectorAll(".sn-stream").forEach((s) => noteHint(s, ""));
+  };
   const cardView = () => {
     const modal = document.querySelector(".vtb-card-details-modal.in, .vtb-card-details-modal[style*='block']");
     document.querySelectorAll(".spm-cv-facts, .spm-cv-tabs, .spm-cv-empty").forEach((n) => { if (!modal || !modal.contains(n)) n.remove(); });
@@ -3974,7 +4281,8 @@
     }
     modal.classList.toggle("spm-cv-on", on);
     if (!on) {
-      modal.querySelectorAll(".spm-cv-facts, .spm-cv-tabs, .spm-cv-empty, .spm-cv-relpanel, .spm-uv-side, .spm-uv-panels, .spm-uv-crit, .spm-uv-ttl").forEach((n) => n.remove());
+      modal.querySelectorAll(".spm-cv-facts, .spm-cv-tabs, .spm-cv-empty, .spm-cv-relpanel, .spm-cv-sum, .spm-uv-side, .spm-uv-panels, .spm-uv-crit, .spm-uv-ttl").forEach((n) => n.remove());
+      summaryOff(modal);
       modal.classList.remove("spm-uv-on", "spm-uv-titled", "spm-uv-native", "spm-cv-tabbed", "spm-cv-story");
       modal.querySelectorAll(".sn-stream").forEach((st) => st.classList.remove("spm-cv-notes", "spm-cv-changes", "spm-cv-rel"));
       return;
@@ -4142,12 +4450,13 @@
         drawCriteria(crit, num, info);
       }
     }
-    // Tabs: description and acceptance criteria, work notes, field changes, related
+    // Tabs: summary, work notes, field changes, related
     const stream = modal.querySelector(".vtb-card-details-stream .sn-stream, .sn-stream");
     let tabs = modal.querySelector(".spm-cv-tabs");
     if (!stream || settings().cvSplit === false) {
       tabs?.remove();
-      modal.querySelectorAll(".spm-cv-empty, .spm-cv-relpanel").forEach((n) => n.remove());
+      modal.querySelectorAll(".spm-cv-empty, .spm-cv-relpanel, .spm-cv-sum").forEach((n) => n.remove());
+      summaryOff(modal);
       modal.classList.remove("spm-cv-tabbed", "spm-cv-story");
       stream?.classList.remove("spm-cv-notes", "spm-cv-changes", "spm-cv-rel");
       return;
@@ -4163,7 +4472,7 @@
       tabs.className = "spm-ui spm-cv-tabs";
       tabs.setAttribute("role", "group");
       tabs.setAttribute("aria-label", "Story");
-      for (const [k, label] of [["story", "Description & criteria"], ["notes", "Work notes"], ["changes", "Field changes"], ["related", "Related"]]) {
+      for (const [k, label] of [["story", "Summary"], ["notes", "Work notes"], ["changes", "Field changes"], ["related", "Related"]]) {
         const b = mk(document, "button"); b.type = "button"; b.className = "spm-cv-tab"; b.dataset.k = k;
         b.append(mk(document, "span", label), Object.assign(mk(document, "span"), { className: "spm-cv-count" }));
         b.addEventListener("click", (e) => { e.preventDefault(); hideNoteTip(); cvTab = k; cvNotesFor = null; tabs.dataset.key = ""; cardView(); });
@@ -4171,7 +4480,7 @@
         tabs.append(b);
       }
     }
-    // above the description, which shows on its own tab; the box to write a note shows on Work notes only
+    // above the description, which shows on Summary; the box to write a note shows on Summary and Work notes
     if (desc ? tabs.nextElementSibling !== desc : stream.firstElementChild !== tabs) desc ? desc.before(tabs) : stream.prepend(tabs);
     modal.classList.add("spm-cv-tabbed");
     modal.classList.toggle("spm-cv-story", tab === "story");
@@ -4202,6 +4511,14 @@
       if (accent && panel.style.getPropertyValue("--spm-cv-accent") !== accent) panel.style.setProperty("--spm-cv-accent", accent);
       drawRelated(panel, rel, info);
     }
+    let sum = stream.querySelector(":scope > .spm-cv-sum");
+    if (tab !== "story") { sum?.remove(); noteHint(stream, ""); }
+    else {
+      if (!sum) { sum = mk(document, "div"); sum.className = "spm-ui spm-cv-sum"; stopCardEvents(sum); empty.after(sum); }
+      if (accent && sum.style.getPropertyValue("--spm-cv-accent") !== accent) sum.style.setProperty("--spm-cv-accent", accent);
+      drawSummary(sum, modal, stream, num, info, entries);
+      fitSummary(modal, sum, desc, num);
+    }
     const rl = info && relLists[info.id];
     const listCount = rl ? REL_LISTS.reduce((n, l) => n + (Array.isArray(rl[l.key]) ? rl[l.key].length : 0), 0) : 0;
     const relCount = rel && (rel.rows || rel.none) ? String((rel.total || 0) + listCount) : "";
@@ -4209,14 +4526,13 @@
     const before = Number(tabs.dataset.notes), same = tabs.dataset.num === num;
     if (info && (!noteInfo[info.id] ? !settings().sketchCards : same && tabs.dataset.loaded && notes > before)) fetchNotes([info.id]);
     Object.assign(tabs.dataset, { num, notes: String(notes), loaded: entries.length ? "1" : "" });
-    const withCriteria = !!modal.querySelector(".spm-uv-crit:not([hidden])");
     const dots = { story: storyDot(info), notes: notesDot(info, noteEntries) };
-    const key = `${tab}|${notes}|${changes}|${relCount}|${!!desc}|${withCriteria}|${JSON.stringify(dots)}`;
+    const key = `${tab}|${notes}|${changes}|${relCount}|${!!desc}|${JSON.stringify(dots)}`;
     if (tabs.dataset.key !== key) {
       tabs.dataset.key = key;
       for (const b of tabs.querySelectorAll(".spm-cv-tab")) {
         b.querySelector(".spm-cv-count").textContent = b.dataset.k === "notes" ? String(notes) : b.dataset.k === "changes" ? String(changes) : b.dataset.k === "related" ? relCount : "";
-        if (b.dataset.k === "story") { b.hidden = !desc; b.firstChild.textContent = withCriteria ? "Description & criteria" : "Description"; }
+        if (b.dataset.k === "story") { b.hidden = !desc; }
         const dot = b._spmDot = dots[b.dataset.k] || null;
         b.querySelector(".spm-dot")?.remove();
         if (dot) {

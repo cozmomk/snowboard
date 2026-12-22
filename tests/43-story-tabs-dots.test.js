@@ -1,4 +1,4 @@
-// The story view's tabs and their status dots. Description & criteria is the first tab, red while the
+// The story view's tabs and their status dots. Summary is the first tab, red while the
 // acceptance criteria are empty. Work notes: red when the user is tagged in a note they haven't answered,
 // else green with a note in the last 14 days, else yellow (not in Draft, Ready or finished states).
 // Each dot says why in words: a tooltip, and text for screen readers.
@@ -41,7 +41,7 @@ module.exports = (check) => Promise.all([
     const g = await b.evaluate(() => { const t = document.querySelector(".spm-cv-tab[data-k='story']"), r = t.getBoundingClientRect(), x = t.querySelector(".spm-dot").getBoundingClientRect(), n = t.nextElementSibling.getBoundingClientRect();
       return { size: [x.width, x.height].join(), corner: x.top < r.top + r.height / 2 && x.left >= r.right - 4, clear: x.right < n.left, label: t.firstChild.textContent, crit: document.querySelector(".spm-uv-crit").getClientRects().length > 0 }; });
     check("the dot: 8px, on the tab's top-right corner, clear of the next tab", g.size === "8,8" && g.corner && g.clear, g);
-    check("the tab is named for what it holds, and shows the criteria", g.label === "Description & criteria" && g.crit, g);
+    check("the first tab is Summary, and shows the criteria", g.label === "Summary" && g.crit, g);
     const wide = await b.evaluate(() => { const v = document.querySelector(".vtb-card-details-description .sn-focus-textarea-value"), was = v.innerHTML; v.textContent = "https://example.com/" + "x".repeat(300);
       const fits = v.scrollWidth <= v.clientWidth + 1; v.innerHTML = was; return fits; });
     check("a long link in the description wraps instead of being cut off", wide);

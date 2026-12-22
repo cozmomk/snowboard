@@ -185,7 +185,8 @@ function data() {
     STRY0002033: story({ sd: "Filter rooms by size", state: "3", pts: "2", lane: "D", assignee: "U1", createdDays: 45, stepDays: 2, desc: "Show rooms with enough seats.",
       checklist: [2, 2], items: [["Build", true], ["Test", true]], journal: { count: 4, daysAgo: 2, text: "Released and announced" } })
   };
-  const extra = { activity: activity(), storyDesc: DESC, noSwimlanes: true, boardTitle: "Workplace apps: Current Sprint", sprintCapacity: 40, group: "Workplace apps",
+  const extra = { progress: { "enhancement=E1": [["Complete", 9, 34], ["Work in progress", 2, 13], ["Draft", 3, 11]], "assigned_to=U1^sprint=S1": [["Complete", 1, 2], ["Work in progress", 1, 8]] },
+    openStories: { "enhancement=E1": [["S1", "8"], ["S1", "5"], ["S2", "5"], ["", "3"], ["", ""]] }, activity: activity(), storyDesc: DESC, noSwimlanes: true, boardTitle: "Workplace apps: Current Sprint", sprintCapacity: 40, group: "Workplace apps",
     columns: [["A", "Ready"], ["B", "Work in progress"], ["C", "Testing"], ["D", "Complete"]],
     peopleChips: [["Ann Lee", "AL"], ["Kim Kay", "KK"], ["Sam Rivera", "SR"]],
     boardCss: BOARD_CSS, boardTools: TOOLS, formCss: FORM_CSS, formFields: FORM_FIELDS, asideInfo: `<h3>Details</h3><h4>Assigned to</h4><p><span class="who">KK</span></p><h4>Labels</h4><p><span class="dot" style="background:rgb(39, 142, 252)"></span></p><h4>Due date</h4><p><span class="date"></span></p>` };
@@ -232,7 +233,7 @@ const pictures = {
       await h.board().evaluate(() => {   // as on a live board: initials before each name, a hint in the note box
         document.querySelector("#activity-stream-textarea").placeholder = "Work notes (Internal Only)";
         document.querySelectorAll(".vtb-card-details-modal .sn-card-component-createdby").forEach((e) => { const i = document.createElement("span"); i.className = "stream-who";
-          i.textContent = e.textContent.split(" ").map((w) => w[0]).join(""); e.prepend(i); });
+          i.textContent = e.textContent.split(" ").map((w) => w[0]).join(""); e.before(i); });
         document.querySelectorAll(".vtb-card-details-modal .sn-card-component-time > span").forEach((e) => { e.textContent = e.textContent === "Work notes" ? "Work notes (Internal Only)" : "Field Changes"; });
       });
       if (on) await h.until(() => h.board().evaluate(() => document.querySelectorAll(".spm-uv-side .spm-uv-f").length > 6 && /booking-flow/.test(document.querySelector(".spm-uv-panels")?.textContent || "")), 8000, "story view");

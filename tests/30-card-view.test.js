@@ -1,6 +1,6 @@
 // The board's card view (its default view, opened by a card click): a key facts strip under the
 // header (state and time in this step, points and share, assignee, sprint, checklist, project),
-// and tabs (Description, Work notes, Field changes, Related), the description first. The board's own elements stay
+// and tabs (Summary, Work notes, Field changes, Related), the description first. The board's own elements stay
 // where they are. ⚙ > Card view switches each off.
 const { start } = require("./lib/harness");
 const { seedDb } = require("./lib/mock");
@@ -33,16 +33,16 @@ module.exports = async (check) => {
         shown: [...s.querySelectorAll("li.h-card")].filter(vis).map((e) => e.querySelector(".sn-card-component_records") ? "change" : "note"),
         first: m.querySelector(".vtb-card-details-description").previousElementSibling?.classList.contains("spm-cv-tabs"), inputShown: vis(s.querySelector(".record-inputs")) }; });
     const d0 = await look();
-    check("opens on the description's tab: the description, no activity and no note box", d0.tabs.join() === "Description *,Work notes 2,Field changes 3,Related " && d0.first && d0.desc && !d0.shown.length && !d0.inputShown, d0);
+    check("opens on Summary: the description and the note box, the board's own list put away", d0.tabs.join() === "Summary *,Work notes 2,Field changes 3,Related " && d0.first && d0.desc && !d0.shown.length && d0.inputShown, d0);
     await b.click(".spm-cv-tab[data-k='notes']");
     await h.wait(200);
     const n = await look();
-    check("Work notes: its count, and the description is put away", n.tabs.join() === "Description ,Work notes 2*,Field changes 3,Related " && !n.desc, n);
+    check("Work notes: its count, and the description is put away", n.tabs.join() === "Summary ,Work notes 2*,Field changes 3,Related " && !n.desc, n);
     check("only the work notes show; the box to write a note stays", n.shown.join() === "note,note" && n.inputShown, n);
     await b.click(".spm-cv-tab[data-k='changes']");
     await h.wait(200);
     const c = await look();
-    check("Field changes: only the changes, and no box to write a note", c.tabs.join() === "Description ,Work notes 2,Field changes 3*,Related " && c.shown.join() === "change,change,change" && !c.inputShown, c);
+    check("Field changes: only the changes, and no box to write a note", c.tabs.join() === "Summary ,Work notes 2,Field changes 3*,Related " && c.shown.join() === "change,change,change" && !c.inputShown, c);
     check("the board's own entries are all still there (only hidden)", await b.evaluate(() => document.querySelectorAll(".vtb-card-details-modal li.h-card").length === 5));
     await b.click(".spm-cv-tab[data-k='notes']");   // (the note box shows on Work notes)
     await h.wait(200);

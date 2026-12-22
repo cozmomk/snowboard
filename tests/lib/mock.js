@@ -198,7 +198,7 @@ function boardPage(db) {
       '<h4 class="modal-title"><a>' + n + '</a></h4></header>' +
       '<div class="modal-body clearfix" style="display:flex"><div class="sn-stream-wrapper" style="flex:1;padding:12px 16px">' +
       '<div class="vtb-card-details-title"><form><label>' + title + '</label></form></div>' +
-      '<div class="vtb-card-details-description"><div class="sn-focus-textarea-value"><span>${db.storyDesc || "What this story is for."}</span></div></div>' +
+      '<div class="vtb-card-details-description"><div class="sn-focus-textarea-value"><span>${db.descCut ? db.storyDesc.slice(0, db.descCut) + "..." : db.storyDesc || "What this story is for."}</span></div>${db.descCut ? '<div class="sn-focus-textarea-toggle"><a class="btn-link" onclick="this.closest(&quot;.vtb-card-details-description&quot;).querySelector(&quot;.sn-focus-textarea-value > span&quot;).innerHTML = window.descWhole; this.textContent = &quot;Show less&quot;">Show more...</a></div>' : ""}</div>' +
       '<div class="vtb-card-details-stream"><div class="sn-stream"><div class="record-inputs"><form><div class="comment-box container-fluid">' +
       '<div class="form-group"><div><div class="sn-stream-textarea-container"><textarea id="activity-stream-textarea" aria-label="Work notes (Internal Only)" style="width:100%"></textarea></div></div></div>' +
       '<div class="sn-controls"><div><span class="pull-right" style="float:right"><button class="btn btn-default activity-submit">Post</button></span></div></div></div></form></div><div class="record-inputs-pad"></div>' +
@@ -413,8 +413,20 @@ function attach(page, db, log) {
           .map((id) => ({ sys_id: "set_" + id.replace("_id", ""), id: linked ? { link: "https://x/api/now/table/rm_story/" + id, value: id } : id })));
       }
       const sets = (((/setIN([^^]*)/.exec(q)) || [])[1] || "").split(",");
+      if (/field=sprint/.test(q)) return json(sets.flatMap((sid) => ((db[sid.replace("set_", "")] || {}).sprints || []).map((x) => ({ new: x }))));   // the sprints it was planned in
       return json(sets.flatMap((sid) => { const r = db[sid.replace("set_", "")]; return r && r.stepDays !== undefined && /field=state/.test(q) ?
         [{ set: sid, update_time: ago(r.stepDays) }, { set: sid, update_time: ago(r.stepDays + 9) }] : []; }));
+    }
+    // The Summary tab's progress: points and stories by state (db.progress: query -> [state, stories,
+    // points]) and the open stories' sprints and points (db.openStories: query -> rows); db.progressDenied
+    if (p === "/api/now/stats/rm_story") {
+      const q = u.searchParams.get("sysparm_query"); (log.progress = log.progress || []).push(q);
+      if (db.progressDenied) return route.fulfill({ status: 403, contentType: "application/json", body: '{"error":{"message":"denied"}}' });
+      return json(((db.progress || {})[q] || []).map(([state, n, pts]) => ({ stats: { count: String(n), sum: { story_points: String(pts) } }, groupby_fields: [{ field: "state", value: "x", display_value: state }] })));
+    }
+    if (p === "/api/now/table/rm_story" && /\^active=true$/.test(u.searchParams.get("sysparm_query") || "")) {
+      return json(((db.openStories || {})[u.searchParams.get("sysparm_query").replace("^active=true", "")] || []).map(([sprint, pts]) => ({ sprint, story_points: pts,
+        "sprint.short_description": (SPRINTS[sprint] || {}).short_description || "", "sprint.end_date": (SPRINTS[sprint] || {}).start_date || "" })));
     }
     // Related stories (the card view's Related tab): other stories under the same enhancement or
     // epic, newest first, with the total in X-Total-Count
@@ -500,7 +512,7 @@ function attach(page, db, log) {
         const pr = PROJECTS[db[n].project] || {};
         return json({ "project.state": allField(pr.state ? "2" : "", pr.state), "project.status": allField(pr.status ? "green" : "", pr.status),
           "project.end_date": allField(pr.end_date || ""), "project.phase": allField(pr.phase ? "3" : "", pr.phase), "project.project_manager": allField(pr.manager ? "U9" : "", pr.manager),
-          "project.work_start": allField(pr.work_start || ""), "project.start_date": allField(""), "project.sys_created_on": allField(pr.created || "") });
+          "project.work_start": allField(pr.work_start || ""), "project.percent_complete": allField(pr.percent || ""), "project.start_date": allField(""), "project.sys_created_on": allField(pr.created || "") });
       }
       if ((u.searchParams.get("sysparm_fields") || "") === "description") {   // the title tooltip's Description
         log.descriptions.push(n);

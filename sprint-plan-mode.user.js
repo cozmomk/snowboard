@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.50.1
+// @version      3.51.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.50.1";
+  const VERSION = "3.51.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -227,7 +227,7 @@
   const SETTINGS = [
     { section: "cards", key: "cardStyle", type: "choice", label: "Card style", def: "none",
       hint: "Quiet and Metric rail: #number and labels on a top line, Enhancement and Project lines, checklist progress, work-note count and age, missing fields as text. They hide the card's description and field rows",
-      options: [["none", "Board default (no theme)"], ["quiet", "Quiet"], ["metric", "Metric rail: points in their own column"]] },
+      options: [["none", "The board's own cards, plus whatever is switched on below"], ["quiet", "Quiet"], ["metric", "Metric rail: points in their own column"]] },
     { section: "cards", key: "points", label: "Points on cards", hint: "Badge with the story points; double-click to edit", def: true },
     { section: "cards", key: "sizeBar", label: "Story size bar", hint: "Under the points: share of the sprint capacity", def: true },
     { section: "cards", key: "wrapTitle", label: "Wrap long titles", hint: "Show the whole card title on as many lines as it needs, instead of cutting it short with …", def: false },
@@ -276,6 +276,14 @@
     const next = { ...kept, [key]: value };
     localStorage.setItem(KEY_SETTINGS, JSON.stringify(next));
     settingsCache = null;   // re-derive the card style flags
+  };
+  // The whole script off (⚙ > Script on): checked once, when a page loads, so switching reloads the
+  // page and nothing of ours is left behind. Off: only a grey ⚙ to turn it back on; nothing is read.
+  const KEY_OFF = "sn_spm_off";
+  const OFF = (() => { try { return localStorage.getItem(KEY_OFF) === "true"; } catch { return false; } })();
+  const setOff = (off) => {
+    if (off) localStorage.setItem(KEY_OFF, "true"); else localStorage.removeItem(KEY_OFF);
+    window.top.location.reload();
   };
   const capacity = () => Math.max(1, Number(settings().capacity) || 80);
   // Fields every story should have (red letter tags on cards where empty). Chosen in ⚙; the
@@ -933,7 +941,7 @@
     const box = el("div", "", `display:flex;border:1px solid ${C.border};border-radius:6px;overflow:hidden`);
     box.dataset.key = d.key;
     box.setAttribute("role", "radiogroup");
-    const names = { none: "Board", quiet: "Quiet", metric: "Metric rail" };
+    const names = { none: "Board + badges", quiet: "Quiet", metric: "Metric rail" };
     for (const [value, text] of d.options) {
       const opt = el("label", "", "flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;cursor:pointer;font-size:12px");
       opt.className = "spm-style-opt";
@@ -1053,6 +1061,17 @@
     box.append(head, details);
     return box;
   };
+  // In the header of ⚙: the whole script on or off
+  const scriptSwitch = (note) => {
+    const row = el("label", "", "display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;font-weight:600");
+    row.dataset.key = "scriptOn";
+    row.title = OFF ? "Turn the script back on. Reloads the page." : "Off: plain ServiceNow everywhere, until you turn it back on here. Reloads the page.";
+    const cb = el("input"); cb.type = "checkbox"; cb.className = "spm-switch"; cb.checked = !OFF;
+    // still here after this: the browser asked about unsaved changes, or the reload is on its way
+    cb.addEventListener("change", () => { note.hidden = false; note.textContent = `Turning ${cb.checked ? "on" : "off"}: finishes when the page reloads.`; setOff(!cb.checked); });
+    row.append(cb, el("span", "Script on"));
+    return row;
+  };
   const openSettings = () => {
     const open = document.getElementById("sn-spm-settings");
     if (open) { open.remove(); return; }
@@ -1064,8 +1083,12 @@
     const head = el("div", "", "display:flex;align-items:center;gap:8px;padding:10px 12px 8px");
     const close = smallButton("✕", () => panel.remove());
     close.setAttribute("aria-label", "Close settings");
-    head.append(el("b", "Sprint Plan Mode", "flex:1;font-size:14px"), el("span", `v${VERSION}`, `font-size:11px;color:${C.muted}`), close);
-    panel.appendChild(head);
+    const note = el("div", OFF ? "Everything is off: this is plain ServiceNow. Your settings are kept." : "", "padding:0 12px 10px");
+    note.className = "spm-hint";
+    note.hidden = !OFF;
+    head.append(el("b", "Sprint Plan Mode", "font-size:14px"), el("span", `v${VERSION}`, `flex:1;font-size:11px;color:${C.muted}`), scriptSwitch(note), close);
+    panel.append(head, note);
+    if (OFF) { document.body.appendChild(panel); return; }
     const health = healthSection();
     if (health) panel.appendChild(health);
     const tabs = el("div", "", `display:flex;gap:16px;padding:0 12px;border-bottom:1px solid ${C.line}`);
@@ -1135,9 +1158,11 @@
         if (!e.isTrusted) return log("ignored a scripted click on the toggle button");
         toggle("button");
       });
-      wrap.append(gear, btn);
+      wrap.append(gear, ...(OFF ? [] : [btn]));
+      if (OFF) { gear.title = "Sprint Plan Mode is turned off. Click to turn it back on"; gear.style.background = "#7b8794"; }
       document.body.appendChild(wrap);
     }
+    if (OFF) return;
     const btn = document.getElementById("sn-spm-toggle-v2");
     btn.textContent = isOn() ? "● Sprint Plan Mode: ON" : "○ Sprint Plan Mode: OFF";
     btn.style.backgroundColor = isOn() ? C.copy : C.navy;
@@ -1154,7 +1179,7 @@
   }
 
   document.addEventListener("keydown", (e) => {
-    if (e.isTrusted && e.altKey && e.shiftKey && e.code === "KeyS") { e.preventDefault(); toggle("Alt+Shift+S"); }
+    if (!OFF && e.isTrusted && e.altKey && e.shiftKey && e.code === "KeyS") { e.preventDefault(); toggle("Alt+Shift+S"); }
   }, true);
 
   // ---- ServiceNow helpers --------------------------------------------------
@@ -4927,6 +4952,12 @@
     safely("refPopup", () => reapRefPopup(!isOn()));
     safely("health", healthBadge);
   };
+  if (OFF) {   // turned off in ⚙: only the way back on
+    log("turned off in ⚙ (Script on)");
+    ensureToggle();
+    if (window === window.top) setInterval(ensureToggle, 1000);
+    return;
+  }
   tick();
   setInterval(tick, 500);
 })();

@@ -4,7 +4,7 @@ A browser userscript (also packaged as an unpacked Chrome extension) that helps 
 
 > **IT and security reviewers:** start with [IT-REVIEW.md](IT-REVIEW.md). It's a review written from the point of view of an IT reviewer who is sceptical of userscripts and AI-written code, and it ends with the findings to address. A short summary of what the script touches is under [What it touches](#what-it-touches) below.
 
-Current version: **3.50.1**
+Current version: **3.51.0**
 
 ---
 
@@ -142,7 +142,7 @@ Tampermonkey checks the same link for updates, typically about once a day. To ge
 
 ### Check it's running
 
-Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.50.1 loaded in …`.
+Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.51.0 loaded in …`.
 
 ---
 
@@ -162,11 +162,11 @@ If you update the copy without saving the original, the original reopens and get
 
 ## Settings
 
-Click **⚙** next to the Sprint Plan Mode button. Settings are saved in this browser, separately for each ServiceNow instance. The panel has three tabs, one line per option; hover **ⓘ** for what an option does. If something on the page didn't work, a banner at the top says so (**Details** lists it, with **Copy details** for reporting).
+Click **⚙** next to the Sprint Plan Mode button. Settings are saved in this browser, separately for each ServiceNow instance. **Script on**, at the top, turns the whole script off and back on: off means plain ServiceNow everywhere (board, cards, story forms and the Alt+Shift+S shortcut), nothing is read, and only a grey ⚙ stays, to turn it back on. The page reloads when you switch, your other settings are kept, and other open ServiceNow tabs follow when they reload. Below it are four tabs, one line per option; hover **ⓘ** for what an option does. If something on the page didn't work, a banner at the top says so (**Details** lists it, with **Copy details** for reporting).
 
 | Tab | Setting | Default |
 | --- | --- | --- |
-| **Cards** | Card style: Board, Quiet, or Metric rail | Metric rail on first load; anyone with saved settings keeps their style (Board if they never chose one) |
+| **Cards** | Card style: Board + badges (the board's own cards, plus whatever is switched on below), Quiet, or Metric rail | Metric rail on first load; anyone with saved settings keeps their style (Board + badges if they never chose one) |
 | | Points | on |
 | | Story size bar | on |
 | | Enhancement line | on |
@@ -217,7 +217,7 @@ Further options are in the `CFG` block at the top of `content.js`, or of the ins
 
 ## What it touches
 
-Verified against the v3.50.1 code; line numbers refer to `content.js`.
+Verified against the v3.51.0 code; line numbers refer to `content.js`.
 
 **Where it runs:** pages on `https://*.service-now.com/*` and `https://*.servicenowservices.com/*`, in all frames. It runs inside the page (`@grant none`, `"world": "MAIN"`) so it can use ServiceNow's own `g_form` API. It does nothing outside those addresses.
 
@@ -225,12 +225,12 @@ Verified against the v3.50.1 code; line numbers refer to `content.js`.
 
 | Table | Read | Written |
 | --- | --- | --- |
-| `rm_story` | number, points, state, theme, product, enhancement (and its short description), project, sprint, assignee, and the created and updated dates, for the cards and stories on screen. **Quiet / Metric rail:** each card's `work_notes` display value, to show its latest note (re-read only when a newer note appears). **Card view, Related tab, when opened:** that story's `enhancement` and `epic`, with their `number`, `short_description`, `state`, `assigned_to`, `sys_created_on` and `sys_class_name` (dot-walked), then up to 10 other stories under either (`number`, `short_description`, `state`, `assigned_to`, `sys_created_on`), newest first, once per story until the page reloads. **On hover only** (Quiet / Metric rail): one story's `description`, for the title tooltip; and, through the story's Project field, that project's phase, state, status, project manager, start dates and planned end date (`project.phase`, `project.state`, `project.status` or `project.overall_health`, `project.project_manager`, `project.work_start`, `project.start_date`, `project.end_date`, `project.sys_created_on`), for the folder's tooltip, read once per project. The card query also asks for `project.sys_class_name`, to link to the project | `story_points` (board badge edit, line 1989); `work_notes` (the fallback notes box, line 1446; and, **Quiet / Metric rail**, a note you write on a card and Save, line 2548); **card view, Story details:** the one field you edit and save (state, story_points, sprint, release, blocked, blocked_reason, assigned_to, assignment_group, enhancement, epic, project, project_phase, theme, product, demand, defect or acceptance_criteria), with one PATCH |
-| `rm_sprint` | name, start and end dates, assignment group (to find the next sprint, line 1201); on single-sprint boards, the board's current sprint record (once per sprint, refreshed every 5 minutes) for its capacity field | — |
+| `rm_story` | number, points, state, theme, product, enhancement (and its short description), project, sprint, assignee, and the created and updated dates, for the cards and stories on screen. **Quiet / Metric rail:** each card's `work_notes` display value, to show its latest note (re-read only when a newer note appears). **Card view, Related tab, when opened:** that story's `enhancement` and `epic`, with their `number`, `short_description`, `state`, `assigned_to`, `sys_created_on` and `sys_class_name` (dot-walked), then up to 10 other stories under either (`number`, `short_description`, `state`, `assigned_to`, `sys_created_on`), newest first, once per story until the page reloads. **On hover only** (Quiet / Metric rail): one story's `description`, for the title tooltip; and, through the story's Project field, that project's phase, state, status, project manager, start dates and planned end date (`project.phase`, `project.state`, `project.status` or `project.overall_health`, `project.project_manager`, `project.work_start`, `project.start_date`, `project.end_date`, `project.sys_created_on`), for the folder's tooltip, read once per project. The card query also asks for `project.sys_class_name`, to link to the project | `story_points` (board badge edit, line 2014); `work_notes` (the fallback notes box, line 1471; and, **Quiet / Metric rail**, a note you write on a card and Save, line 2573); **card view, Story details:** the one field you edit and save (state, story_points, sprint, release, blocked, blocked_reason, assigned_to, assignment_group, enhancement, epic, project, project_phase, theme, product, demand, defect or acceptance_criteria), with one PATCH |
+| `rm_sprint` | name, start and end dates, assignment group (to find the next sprint, line 1226); on single-sprint boards, the board's current sprint record (once per sprint, refreshed every 5 minutes) for its capacity field | — |
 | `rm_enhancement` | number, short description | — |
 | `pm_project` (through the story's `project` field) | number, short description | — |
-| `sys_journal_field` (**only with Card style Quiet or Metric rail**) | For the stories on the board: the **number** of work notes and the **date** of the newest, through the Aggregate API (`/api/now/stats/`); if that's refused, `element_id` and `sys_created_on` through the Table API. The refresh never asks for the notes' text (line 2171). **On hover only:** hovering (or focusing) a card's work-note pill reads that one story's **newest** work note (`value`, `sys_created_on`, `sys_created_by`, one row) to show it in a tooltip. It's kept in memory until the page is reloaded and shown as plain text. If that returns nothing (some roles can count journal entries but not read them), it reads the story's own `work_notes` field (display value) and shows its newest entry. If both are refused, the tooltip says so | — |
-| `checklist_item` (**only with Card style Quiet or Metric rail and ⚙ Checklists on**, only for cards that show a checklist, and the story open in the card view) | Each item's id, its checklist's id, name, whether it's done, and its order, for the boxes' tooltips and the checklist drawer (line 2383). If refused, the boxes still show, unnamed | `complete` of one item, only when you tick or untick it (card's checklist drawer, or the card view); **a new item** (`checklist`, `name`, `order`, `complete=false`, one POST), only when you type one in the card view's Checklist and press Enter (line 2279) |
+| `sys_journal_field` (**only with Card style Quiet or Metric rail**) | For the stories on the board: the **number** of work notes and the **date** of the newest, through the Aggregate API (`/api/now/stats/`); if that's refused, `element_id` and `sys_created_on` through the Table API. The refresh never asks for the notes' text (line 2196). **On hover only:** hovering (or focusing) a card's work-note pill reads that one story's **newest** work note (`value`, `sys_created_on`, `sys_created_by`, one row) to show it in a tooltip. It's kept in memory until the page is reloaded and shown as plain text. If that returns nothing (some roles can count journal entries but not read them), it reads the story's own `work_notes` field (display value) and shows its newest entry. If both are refused, the tooltip says so | — |
+| `checklist_item` (**only with Card style Quiet or Metric rail and ⚙ Checklists on**, only for cards that show a checklist, and the story open in the card view) | Each item's id, its checklist's id, name, whether it's done, and its order, for the boxes' tooltips and the checklist drawer (line 2408). If refused, the boxes still show, unnamed | `complete` of one item, only when you tick or untick it (card's checklist drawer, or the card view); **a new item** (`checklist`, `name`, `order`, `complete=false`, one POST), only when you type one in the card view's Checklist and press Enter (line 2304) |
 | `rm_scrum_task`, `m2m_story_dependencies`, `sn_test_management_m2m_task_test` (**card view, Related tab, when opened**) | That story's scrum tasks (`story`), its prerequisite and dependent stories (`dependent_story` / `prerequisite_story`, with the other story's number, short description, state, assignee and created date, dot-walked) and its tests (`task`, with `test.*`), up to 20 each, once per story until the page reloads | — |
 | `sys_attachment` (**card view, Story details, when a story is opened**) | That story's attachments: `file_name`, `size_bytes`, `sys_created_on` (up to 20, newest first), to list them; they open through ServiceNow's own `sys_attachment.do` | — |
 | The story table's form metadata (`/api/now/ui/meta/rm_story`), and the tables reference fields point to (**card view, Story details, when a card is opened or a field is edited**) | The state's choices, once per page; and (the tables are those of the live story form; `sys_dictionary` is no longer read, since v3.48.0, nor `sys_choice`, since v3.50.1: a refused read left "insufficient access" messages on the next page), while you type in a reference field, up to 8 matches (`sys_id`, `name`, `number`, `short_description`) | — |
@@ -240,10 +240,10 @@ Verified against the v3.50.1 code; line numbers refer to `content.js`.
 **Form changes** (State, Sprint, Points, and the Theme/Product/Enhancement/Project fills) are made with `g_form.setValue` and stay **unsaved** until you click ServiceNow's **Save** or **Update**. The script adds nothing to Work notes; ServiceNow's own history records each change and who saved it. Copy Story and Delete are ServiceNow's own actions, triggered by your click (or by ⇥, which you click).
 
 **Stored in the browser:**
-- **Local and session storage:** keys starting with `sn_spm_`. They hold the on/off setting, your settings, which stories were copied in the last 12 hours (story numbers and times), fields marked "not needed", the current step, and this tab's history. The history holds story numbers and actions only, never story text or notes (a work note is recorded by its length). The current step, in session storage, also holds the two stories' short descriptions to label the popups; it's cleared when the tab closes or after 30 minutes.
+- **Local and session storage:** keys starting with `sn_spm_`. They hold the on/off setting, whether the whole script is turned off (`sn_spm_off`), your settings, which stories were copied in the last 12 hours (story numbers and times), fields marked "not needed", the current step, and this tab's history. The history holds story numbers and actions only, never story text or notes (a work note is recorded by its length). The current step, in session storage, also holds the two stories' short descriptions to label the popups; it's cleared when the tab closes or after 30 minutes.
 - **Cookie:** one, `sn_spm_on` (`1` or `0`), which backs up the on/off setting. Like all cookies for the instance, it's sent to the ServiceNow instance with its requests. The `sn_spm_copied` cookie used before v3.8.0 is deleted on load (line 183).
 
-**Code characteristics:** no `eval` or `new Function`, and no `innerHTML` (all text is set with `textContent`). To open a story's form, ⇥ calls the board's own `openClassicFormDialog` function on the number link's Angular scope (line 2034), and only if the link's `ng-click` is exactly `openClassicFormDialog($event)` (line 2011). The attribute itself is never evaluated; since v3.9.1 there's no `$eval` in the code.
+**Code characteristics:** no `eval` or `new Function`, and no `innerHTML` (all text is set with `textContent`). To open a story's form, ⇥ calls the board's own `openClassicFormDialog` function on the number link's Angular scope (line 2059), and only if the link's `ng-click` is exactly `openClassicFormDialog($event)` (line 2036). The attribute itself is never evaluated; since v3.9.1 there's no `$eval` in the code.
 
 **Updates:** the userscript's `@updateURL` points at this public GitHub repository, so anyone who can push to it can change the code users run. See [IT-REVIEW.md](IT-REVIEW.md) for how to remove that dependency.
 
@@ -251,9 +251,9 @@ Verified against the v3.50.1 code; line numbers refer to `content.js`.
 
 ## Safeguards
 
-- **No automatic Copy Story by default** (`autoClickCopy: false`). When enabled, it auto-clicks at most once per minute (line 4764).
+- **No automatic Copy Story by default** (`autoClickCopy: false`). When enabled, it auto-clicks at most once per minute (line 4789).
 - **12-hour copy guard:** a story copied in the last 12 hours asks before being copied again (line 35, `copyGuardMs`).
-- **One copy per ⇥ click.** The hand-off between the board and the form expires after 20 seconds (line 4687).
+- **One copy per ⇥ click.** The hand-off between the board and the form expires after 20 seconds (line 4712).
 - **Older versions switched off:** if an older copy of the script (v1.0–v2.2, which could loop) is also installed, it's disabled and a red warning asks you to remove it (line 74).
 - **Never overwrites** a non-empty field on the original when filling from the copy.
 - **Turning the mode off** removes everything it added to forms and popups. Board badges, icons and totals stay; apart from the points edit, they're read-only.
@@ -267,7 +267,7 @@ Verified against the v3.50.1 code; line numbers refer to `content.js`.
 - **Old behaviour after an update:** Tampermonkey may still be running the old version. Open the install link, click **Update**, then reload.
 - **A red warning about another Sprint Plan Mode:** remove the older copy from `chrome://extensions` or the Tampermonkey dashboard.
 - **An amber dot on ⚙:** something on the page didn't work as expected. Open ⚙ to see what, switch that part off if it looks wrong, and send the **Copy details** text when reporting it.
-- **Something looks out of place on the board:** switch that part off in ⚙, and report it with a screenshot and any `[Sprint Plan Mode]` warnings from the console.
+- **Something looks out of place on the board:** switch that part off in ⚙ (or everything, with **Script on**), and report it with a screenshot and any `[Sprint Plan Mode]` warnings from the console.
 - **The mode turns itself off:** v2.3.1 and later also keep the setting in a cookie, and the console logs every change to it along with what caused it.
 
 ---
@@ -319,6 +319,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.51.0 | ⚙ **Script on**: one switch for the whole script. Off is plain ServiceNow, with only a grey ⚙ to turn it back on. The card style "Board" is now called **Board + badges**, which is what it shows |
 | 3.50.1 | Fix: opening a card in the story view left red "insufficient access" messages about `sys_choice` on the next page, and State couldn't be edited there, for users who can't query that table. The choices now come from the form metadata ServiceNow's own pages use |
 | 3.50.0 | Card view: the Original view / Story view button is now a switch that names both views, **All fields** and **Board card**, on the right beside the board's arrows |
 | 3.49.1 | Fix: quick search in the story view found nothing on instances where a "contains" condition matches nothing for the user (query ACLs); it then uses the keyword search the lookup window's "for text" box uses |

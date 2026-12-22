@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.55.0
+// @version      3.56.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.55.0";
+  const VERSION = "3.56.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -68,6 +68,7 @@
     doneStates: /complete|closed|done/i,          // capacity rings: green ("done")
     toDoStates: /^\s*(draft|ready)\s*$/i,         // ...grey ("to do"); anything else open is blue ("doing")
     skipStates: /cancel/i,                        // ...not counted                      // rm_sprint field with the sprint's capacity in points; empty = find one (capacity, velocity…)                        // CSS selector of the board title for the sprint total; empty = find it
+    planFireworks: 1 / 8,                         // planning queue: chance of a small firework from the button after a save (0 = never)
     journalTable: "sys_journal_field",            // work-note counts and dates (sketch card layout only)
     staleNoteDays: 30,                            // sketch layout: the work-note age turns amber after this many days
     nudgeNoteDays: 14,                            // Quiet / Metric rail: the note line turns soft amber after this many days
@@ -5259,10 +5260,34 @@
       cardFetchAt = 0;
       plan.last = num;
       moved = true;
+      if (Math.random() < CFG.planFireworks) planCelebrate();
       planGo(1);
     } catch (err) {
       say(`Couldn't check the story before saving (${err.message}), so nothing was saved.`, true);
     } finally { plan.busy = false; planDraw(moved); }
+  };
+  // Now and then, a small firework from the submit button once a story is saved: under a second,
+  // never in the way of the mouse, and not for people who asked their system for less motion
+  const planCelebrate = () => {
+    const go = planRoot()?.querySelector(".spm-pl-go");
+    if (!go || !go.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const b = go.getBoundingClientRect(), layer = px("div");
+    layer.id = "sn-spm-fireworks"; layer.setAttribute("aria-hidden", "true");
+    layer.style.cssText = `position:fixed;left:${b.left + b.width / 2}px;top:${b.top + b.height / 2}px;width:0;height:0;z-index:2147483001;pointer-events:none`;
+    document.body.appendChild(layer);
+    const colors = ["#ffb300", "#e91e63", "#278efc", "#43a047", "#8e24aa", "#ff7043"], count = 28;
+    for (let i = 0; i < count; i++) {
+      const long = i % 3 === 0, angle = (i + Math.random() * 0.7) / count * 2 * Math.PI, far = (long ? 95 : 55) + Math.random() * 45;
+      const x = Math.cos(angle) * far * 1.25, y = Math.sin(angle) * far - 25, turn = `rotate(${angle}rad)`;   // wider than tall, and a little upwards
+      const spark = mk(document, "span", "", `position:absolute;left:-3px;top:-3px;width:${long ? 12 : 6}px;height:${long ? 3 : 6}px;border-radius:3px;background:${colors[i % colors.length]};opacity:0`);
+      layer.append(spark);
+      spark.animate([
+        { transform: `translate(0,0) ${turn} scale(.4)`, opacity: 1, easing: "cubic-bezier(.1,.7,.3,1)" },
+        { transform: `translate(${x}px,${y}px) ${turn} scale(1)`, opacity: 1, offset: 0.55, easing: "ease-in" },
+        { transform: `translate(${x * 1.08}px,${y + 38}px) ${turn} scale(.2)`, opacity: 0 }
+      ], { duration: 650 + Math.random() * 250 });
+    }
+    setTimeout(() => layer.remove(), 950);
   };
   // The next (or previous) story that isn't submitted yet; past the end: the summary
   const planGo = (step) => {

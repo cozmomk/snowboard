@@ -63,9 +63,16 @@ module.exports = async (check) => {
     await onStory("Worked on, renamed");
     check("what was typed is still there", (await val("Points, copy")) === "4" && (await B().evaluate(() => document.querySelector("#sn-spm-plan textarea").value)) === "Half of it is done");
 
+    // the rare firework: this save draws it, the later ones don't
+    await B().evaluate(() => { window.fw = []; new MutationObserver((l) => l.forEach((m) => m.addedNodes.forEach((n) => { if (n.id === "sn-spm-fireworks") window.fw.push(n.childElementCount); }))).observe(document.body, { childList: true });
+      window.rnd = Math.random; Math.random = () => 0.01; });
     await B().focus("#sn-spm-plan textarea");
     await h.page.keyboard.press("Control+Enter");
     await onStory("Not started");
+    const inWay = await B().evaluate(() => { const f = document.getElementById("sn-spm-fireworks"); return f && getComputedStyle(f).pointerEvents !== "none"; });
+    await h.until(() => B().evaluate(() => !document.getElementById("sn-spm-fireworks")), 3000, "firework gone");
+    check("a lucky save sets off a firework that cleans up after itself", !inWay && (await B().evaluate(() => window.fw.join())) === "28");
+    await B().evaluate(() => { Math.random = () => 0.9; });
     const c = (h.log.creates || [])[0] || {}, o = h.log.patches[0] || {};
     check("Submit creates one copy, complete, in this sprint", h.log.creates.length === 1 && c.state === "3" && c.sprint === "S1" && c.story_points === "4" && c.short_description === "Worked on, renamed", c);
     check("the copy carries the story's other fields, not its system ones", c.theme === "T1" && c.enhancement === "E1" && c.description === "details" && c.u_team === "BA" &&
@@ -79,6 +86,7 @@ module.exports = async (check) => {
     await B().selectOption("#sn-spm-plan [aria-label='Sprint, original']", "S3");
     await B().click(".spm-pl-go");
     await onStory("Also worked on");
+    check("the other saves don't", (await B().evaluate(() => window.fw.length)) === 1);
     check("Only move: further out, and no copy", h.log.creates.length === 1 && h.log.patches[1].n === "STRY0000012" && JSON.stringify(h.log.patches[1].body) === '{"sprint":"S3"}', h.log.patches[1]);
 
     // changed by someone else in the meantime

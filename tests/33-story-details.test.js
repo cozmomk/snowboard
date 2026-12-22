@@ -28,7 +28,7 @@ module.exports = async (check) => {
     check("the #number opens the card view with the story's details in its side column (More fields folded)", l.first && l.groups.length === 5 && /^More fields3/.test(l.groups[4]), l);
     check("Status: state, points, sprint, release (empty: Add), blocked (no reason while not blocked)", l.groups[0] === "Status: State=Work in progress, Story points=5, Sprint=BA 2026-10-05, Release=Add, Blocked=No", l.groups[0]);
     check("People: assigned to, group, opened by (read-only, with the date)", /^People: Assigned to=Kim Kay, Assignment group=Business Applications, Opened by=Ann Lee · /.test(l.groups[1]), l.groups[1]);
-    check("Planning and Classification; a field the story doesn't have (Epic) is left out", l.groups[2] === "Planning: Enhancement=ENHC0001001, Project=Field Tools Rollout, Project phase=Add" && /^Classification: Theme=TAdd, Product=/.test(l.groups[3]), l.groups.slice(2));
+    check("Planning and Classification; a field the story doesn't have (Epic) is left out", l.groups[2] === "Planning: Enhancement=Reliance reconciliation, Project=Field Tools Rollout, Project phase=Add" && /^Classification: Theme=TAdd, Product=/.test(l.groups[3]), l.groups.slice(2));
     check("an empty required field reads in red with its tag (T)", l.themeReq && l.themeTag === "T", l);
     const strip = await b.evaluate(() => [...document.querySelectorAll(".spm-cv-facts .spm-cv-fl")].map((e) => e.textContent));
     check("with the details column, the key facts strip leaves out what it shows (assignee, project): one row", strip.join() === "State,Points,Sprint,Checklist,Last note,Story age" &&

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.52.0
+// @version      3.53.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.52.0";
+  const VERSION = "3.53.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -2922,6 +2922,16 @@
     enhancement: "rm_enhancement", epic: "rm_epic", project: "pm_project", project_phase: "pm_project_task", theme: "scrum_theme", product: "cmdb_model",
     demand: "dmn_demand", defect: "rm_defect" };
   const UV_FIELDS = [...UV_GROUPS.flatMap(([, fs]) => fs.map(([f]) => f)), "acceptance_criteria", "sys_created_on", "short_description"];
+  // What a linked record is called: its short description, whichever field its table displays by
+  // default (some show the number, others the name). Its number and the rest are in the hover.
+  // Read with the story (dot-walked: the story's own fields decide the table); [field, hover label]
+  const UV_LINK_INFO = [["number", "Number"], ["state", "State"], ["assigned_to", "Assigned to"]];
+  const UV_LINKS = {
+    sprint: [["number", "Number"], ["state", "State"], ["start_date", "Starts"], ["end_date", "Ends"]],
+    release: UV_LINK_INFO, enhancement: UV_LINK_INFO, epic: UV_LINK_INFO,
+    project: [["number", "Number"], ["state", "State"], ["project_manager", "Project manager"]], project_phase: UV_LINK_INFO,
+    theme: [["number", "Number"]], product: [], demand: UV_LINK_INFO, defect: UV_LINK_INFO, original_task: UV_LINK_INFO };
+  const UV_LINK_FIELDS = Object.entries(UV_LINKS).flatMap(([f, info]) => ["short_description", "description", ...info.map(([x]) => x)].map((x) => `${f}.${x}`));
   let uvFoldOpen = false;   // "More fields" open (this page only)
   // Acceptance criteria is an HTML field: shown and edited as text; saved as escaped lines
   const htmlToText = (h) => {
@@ -2935,16 +2945,30 @@
     return t.replace(/\n{3,}/g, "\n\n").trim();
   };
   const textToHtml = (t) => String(t || "").split("\n").map((l) => l.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")).join("<br>");
+  const numberLike = {};     // table -> one of its numbers, for the prefix and length (ENHC0001001)
   const searchFields = {};   // table -> the display fields it has (name, number, short_description), read once
   const uvData = {};       // story sys_id -> { f: { v, d } } | { error } | { loading }
   let uvRefs = null;       // field -> referenced table (UV_TABLES)
   const uvChoices = {};    // field -> [{ value, label }] | { error } | { loading }
   const uvVal = (x) => (x && typeof x === "object" ? x.value : x) || "";
   const uvDisp = (x) => (x && typeof x === "object" ? x.display_value : x) || "";
+  // A linked field's name and hover lines, from the story's details
+  const uvLink = (f, field) => {
+    const get = (x) => uvDisp(f[`${field}.${x}`]).trim();
+    const shown = uvDisp(f[field]);
+    // theme and product are known by their own name; their short description is extra
+    const named = field === "theme" || field === "product", short = get("short_description");
+    const name = (named ? shown || short : short || shown);
+    const lines = UV_LINKS[field].map(([x, label]) => [label, get(x)]).filter(([, v]) => v).map(([label, v]) => `${label}: ${v}`);
+    if (named && short && short !== name) lines.push(short);
+    const desc = get("description").replace(/\s+/g, " ");
+    if (desc && desc !== name && desc !== short) lines.push(desc.length > 240 ? `${desc.slice(0, 240).trimEnd()}…` : desc);
+    return { name, lines };
+  };
   const fetchDetails = (id) => {
     if (!/^\w+$/.test(id)) return;
     uvData[id] = { ...(uvData[id] || {}), loading: true };
-    api(`/api/now/table/${CFG.table}/${id}?sysparm_fields=${UV_FIELDS.join(",")}&sysparm_display_value=all&sysparm_exclude_reference_link=true`)
+    api(`/api/now/table/${CFG.table}/${id}?sysparm_fields=${[...UV_FIELDS, ...UV_LINK_FIELDS].join(",")}&sysparm_display_value=all&sysparm_exclude_reference_link=true`)
       .then((r) => { uvData[id] = { f: r || {} }; })
       .catch((err) => { uvData[id] = { error: err.message }; });
     if (!uvRefs) uvRefs = { ...UV_TABLES };   // from the live form (no dictionary read: a refused one leaves error messages on the next page)
@@ -2958,6 +2982,14 @@
         uvChoices[field] = col.choices.map((r) => ({ value: String(r.value), label: String(r.label || r.value) })).filter((c) => !seen.has(c.value) && seen.add(c.value)); })
       .catch((err) => { uvChoices[field] = { error: err.message }; });
   };
+  // "1001" or "enhc1001" as the table's whole number (ENHC0001001); "" when it isn't a number
+  const wholeNumber = (table, t) => {
+    const typed = /^([a-z]*)(\d+)$/i.exec(t), like = /^([A-Z]+)(\d+)$/i.exec(numberLike[table] || "");
+    if (!typed) return "";
+    if (!like) return typed[1] ? t.toUpperCase() : "";
+    if (typed[1] && typed[1].toUpperCase() !== like[1].toUpperCase()) return "";
+    return like[1] + typed[2].padStart(like[2].length, "0");
+  };
   // Search a referenced table on the display fields it actually has (read once from one row): a
   // condition on a field a table doesn't have can be ignored by the instance and match everything.
   // where: an extra condition (e.g. a project's phases only)
@@ -2969,6 +3001,7 @@
         const r = (rows || [])[0];
         // no row to look at (none readable this way): the fields task-like tables have
         if (!r) return ["number", "short_description"];
+        if (/^[A-Z]+\d+$/i.test(r.number || "")) numberLike[table] = r.number;
         return (searchFields[table] = ["number", "short_description", "name"].filter((f) => f in r));
       }, () => ["number", "short_description"]);
     return probe.then((fs) => {
@@ -2976,12 +3009,18 @@
       const cond = fs.map((f, i) => `${i ? "^OR" : ""}${f}LIKE${t}`).join("");
       const query = `${named ? "active=true^" : ""}${where ? `${where}^` : ""}${cond}^ORDERBY${named ? "name" : fs.includes("number") ? "DESCnumber" : fs[0]}`;
       const pick = (rows) => (rows || []).filter((r) => /^\w+$/.test(r.sys_id || "")).map((r) => ({ value: r.sys_id,
-        label: named ? r.name : [r.number, r.short_description || r.name].filter(Boolean).join(" · ") }));
+        label: named ? r.name : [r.number, r.name || r.short_description].filter(Boolean).join(" · "),
+        name: r.name || r.short_description || r.number, number: r.number || "" }));
       const get = (qq) => api(`/api/now/table/${table}?sysparm_query=${encodeURIComponent(qq)}&sysparm_fields=sys_id,${fs.join(",")}&sysparm_limit=8`);
       // Some instances don't let a "contains" condition match for every user (query ACLs): it comes
       // back empty. Then the keyword search the lookup window's "for text" box uses.
+      // A typed number is also looked up as the whole number (1001 = ENHC0001001), which such
+      // instances do allow and the keyword search can miss.
+      const pre = `${named ? "active=true^" : ""}${where ? `${where}^` : ""}`;
+      const whole = fs.includes("number") ? wholeNumber(table, t) : "";
       return get(query).then((rows) => (rows && rows.length) ? pick(rows) :
-        get(`${named ? "active=true^" : ""}${where ? `${where}^` : ""}123TEXTQUERY321=${t}`).then(pick, () => []));
+        Promise.all([whole ? get(`${pre}number=${whole}`).then(pick, () => []) : [], get(`${pre}123TEXTQUERY321=${t}`).then(pick, () => [])])
+          .then(([exact, words]) => [...exact, ...words.filter((w) => !exact.some((x) => x.value === w.value))]));
     });
   };
   // ServiceNow's reference lookup window. It hands the pick back by calling reflistPick(target,
@@ -3016,7 +3055,7 @@
     stopCardEvents(ed);
     for (const ev of ["keydown", "keyup", "keypress"]) ed.addEventListener(ev, (e) => e.stopPropagation());
     const msg = mk(document, "div"); msg.className = "spm-uv-msg"; msg.hidden = true;
-    const close = () => { ed.remove(); cell.classList.remove("spm-uv-editing"); };
+    const close = () => { hideNoteTip(); ed.remove(); cell.classList.remove("spm-uv-editing"); };
     const fail = (err) => { msg.textContent = `Not saved (${err.message}). Change it in the classic form if this keeps happening.`; msg.hidden = false; busy(false); };
     let input;
     const busy = (on) => { ed.classList.toggle("spm-uv-busy", on); if (input) input.disabled = on; };
@@ -3061,13 +3100,16 @@
       // a project phase is one of the story's project's phases
       const proj = field === "project_phase" ? uvVal(((uvData[info.id] || {}).f || {}).project) : "";
       const where = /^\w+$/.test(proj) ? `top_task=${proj}` : "";
-      input = mk(document, "input"); input.type = "search"; input.placeholder = `Search ${label.toLowerCase()}…`;
+      input = mk(document, "input"); input.type = "search"; input.placeholder = field === "theme" ? "Number or name…" : (UV_LINKS[field] || []).length ? "Number or description…" : `Search ${label.toLowerCase()}…`;
       input.setAttribute("aria-label", `Search ${label}`); input.setAttribute("role", "combobox"); input.setAttribute("aria-expanded", "false");
       const list = mk(document, "div"); list.className = "spm-uv-opts"; list.setAttribute("role", "listbox");
       let opts = [], at = -1, timer = 0, seq = 0;
       const draw = () => {
+        hideNoteTip();
         list.replaceChildren(...opts.map((o, i) => { const b = mk(document, "div", o.label); b.className = "spm-uv-opt" + (i === at ? " spm-uv-on" : ""); b.setAttribute("role", "option");
-          b.addEventListener("mousedown", (e) => { e.preventDefault(); commit(o.value); }); return b; }));
+          b.addEventListener("mousedown", (e) => { e.preventDefault(); commit(o.value); });
+          if (o.number && o.name !== o.number) { b.addEventListener("mouseenter", () => showListTip(b, o.name, [`Number: ${o.number}`])); b.addEventListener("mouseleave", () => hideNoteTip(b)); }
+          return b; }));
         input.setAttribute("aria-expanded", String(opts.length > 0));
       };
       const run = () => {
@@ -3105,10 +3147,11 @@
     const data = uvData[info.id];
     const required = new Set([...(CFG.requiredFields || []), ...cardFields().map((m) => m.field)]);
     const key = !data || data.loading && !data.f ? "loading" : data.error ? `e|${data.error}` :
-      UV_FIELDS.map((f) => `${uvVal(data.f[f])}~${uvDisp(data.f[f])}`).join("|") + `|${Object.keys(uvChoices).join()}`;
+      [...UV_FIELDS, ...UV_LINK_FIELDS].map((f) => `${uvVal(data.f[f])}~${uvDisp(data.f[f])}`).join("|") + `|${Object.keys(uvChoices).join()}`;
     if (side.dataset.key === key && !side.querySelector(".spm-uv-editor")) return;
     if (side.querySelector(".spm-uv-editor")) return;   // never redraw under an open editor
     side.dataset.key = key;
+    if (noteTipFor && side.contains(noteTipFor)) hideNoteTip();   // its field is about to be replaced
     if (!data || (data.loading && !data.f)) { side.replaceChildren(Object.assign(mk(document, "div", "Loading the story's details…"), { className: "spm-cv-relmsg" })); return; }
     if (data.error) { side.replaceChildren(Object.assign(mk(document, "div", `Couldn't read the story's details (${data.error}).`), { className: "spm-cv-relmsg" })); return; }
     const groups = [];
@@ -3129,6 +3172,8 @@
       } else g.append(Object.assign(mk(document, "div", title), { className: "spm-uv-gh" }));
       for (const [f, label, kind] of rows) {
         const cur = { v: uvVal(data.f[f]), d: uvDisp(data.f[f]) };
+        const link = cur.v && UV_LINKS[f] ? uvLink(data.f, f) : null;
+        if (link) cur.d = link.name;
         const row = mk(document, "div"); row.className = "spm-uv-f"; row.dataset.field = f;
         row.append(Object.assign(mk(document, "span", label), { className: "spm-uv-k" }));
         const cell = mk(document, "div"); cell.className = "spm-uv-cell";
@@ -3153,6 +3198,7 @@
           val.append(Object.assign(mk(document, "span", "✎"), { className: "spm-uv-pen" }));
           val.addEventListener("click", (e) => { e.preventDefault(); if (kind === "choice") fetchChoices(f); openEditor(cell, num, info, f, label, kind, cur); });
         }
+        if (link) hoverTip(val, () => showListTip(val, link.name, link.lines));
         cell.append(val);
         row.append(cell);
         g.append(row);

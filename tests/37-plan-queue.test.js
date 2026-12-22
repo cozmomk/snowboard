@@ -43,13 +43,15 @@ module.exports = async (check) => {
     await h.page.click("#sn-spm-plan-btn");
     await onStory("Worked on");
     check("the queue: the current sprint's unfinished, visible stories", /1 of 3/.test(await text()), await text());
-    check("State, Points and Sprint side by side, one title, one comment", (await sel("State, finished part")) === "Complete" && (await sel("State, this story")) === "Work in progress" &&
-      (await sel("Sprint, finished part")) === "BA 2026-10-05" && (await sel("Sprint, this story")) === "BA 2026-10-19" &&
+    check("State, Points and Sprint side by side, one title, one comment", (await sel("State, work completed")) === "Complete" && (await sel("State, this story")) === "Work in progress" &&
+      (await sel("Sprint, work completed")) === "BA 2026-10-05" && (await sel("Sprint, this story")) === "BA 2026-10-19" &&
       (await B().evaluate(() => document.querySelectorAll(".spm-pl-title").length + document.querySelectorAll("#sn-spm-plan textarea").length)) === 2);
-    check("the copy's points are ready to type over", await B().evaluate(() => document.activeElement.getAttribute("aria-label")) === "Points, finished part");
+    check("the copy's points are ready to type over", await B().evaluate(() => document.activeElement.getAttribute("aria-label")) === "Points, work completed");
     check("nothing is written by opening it", writes() === 0);
     const say = () => text(".spm-pl-say");
-    check("it says what Submit will do", (await say()) === "Adds a Complete story for the finished part in BA 2026-10-05, and moves this one to BA 2026-10-19.", await say());
+    check("it says what Submit will do", (await say()) === "Saves the completed work as a Complete copy in BA 2026-10-05, and moves this story to BA 2026-10-19.", await say());
+    const parts = await B().evaluate(() => [...document.querySelectorAll(".spm-pl-parts > *")].map((n) => n.classList.contains("spm-pl-to") ? n.textContent : n.firstElementChild.innerText.replace("\n", ": ")));
+    check("work completed, an arrow, work remaining", parts.join(" | ") === "Work completed: Confirm the points in a copy of this story | → | Work remaining: Estimate the points for BA 2026-10-19", parts);
     const pick = (v) => B().evaluate((x) => document.querySelector(`[name='spm-plan-mode'][value='${x}']`).click(), v);
     await pick("done");
     check("Finished: complete, in this sprint, nothing carried over", (await sel("State, this story")) === "Complete" && (await sel("Sprint, this story")) === "BA 2026-10-05" && !(await has(".spm-pl-part.spm-done")) &&
@@ -63,10 +65,10 @@ module.exports = async (check) => {
     check("the window keeps its size, so Submit stays under the mouse", Math.abs(h1 - (await B().evaluate(() => document.querySelector(".spm-pl-box").offsetHeight))) <= 1, h1);
     check("the corner buttons and the status box don't cover it", !(await h.page.isVisible("#sn-spm-controls")) && !(await h.page.isVisible("#sn-spm-dock")));
 
-    await fill("Points, finished part", "3");
+    await fill("Points, work completed", "3");
     check("the original's points follow the copy's", (await val("Points, this story")) === "3");
     await fill("Points, this story", "5");
-    await fill("Points, finished part", "4");
+    await fill("Points, work completed", "4");
     check("until they're changed themselves", (await val("Points, this story")) === "5");
     await fill("Title", "Worked on, renamed");
     await B().fill("#sn-spm-plan textarea", "Half of it is done");
@@ -74,7 +76,7 @@ module.exports = async (check) => {
     check("Esc closes it, still nothing written", !(await has("#sn-spm-plan")) && writes() === 0);
     await h.page.click("#sn-spm-plan-btn");
     await onStory("Worked on, renamed");
-    check("what was typed is still there", (await val("Points, finished part")) === "4" && (await B().evaluate(() => document.querySelector("#sn-spm-plan textarea").value)) === "Half of it is done");
+    check("what was typed is still there", (await val("Points, work completed")) === "4" && (await B().evaluate(() => document.querySelector("#sn-spm-plan textarea").value)) === "Half of it is done");
 
     // the rare firework: this save draws it, the later ones don't
     await B().evaluate(() => { window.fw = []; new MutationObserver((l) => l.forEach((m) => m.addedNodes.forEach((n) => { if (n.id === "sn-spm-fireworks") window.fw.push(n.childElementCount); }))).observe(document.body, { childList: true });
@@ -93,8 +95,8 @@ module.exports = async (check) => {
     check("the original moves, with only what changed", o.n === "STRY0000011" && JSON.stringify(Object.keys(o.body).sort()) === JSON.stringify(["short_description", "sprint", "story_points", "work_notes"]) &&
       o.body.sprint === "S2" && o.body.story_points === "5", o);
     check("the comment goes on both", c.work_notes === "Half of it is done" && o.body.work_notes === "Half of it is done");
-    check("a story not started defaults to Not worked on, with no finished part", (await B().evaluate(() => document.querySelector("[name='spm-plan-mode']:checked").value)) === "move" && !(await has(".spm-pl-part.spm-done")));
-    check("the last save is confirmed, with links", /Saved STRY0000011 → BA 2026-10-19, finished part STRY0009000/.test(await text(".spm-pl-last")), await text(".spm-pl-last"));
+    check("a story not started defaults to Not worked on, with no completed copy", (await B().evaluate(() => document.querySelector("[name='spm-plan-mode']:checked").value)) === "move" && !(await has(".spm-pl-part.spm-done")));
+    check("the last save is confirmed, with links", /Saved STRY0000011 → BA 2026-10-19, completed copy STRY0009000/.test(await text(".spm-pl-last")), await text(".spm-pl-last"));
 
     await B().selectOption("#sn-spm-plan [aria-label='Sprint, this story']", "S3");
     await B().click(".spm-pl-go");
@@ -111,11 +113,11 @@ module.exports = async (check) => {
       (await B().evaluate(() => document.querySelector("#sn-spm-plan textarea").value)) === "Mine");
     h.db.createDenied = true;
     await B().click(".spm-pl-go");
-    await h.until(async () => /couldn't be recorded/.test(await text()), 5000, "refused copy");
+    await h.until(async () => /couldn't be made/.test(await text()), 5000, "refused copy");
     check("a refused copy leaves the original alone", h.log.patches.length === 2);
     h.db.createDenied = false; h.db.patchDenied = true;
     await B().click(".spm-pl-go");
-    await h.until(async () => /is recorded as STRY\d+, but this story wasn't/.test(await text()), 5000, "half saved");
+    await h.until(async () => /is saved as STRY\d+, but this story wasn't/.test(await text()), 5000, "half saved");
     h.db.patchDenied = false;
     const made = h.log.creates.length;
     await B().click(".spm-pl-go");
@@ -143,6 +145,23 @@ module.exports = async (check) => {
     await h.until(async () => !(await has(".spm-pl-go:disabled")), 6000, "saved");
     await B().click("#sn-spm-plan [aria-label='Close']");
 
+    // ⚙ sits in another frame, and each frame keeps its settings for a moment: a switch flipped just before opening still counts
+    const fresh = [];
+    for (let i = 0; i < 6; i++) {
+      await h.page.evaluate(async (on) => {
+        await new Promise((r) => setTimeout(r, 130));
+        const s = JSON.parse(localStorage.getItem("sn_spm_settings"));
+        localStorage.setItem("sn_spm_settings", JSON.stringify({ ...s, plan_state: on }));
+        window.__spmPlan.open();
+      }, i % 2 === 1);
+      fresh.push(await B().evaluate(async (on) => {
+        for (let k = 0; k < 400 && !document.querySelector(".spm-pl-part"); k++) await new Promise((r) => requestAnimationFrame(r));
+        return !!document.querySelector("#sn-spm-plan [aria-label='State, this story']") === on;
+      }, i % 2 === 1));
+      await B().click("#sn-spm-plan [aria-label='Close']");
+    }
+    check("a field switched in ⚙ just before opening is right at the first draw", fresh.every(Boolean), fresh);
+
     // the later sprint, two comments, one more field
     h.db.STRY0000016.sprint = "S2";
     await h.page.click("#sn-spm-gear");
@@ -156,7 +175,7 @@ module.exports = async (check) => {
     await h.until(() => has("#sn-spm-plan [aria-label='Sprint to plan']"), 6000, "picker");
     await B().selectOption("#sn-spm-plan [aria-label='Sprint to plan']", "S2");
     await onStory("Later sprint");
-    check("⚙ Plan: fields and separate comments", (await val("Theme")) === "Admin Time" && !(await has("#sn-spm-plan [aria-label='State, finished part']")) && (await B().evaluate(() => document.querySelectorAll("#sn-spm-plan textarea").length)) === 2);
+    check("⚙ Plan: fields and separate comments", (await val("Theme")) === "Admin Time" && !(await has("#sn-spm-plan [aria-label='State, work completed']")) && (await B().evaluate(() => document.querySelectorAll("#sn-spm-plan textarea").length)) === 2);
     check("a linked field shows its name, not its number", (await val("Enhancement")) === "Reliance reconciliation", await val("Enhancement"));
     await fill("Theme", "");
     await B().type("#sn-spm-plan [aria-label='Theme']", "theme o");

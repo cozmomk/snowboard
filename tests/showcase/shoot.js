@@ -281,7 +281,7 @@ const pictures = {
         await h.board().click("#sn-spm-plan .spm-pl-foot button:nth-of-type(2)");
         await h.wait(400);
       }
-      await h.board().fill("[aria-label='Points, finished part']", "5");
+      await h.board().fill("[aria-label='Points, work completed']", "5");
       await h.board().fill("[aria-label='Points, this story']", "3");
       await h.board().fill("#sn-spm-plan textarea", "Map and desk picker done. Double bookings move to the next sprint.");
       await h.wait(400);

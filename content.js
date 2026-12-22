@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.58.0";
+  const VERSION = "3.59.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -237,7 +237,7 @@
     ["assigned_to", "Assigned to", "each"], ["enhancement", "Enhancement", "both"], ["epic", "Epic", "both"], ["project", "Project", "both"],
     ["theme", "Theme", "both"], ["product", "Product", "both"], ["release", "Release", "both"], ["description", "Description", "both"], ["acceptance_criteria", "Acceptance criteria", "both"]];
   SETTINGS.push(...PLAN_FIELDS.map(([f, label, , on]) => ({ section: "plan", key: `plan_${f}`, label, def: !!on })),
-    { section: "plan", key: "planOneNote", label: "Same update on both stories", hint: "When a story is partly done, your update goes on both the finished part and what's left. Off: a box for each", def: true });
+    { section: "plan", key: "planOneNote", label: "Same update on both stories", hint: "When a story is partly done, your update goes on both the completed copy and this story. Off: a box for each", def: true });
   const planKeysList = () => [...PLAN_FIELDS.map(([f]) => `plan_${f}`), "planOneNote"];
   let settingsCache = null, settingsAt = 0;
   const settings = () => {
@@ -263,6 +263,7 @@
     return settingsCache;
   };
   const setSetting = (key, value) => {
+    settingsCache = null;   // another frame may have saved since: never write its change back
     const { sketchCards, quietCards, metricCards, ...kept } = settings();   // derived from cardStyle
     const next = { ...kept, [key]: value };
     localStorage.setItem(KEY_SETTINGS, JSON.stringify(next));
@@ -5167,10 +5168,10 @@
 
   // ---- Plan the sprint: a queue of the sprint's unfinished stories ---------------------------
   // One story at a time, in a small dialog over the board that asks what happened to it: partly done
-  // (the finished part beside what's left), not worked on, finished or cancelled. Nothing is written
+  // (work completed beside work remaining), not worked on, finished or cancelled. Nothing is written
   // until Submit. Then the finished part (if there is one) is created already filled in and
   // Complete, the story itself is changed, and the next one loads.
-  // In the code, "copy" is the finished part and "orig" the story itself.
+  // In the code, "copy" is the completed copy and "orig" the story itself.
   // The copy is a new record with the fields below, as Copy Story leaves them on the live form
   // (Copy Story itself can't wait for Submit: it saves a draft copy as soon as it's clicked).
   const PLAN_COPY_FIELDS = ["description", "acceptance_criteria", "sprint", "story_points", "assigned_to", "assignment_group", "release",
@@ -5208,9 +5209,9 @@
       .spm-pl-mode label:not(.spm-on):hover{background:#f4f6f8}
       .spm-pl-mode label.spm-on{background:#e8f1fb;color:${C.original};font-weight:600}.spm-pl-mode label:focus-within{outline:2px solid #278efc;outline-offset:-2px}
       .spm-pl-say{font-size:13px;margin-top:-4px}
-      .spm-pl-parts{display:flex;gap:12px}
-      .spm-pl-part{flex:1 1 0;min-width:0;border:1px solid ${C.line};border-top:2px solid ${C.original};border-radius:4px;padding:6px 10px 10px}.spm-pl-part.spm-done{border-top-color:${C.copy}}
-      .spm-pl-part > div:first-child{font-size:13px;color:${C.muted};margin-bottom:4px}.spm-pl-part b{color:${C.text};font-size:14px;margin-right:6px}
+      .spm-pl-parts{display:flex;gap:8px}.spm-pl-to{align-self:center;color:${C.original};font-size:20px;line-height:1}
+      .spm-pl-part{flex:1 1 0;min-width:0;border:1px solid ${C.line};border-top:2px solid ${C.original};border-radius:4px;padding:6px 10px 10px}.spm-pl-part.spm-done{border-top-color:${C.copy};background:#e9edf0}.spm-pl-part.spm-done .spm-input:not(:focus){background:#f7f9fa}
+      .spm-pl-part > div:first-child{font-size:13px;color:${C.muted};margin-bottom:4px}.spm-pl-part b{color:${C.text};font-size:14px;display:block}
       .spm-pl-row{display:flex;flex-wrap:wrap;gap:6px 8px}.spm-pl-shared{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px}
       .spm-pl-f{flex:1 1 120px;min-width:0;font-size:11px;color:${C.muted}}.spm-pl-f.spm-pts{flex:0 0 56px}.spm-pl-f.spm-wide{flex-basis:100%;grid-column:1 / -1}
       #sn-spm-plan .spm-pl-f .spm-input{display:block;font-size:13px;padding:4px 6px}
@@ -5286,7 +5287,7 @@
   // One line that says what Submit will do, kept in step with the choices below it
   const planOutcome = (d, rec) => {
     const here = uvDisp(rec.sprint), to = d.orig.sprint === uvVal(rec.sprint) ? "" : planSprintName(d.orig.sprint), moves = to === "no sprint" ? "takes this one out of its sprint" : to ? `moves this one to ${to}` : `keeps this one in ${here}`;
-    if (d.mode === "split") return `Adds a ${planStateName(d.copy.state) || "closed"} story for the finished part in ${planSprintName(d.copy.sprint)}, and ${moves}.`;
+    if (d.mode === "split") return `Saves the completed work as a ${planStateName(d.copy.state) || "closed"} copy in ${planSprintName(d.copy.sprint)}, and ${moves.replace("this one", "this story")}.`;
     const text = d.mode === "move" ? `${moves[0].toUpperCase()}${moves.slice(1)}. No work is recorded in ${here}.` : `Marks this story ${planStateName(d.orig.state) || "closed"}${to ? ` and ${moves.replace("this one", "it")}` : ` in ${here}`}. Nothing carries over.`;
     return text.replace("this one", "this story");
   };
@@ -5348,7 +5349,7 @@
     if (!d.title.trim()) { say("The story needs a title.", true); planDraw(); return; }
     if (!d.orig.sprint && !d.noSprintOk) { d.noSprintOk = true; say("No sprint is picked for this story. Pick one, or submit again to leave it without a sprint.", true); planDraw(); return; }
     const withCopy = d.mode === "split" && !d.made;
-    if (withCopy && !d.copy.state) { say("ServiceNow's Complete state couldn't be found, so the finished part can't be recorded. Pick its State, or another option above.", true); planDraw(); return; }
+    if (withCopy && !d.copy.state) { say("ServiceNow's Complete state couldn't be found, so the completed work can't be recorded. Pick its State, or another option above.", true); planDraw(); return; }
     if (!withCopy && !d.made && !Object.keys(planChanges(d, plan.recs[num])).length) { say("Nothing would change. Use Skip to leave the story as it is.", true); planDraw(); return; }
     plan.busy = true; say(""); planDraw();
     let moved = false;
@@ -5362,8 +5363,8 @@
       }
       if (withCopy) {
         try { d.made = await planCreateCopy(planCopyBody(d, fresh)); } catch (err) {
-          if (err.refused) say(`The finished part couldn't be recorded (${err.message}), so nothing was saved.`, true);
-          else say("The connection dropped while the finished part was being recorded, so its new story may or may not exist. Check the board before you submit again. This story hasn't changed.", true);
+          if (err.refused) say(`The completed copy couldn't be made (${err.message}), so nothing was saved.`, true);
+          else say("The connection dropped while the completed copy was being made, so it may or may not exist. Check the board before you submit again. This story hasn't changed.", true);
           return;
         }
         markCopied(num);
@@ -5371,7 +5372,7 @@
       }
       const changes = planChanges(d, fresh);
       try { if (Object.keys(changes).length) await apiPatch(plan.info[num].id, changes); } catch (err) {
-        say(d.made ? `The finished part is recorded as ${d.made.number}, but this story wasn't changed (${err.message}). Submit again to retry this story only; nothing is recorded twice.`
+        say(d.made ? `The completed work is saved as ${d.made.number}, but this story wasn't changed (${err.message}). Submit again to retry this story only; nothing is recorded twice.`
           : /^HTTP/.test(err.message) ? `Not saved (${err.message}). Nothing changed.` : "The connection dropped while saving. Submit again: the story is checked first.", true);
         return;
       }
@@ -5449,6 +5450,7 @@
   };
   const planOpen = async () => {
     if (plan.open) return;
+    settingsCache = null;   // ⚙ is in the page's top frame: a switch flipped just now counts
     ensureStyles(); ensurePlanStyles();
     Object.assign(plan, { open: true, loading: true, busy: false, msg: "", bad: false, queue: [], at: 0, results: {}, recs: {}, sprints: [], stories: [], sprint: "", last: null, back: document.activeElement });
     // the stories are read again each time, so drafts are kept only for what was typed
@@ -5535,7 +5537,7 @@
   };
   const planControl = (num, d, f, label, who) => {
     const rec = plan.recs[num], into = who === "both" ? d.shared : d[who], kind = PLAN_KINDS[f] || "ref";
-    const name = who === "both" ? label : `${label}, ${who === "copy" ? "finished part" : "this story"}`;
+    const name = who === "both" ? label : `${label}, ${who === "copy" ? "work completed" : "this story"}`;
     const set = (v) => { into[f] = v; d.dirty = true; };
     if (kind === "choice") {
       const ch = Array.isArray(uvChoices[f]) ? uvChoices[f] : [];
@@ -5601,7 +5603,11 @@
       const parts = px("div", "spm-pl-parts");
       for (const who of split ? ["copy", "orig"] : ["orig"]) {
         const p = px("div", "spm-pl-part" + (who === "copy" ? " spm-done" : "")), h = px("div"), row = px("div", "spm-pl-row");
-        h.append(px("b", "", who === "copy" ? "Finished part" : split ? "What's left" : "This story"), split ? (who === "copy" ? "new story" : "this story") : "");
+        h.append(px("b", "", who === "copy" ? "Work completed" : split ? "Work remaining" : "This story"));
+        // every answer has this line, so Submit stays in the same place when the answer changes
+        h.append(who === "copy" ? "Confirm the points in a copy of this story" : d.mode === "done" ? "Confirm the points" : d.mode === "cancel" ? "Check the details before it closes" :
+          d.orig.sprint ? `Estimate the points for ${planSprintName(d.orig.sprint)}` : "Estimate the points");
+        if (who === "orig" && split) { const to = px("span", "spm-pl-to", "→"); to.setAttribute("aria-hidden", "true"); parts.append(to); }
         row.append(...each.map(([f, label]) => field(f, label, who)));
         p.append(h, row); parts.append(p);
       }
@@ -5614,8 +5620,8 @@
       t.addEventListener("input", () => { d[key] = t.value; d.dirty = true; });
       return t;
     };
-    if (apart) notes.append(noteBoxFor("copyNote", "Update on the finished part (optional)"));
-    notes.append(noteBoxFor("note", apart ? "Update on what's left (optional)" : split ? "Any update? Optional, saved as a work note on both stories" : "Any update? Optional, saved as a work note"));
+    if (apart) notes.append(noteBoxFor("copyNote", "Update on the work completed (optional)"));
+    notes.append(noteBoxFor("note", apart ? "Update on the work remaining (optional)" : split ? "Any update? Optional, saved as a work note on both stories" : "Any update? Optional, saved as a work note"));
     body.append(notes);
   };
   const planSummary = (body) => {
@@ -5627,7 +5633,7 @@
       const r = plan.results[n], li = px("li");
       li.append(planLink(n, plan.info[n].id), px("span", "", plan.recs[n] ? uvVal(plan.recs[n].short_description) : ""));
       const what = px("span", "", !r ? "Skipped, unchanged" : planWhat(r));
-      if (r && r.copy) what.append(", finished part ", planLink(r.copy.number, r.copy.sys_id), r.open ? " (check its State)" : "");
+      if (r && r.copy) what.append(", completed copy ", planLink(r.copy.number, r.copy.sys_id), r.open ? " (check its State)" : "");
       li.append(what); ul.append(li);
     }
     body.append(ul);
@@ -5663,7 +5669,7 @@
     last.setAttribute("role", "status");
     if (r && num) {
       last.append("Saved ", planLink(plan.last, plan.info[plan.last].id), ` ${planWhat(r)}`);
-      if (r.copy) last.append(", finished part ", planLink(r.copy.number, r.copy.sys_id), r.open ? " (ServiceNow didn't accept its State: check it)" : "");
+      if (r.copy) last.append(", completed copy ", planLink(r.copy.number, r.copy.sys_id), r.open ? " (ServiceNow didn't accept its State: check it)" : "");
     }
     foot.append(last);
     if (num) {

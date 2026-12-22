@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.73.0";
+  const VERSION = "3.74.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -443,6 +443,10 @@
       li.vtb-card.spm-wrap-note .spm-sk-noterow .spm-sk-noteq{overflow:visible}
       li.vtb-card.spm-quiet .spm-sk-top{font-size:11px;line-height:18px;margin-bottom:3px !important}
       li.vtb-card.spm-quiet .spm-sk-num{font-size:11px;font-weight:500;opacity:.6 !important;letter-spacing:.01em}
+      .spm-ui.spm-sk-info{flex:0 0 auto;position:relative;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:14px;height:14px;border-radius:50%;
+        border:1px solid currentColor;font:600 11px/1 ${FONT};color:color-mix(in srgb, currentColor 55%, transparent);cursor:pointer;outline:none}
+      .spm-sk-info::after{content:"";position:absolute;inset:-5px -3px}
+      .spm-ui.spm-sk-info:hover,.spm-ui.spm-sk-info:focus-visible{color:rgb(var(--spm-info))}.spm-sk-info:focus-visible{outline:2px solid #278efc;outline-offset:1px}
       li.vtb-card.spm-quiet .spm-sk-status{font-size:11px;font-weight:600;line-height:17px;padding:0 6px;border-radius:9px;letter-spacing:0;text-transform:none}
       li.vtb-card.spm-quiet .spm-sk-step,li.vtb-card.spm-quiet .spm-sk-noterow .spm-sk-chip{font-size:11px;font-weight:600;line-height:17px;height:17px;padding:0 6px;border-radius:9px;
         background:color-mix(in srgb, currentColor 8%, transparent);color:color-mix(in srgb, currentColor 72%, transparent);opacity:1;font-variant-numeric:tabular-nums}
@@ -2748,13 +2752,12 @@
   };
   addEventListener("scroll", () => hideNoteTip(), true);
 
-  // Title tooltip (Quiet / Metric rail): the story's title and its Description. The Description is
+  // Info icon's tooltip (Quiet / Metric rail): the story's title and its Description. The Description is
   // read when you hover, for that one story, and kept until the page reloads; plain text only.
   const descInfo = {};   // story sys_id -> { text } | { error }
-  const showTitleTip = (anchor, num) => {
+  const showStoryTip = (anchor, num, title) => {
     const info = cardInfo[num];
     const id = info && info.id;
-    const title = (anchor.textContent || "").trim();
     const tip = openTip(anchor);
     const fill = (d) => {
       if (!noteTip || noteTipFor !== anchor) return;
@@ -2774,24 +2777,39 @@
       .then((r) => { descInfo[id] = { text: plainNote(r && r.description) }; fill(descInfo[id]); })
       .catch((err) => { descInfo[id] = { error: err.message }; fill(descInfo[id]); });
   };
-  // The board's own title tooltip is set aside while the card is restyled (two tooltips at once
-  // otherwise) and put back when the board default style returns
+  // The board's own title tooltip is set aside while the card is restyled (the info icon has the full
+  // title) and put back when the board default style returns
   const TITLE_ATTRS = [["title", "spmTitle"], ["data-original-title", "spmOrigTitle"]];
-  const titleTooltip = (card, headline, num) => {
+  const hideTitleTooltip = (headline) => {
     for (const [attr, key] of TITLE_ATTRS) {
       const v = headline.getAttribute(attr);
       if (v) { headline.dataset[key] = v; headline.setAttribute(attr, ""); }
     }
-    if (headline.dataset.spmTip === INSTANCE) return;
-    headline.dataset.spmTip = INSTANCE;
-    headline.addEventListener("mouseenter", () => { if (card.classList.contains("spm-quiet")) showTitleTip(headline, num); });
-    headline.addEventListener("mouseleave", () => hideNoteTip(headline));
-    headline.addEventListener("mousedown", () => hideNoteTip());
   };
   const restoreTitleTooltip = (card) => {
     for (const h of card.querySelectorAll(".sn-card-component_headline")) {
       for (const [attr, key] of TITLE_ATTRS) if (h.dataset[key]) { h.setAttribute(attr, h.dataset[key]); delete h.dataset[key]; }
     }
+  };
+  // ⓘ on the top line, right after the #number: hover or focus shows the title and Description, a
+  // click opens the story. The title itself shows nothing on hover, so moving over the board stays quiet.
+  const infoIcon = (card, leaf, num, numEl, headline) => {
+    let el = card.querySelector(".spm-sk-info");
+    if (!el || el.dataset.num !== num || el.dataset.inst !== INSTANCE) {
+      el?.remove();
+      el = mk(document, "span", "i");
+      el.className = "spm-ui spm-sk-info";
+      el.dataset.num = num;
+      el.dataset.inst = INSTANCE;
+      el.setAttribute("role", "button");
+      el.setAttribute("aria-label", `${num} description: opens the story`);
+      hoverTip(el, () => showStoryTip(el, num, (headline.textContent || "").trim()));
+      stopCardEvents(el);
+      const go = (e) => { e.preventDefault(); hideNoteTip(); openStoryView(card, leaf); };
+      el.addEventListener("click", go);
+      el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") go(e); });
+    }
+    if (numEl.nextElementSibling !== el) numEl.after(el);
   };
   const showNoteTip = (anchor, num) => {
     const info = cardInfo[num];
@@ -3287,7 +3305,7 @@
       hoverTip(step, () => step._spmTip && showListTip(step, step._spmTip.head, step._spmTip.lines));
       box.append(status, step);
     }
-    const num0 = top.querySelector(".spm-sk-num");
+    const num0 = top.querySelector(".spm-sk-info") || top.querySelector(".spm-sk-num");
     if (num0 && box.previousElementSibling !== num0) num0.after(box);
     // the state only when the column doesn't already say it
     const col = columnName(card), state = (info.stateLabel || "").trim();
@@ -4935,7 +4953,7 @@
     const tops = card.querySelectorAll(".spm-sk-top");
     for (let k = 1; k < tops.length; k++) tops[k].remove();
     let top = tops[0] || null;
-    if (quiet && headline) titleTooltip(card, headline, num);
+    if (quiet && headline) hideTitleTooltip(headline);
     if (!quiet || !head) top?.remove();
     else {
       if (!top) {
@@ -4966,7 +4984,7 @@
           openStoryView(card, leaf);
         });
       }
-      if (quiet && top) { if (n.parentElement !== top) top.prepend(n); }
+      if (quiet && top) { if (n.parentElement !== top) top.prepend(n); infoIcon(card, leaf, num, n, headline); }
       else if (n.parentElement !== head || n.nextElementSibling !== headline) head.insertBefore(n, headline);
     }
 

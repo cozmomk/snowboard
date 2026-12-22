@@ -29,8 +29,9 @@ module.exports = async (check) => {
     await h.page.click("#sn-spm-settings .spm-tab[data-tab='cards']");
     await h.page.click("#sn-spm-settings [data-key='wrapTitle']");
     await h.page.click("#sn-spm-settings [data-key='wrapNote']");
-    await h.until(async () => (await measure()).titleLines >= 2, 4000, "wrapped");
-    await h.wait(300);
+    // Two clicks can fall either side of one redraw (every half second), so wait for both
+    await h.until(async () => { const m = await measure(); return m.titleLines >= 2 && m.noteLines >= 2; }, 1500, "wrapped");
+    await h.wait(100);
     const two = await measure();
     check("Wrap long titles: the whole title shows, on several lines", two.titleLines >= 2 && !two.titleCut, two);
     check("Wrap the note: the note takes up to three lines", two.noteLines >= 2 && two.noteLines <= 3, two);

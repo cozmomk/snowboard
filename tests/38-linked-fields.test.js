@@ -47,6 +47,14 @@ module.exports = async (check) => {
       JSON.stringify(blocked) === JSON.stringify([ENH, ENH, ENH, EPIC, EPIC]), blocked);
     check("another table's number finds nothing", await search("epic", "ENHC0001001") === "No matches");
 
+    // ServiceNow answers a keyword search of only common words, one or two characters or a wildcard
+    // with a message on the user's next page: those are never sent as one
+    const from = h.log.searches.length;
+    for (const q of ["the", "12", "it's", "*01", "&&", "for the"]) await search("epic", q);
+    await search("epic", "the payments*");
+    const sent = h.log.searches.slice(from).map((x) => (/123TEXTQUERY321=([^^]*)/.exec(x.q) || [])[1]).filter((x) => x !== undefined);
+    check("common words, one or two characters and wildcards never go to the keyword search; the other words do", [...new Set(sent)].join("|") === "payments", sent);
+
     await b.click(val("epic"));
     await b.fill(".spm-uv-side [data-field='epic'] input", "2001");
     await h.until(() => b.evaluate(() => { const o = document.querySelector(".spm-uv-opts .spm-uv-opt"); return !!o && !/^Clear /.test(o.textContent); }), 4000, "matches");

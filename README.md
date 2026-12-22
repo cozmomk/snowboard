@@ -334,6 +334,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.57.1 | Fix: a search in a linked field could leave "Your text query contained only common words or ambiguous wildcards" on the next page. Common words, one or two characters and wildcards no longer go to ServiceNow's keyword search |
 | 3.57.0 | Planning queue: each step now asks what happened to the story, **Partly done**, **Not worked on**, **Finished** or **Cancelled**, and says in one line what Submit will do, without assuming anyone knows the copy workaround. About a third less tall |
 | 3.56.0 | Planning queue: about one save in eight sets off a small, quick firework from the submit button. Not shown when the system asks for reduced motion |
 | 3.55.0 | Key facts strip: click the sprint to choose from the team's current and next sprints (or search all); hover the checklist to see its items and click it to go to the Checklist in the side panel; a story with no checklist gets the add-checklist icon (not with ⚙ Checklists off) |

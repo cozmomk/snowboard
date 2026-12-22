@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.57.0
+// @version      3.57.1
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.57.0";
+  const VERSION = "3.57.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -3007,6 +3007,14 @@
     if (typed[1] && typed[1].toUpperCase() !== like[1].toUpperCase()) return "";
     return like[1] + typed[2].padStart(like[2].length, "0");
   };
+  // What of the typed text the keyword search can take. Given only common words, one or two
+  // characters or a wildcard, ServiceNow finds nothing and leaves a "common words" message on the
+  // user's next page, so those are left out, and with nothing left there is no keyword search.
+  const COMMON_WORDS = new Set(("about above after again against all also and any are because been before being below between both but can cannot could did does doing down during each " +
+    "few for from further get had has have having her here hers herself him himself his how into its itself just more most myself nor not now off once only other our ours ourselves out over own " +
+    "same she should some such than that the their theirs them themselves then there these they this those through too under until very was were what when where which while who whom why will with " +
+    "would yet you your yours yourself yourselves").split(" "));
+  const keywords = (t) => t.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > (/^\d+$/.test(w) ? 3 : 2) && !COMMON_WORDS.has(w.toLowerCase())).join(" ");
   // Search a referenced table on the display fields it actually has (read once from one row): a
   // condition on a field a table doesn't have can be ignored by the instance and match everything.
   // where: an extra condition (e.g. a project's phases only)
@@ -3035,8 +3043,9 @@
       // instances do allow and the keyword search can miss.
       const pre = `${named ? "active=true^" : ""}${where ? `${where}^` : ""}`;
       const whole = fs.includes("number") ? wholeNumber(table, t) : "";
+      const kw = keywords(t);
       return get(query).then((rows) => (rows && rows.length) ? pick(rows) :
-        Promise.all([whole ? get(`${pre}number=${whole}`).then(pick, () => []) : [], get(`${pre}123TEXTQUERY321=${t}`).then(pick, () => [])])
+        Promise.all([whole ? get(`${pre}number=${whole}`).then(pick, () => []) : [], kw ? get(`${pre}123TEXTQUERY321=${kw}`).then(pick, () => []) : []])
           .then(([exact, words]) => [...exact, ...words.filter((w) => !exact.some((x) => x.value === w.value))]));
     });
   };

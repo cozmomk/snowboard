@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.69.0";
+  const VERSION = "3.70.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -5830,6 +5830,8 @@
       #sn-spm-plan :is(button,select,a,input):focus-visible{outline:2px solid #278efc;outline-offset:1px}
       .spm-pl-head{display:flex;align-items:center;gap:8px;padding:8px 12px 8px 16px;font-size:13px;border-bottom:1px solid ${C.line}}
       .spm-pl-head select{width:auto;max-width:260px;padding:3px 8px}
+      .spm-pl-bar{flex:1;min-width:0;display:flex;align-items:center;gap:8px;margin:0 8px;color:${C.muted};white-space:nowrap}
+      .spm-pl-track{flex:1;min-width:24px;height:6px;border-radius:3px;background:#e1e6ea;overflow:hidden}.spm-pl-fill{height:100%;border-radius:3px;background:${C.copy}}
       .spm-pl-count{margin-left:auto;color:${C.muted};white-space:nowrap}
       .spm-pl-body{padding:12px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
       .spm-pl-body > *{flex:0 0 auto}
@@ -6091,7 +6093,7 @@
         return;
       }
       if (split && "sprint" in changes) await planMolt("moved", d);
-      plan.results[num] = { done: true, finished: split || d.mode === "done", points: split ? d.copy.story_points : d.mode === "done" ? d.orig.story_points : "", copy: d.made || null, open: !!d.made && d.made.state !== undefined && String(d.made.state) !== d.copy.state, to: planSprintName(d.orig.sprint), moved: "sprint" in changes, state: "state" in changes ? planStateName(d.orig.state) : "" };
+      plan.results[num] = { done: true, finished: split || d.mode === "done", points: split ? d.copy.story_points : d.mode === "done" ? d.orig.story_points : "", here: d.mode !== "done" && d.mode !== "cancel" && d.orig.sprint === plan.sprint ? d.orig.story_points : "", copy: d.made || null, open: !!d.made && d.made.state !== undefined && String(d.made.state) !== d.copy.state, to: planSprintName(d.orig.sprint), moved: "sprint" in changes, state: "state" in changes ? planStateName(d.orig.state) : "" };
       logEvent(`${num} ${planWhat(plan.results[num]).replace("→", "moved to")} (planning queue)`);
       cardFetchAt = 0;
       delete plan.drafts[num];   // saved: planning this story again starts clean, so its update isn't posted twice
@@ -6219,6 +6221,9 @@
       for (let k = 0; k < 40 && ((uvChoices.state || {}).loading || !Object.keys(cardInfo).length || cardFetching); k++) await new Promise((r) => setTimeout(r, 150));
       plan.stories = planStories();
       plan.info = Object.fromEntries(plan.stories.map((n) => [n, { ...cardInfo[n] }]));   // the board refreshes its own copy while this is open
+      plan.closed = Object.fromEntries(findCards().filter(({ num, card }) => { const s = (cardInfo[num] || {}).stateLabel || ""; return isShown(card) && CFG.noRolloverStates.test(s) && !CFG.skipStates.test(s); })
+        .map(({ num }) => [num, { ...cardInfo[num] }]));
+      plan.copies = findCards().filter(({ num, card }) => cardInfo[num] && isShown(card) && isCopyCard(card) && !CFG.noRolloverStates.test(cardInfo[num].stateLabel || "")).map(({ num }) => ({ ...cardInfo[num] }));
       plan.sprints = await planLoadSprints(plan.stories);
       if (!plan.open) return;
       await planSetSprint(planPickSprint(plan.sprints));
@@ -6502,6 +6507,32 @@
     }
     body.append(ul);
   };
+  // The sprint being closed: the points still in unfinished stories, and the ones completed. Counted from
+  // the board's stories when the window opened, then from what was submitted here.
+  const planTally = () => {
+    const done = {};
+    let active = 0;
+    for (const [n, i] of Object.entries(plan.closed || {})) if (i.sprint === plan.sprint) done[n] = Number(i.points) || 0;
+    for (const n of plan.queue) {
+      const r = plan.results[n];
+      active += Number(r ? r.here : plan.recs[n] ? uvVal(plan.recs[n].story_points) : plan.info[n].points) || 0;
+      if (r && r.finished) done[r.copy ? r.copy.number : n] = Number(r.points) || 0;
+    }
+    return { active: +active.toFixed(2), done: +Object.values(done).reduce((a, b) => a + b, 0).toFixed(2) };
+  };
+  const planBar = () => {
+    const { active, done } = planTally(), all = active + done, points = `${active} ${active === 1 ? "point" : "points"} still active`;
+    if (!all) return null;
+    const row = px("div", "spm-pl-bar"), track = px("div", "spm-pl-track"), fill = px("div", "spm-pl-fill");
+    track.setAttribute("role", "progressbar"); track.setAttribute("aria-label", "Sprint progress"); track.setAttribute("aria-valuenow", String(Math.round(done / all * 100)));
+    track.setAttribute("aria-valuemin", "0"); track.setAttribute("aria-valuemax", "100"); track.setAttribute("aria-valuetext", `${points}, ${done} completed`);
+    fill.style.width = `${done / all * 100}%`;
+    track.append(fill);
+    row.append(track, px("span", "", active ? points : "✓ No points left active"));
+    const copies = (plan.copies || []).filter((i) => i.sprint === plan.sprint), more = +copies.reduce((sum, i) => sum + (Number(i.points) || 0), 0).toFixed(2);
+    row.title = `${planSprintName(plan.sprint)}, stories shown on this board: ${done} points completed, ${active} still active. The bar is full when every active point is completed or moved on.${copies.length ? ` Not in the queue or the bar: ${copies.length} unfinished "Copy of" ${copies.length === 1 ? "story" : "stories"} (${more} points).` : ""}`;
+    return row;
+  };
   function planDraw(focus) {
     const root = planRoot();
     if (!root || !plan.open) return;
@@ -6517,6 +6548,8 @@
       pick.disabled = plan.busy;
       head.append(pick);
     }
+    const bar = plan.queue.length && !plan.loading ? planBar() : null;
+    if (bar) head.append(bar);
     head.append(px("span", "spm-pl-count", num ? `${plan.at + 1} of ${plan.queue.length}` : ""));
     const fields = smallButton("Fields", () => { plan.fields = !plan.fields; planDraw(); planRoot().querySelector(".spm-pl-fieldsbtn")?.focus(); });
     fields.classList.add("spm-pl-fieldsbtn"); fields.setAttribute("aria-expanded", String(!!plan.fields));
@@ -6556,7 +6589,12 @@
     if (plan.busy) body.querySelectorAll("input,select,textarea,.spm-pl-undo").forEach((n) => { n.disabled = true; });
     const act = document.activeElement, had = root.contains(act);
     const label = had && act.getAttribute("aria-label"), key = had && act.closest("[data-key]") && act.closest("[data-key]").dataset.key;
+    const width = () => (root.querySelector(".spm-pl-fill") || { getBoundingClientRect: () => ({ width: 0 }) }).getBoundingClientRect().width, before = width();
     root.replaceChildren(box);
+    const now = width();   // each draw makes a new bar: it grows from where the last one stood
+    if (before && now && Math.abs(now - before) > 0.5 && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      root.querySelector(".spm-pl-fill").animate([{ width: `${before}px` }, { width: `${now}px` }], { duration: 500, easing: "ease-out" });
+    }
     body.scrollTop = focus ? 0 : scroll;
     if (focus || (had && !root.contains(document.activeElement))) {
       const pts = body.querySelector("[data-points]");

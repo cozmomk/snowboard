@@ -277,9 +277,9 @@ const pictures = {
       await h.page.click("#sn-spm-plan-btn");
       const step = async (t) => h.until(() => h.board().evaluate((x) => document.querySelector(".spm-pl-title")?.value === x, t), 8000, t);
       await step("Room photos in search");
-      await h.board().click("#sn-spm-plan .spm-pl-foot button:nth-of-type(2)");
+      await h.board().click("#sn-spm-plan .spm-pl-foot button:has-text('Skip')");
       while (!/Book a desk/.test(await h.board().evaluate(() => document.querySelector(".spm-pl-title")?.value || ""))) {
-        await h.board().click("#sn-spm-plan .spm-pl-foot button:nth-of-type(2)");
+        await h.board().click("#sn-spm-plan .spm-pl-foot button:has-text('Skip')");
         await h.wait(400);
       }
       await h.board().fill("[aria-label='Points, work completed']", "5");

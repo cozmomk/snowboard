@@ -303,6 +303,12 @@ Verified against the v3.60.0 code; line numbers refer to `content.js`.
   ```
 
   The tests cover: the planning queue, no copy without a click, the side-by-side rollover, reopening a half-finished rollover, deleting a copy, board cards (badges, icons, subheaders, ⇥ on hover), the warnings when the board's layout changes, the `ng-click` check, the settings sections, the sketch card layout, its checklist boxes, its label tabs, the last-work-note tooltip (including the fallback to the story's Work notes), clicks and single tooltips in the footer, the quiet style (top line, Project folder, no duplicates over time), the metric rail, the Card style setting (including carrying over older settings), column totals on boards without swimlanes, the sprint total, the title tooltip with the Description, the work-note ladder, the quiet note line, wrapping, and writing a note on the card. `npm test -- 05` runs only matching files. `SPM_SCRIPT=path/to/old.js npm test` runs the suite against another build. Run against v2.1, it catches the copy loop that version had.
+- **Design standards:** anything new the script draws follows these.
+  - **Text:** four sizes only. 11px for labels and chips, 13px for secondary text, 14px for titles and body, 20px for a card's points and the story view's title. The font is the board's own.
+  - **Spacing:** 16px margin in the story view's main column, 12px inside side panels, 28px field rows, 8px 12px padding in panels and tooltips, 4px corners on fields.
+  - **Editable fields:** at rest, plain text. On **hover**, a light fill (5% of the text colour) and a thin solid border (28%), never dashed. On **keyboard focus**, the same with the border in the accent colour. While **editing**, white with an accent border and a soft ring. The box stays the same size in all of them, and the text doesn't move. Points in a pill keep the pill shape.
+  - **Form fields** in panels (rollover, settings, planning window) always show their solid border; hover adds the light fill.
+  - **Read-only fields** don't react to hover. A dashed border means an empty slot to fill, such as "+ Add first note".
 - **README pictures:** after a change to how the script looks, run `npm install` in `tests/`, then retake them with `node tests/showcase/shoot.js` (or `… shoot.js card` for one pair). It uses the same mock with made-up data and writes to `docs/images/`. The "without" pictures are the same pages with the script left out.
 - **AI assistance:** this code was written with an AI coding assistant (Claude Code), and each pull request is marked "Generated with Claude Code". See the AI section of [IT-REVIEW.md](IT-REVIEW.md).
 
@@ -334,6 +340,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.61.0 | One hover style for every editable field: a light fill and a thin solid border, on story fields, the Description and points; design standards added to the Development section. |
 | 3.60.0 | Rollover: a Save or Update that ServiceNow refuses (e.g. a mandatory field is empty) no longer counts as done, and the status box says what is missing; a closed story is labelled **CLOSED**, not ORIGINAL; "not needed" on the original also holds for its copy; a story opened while a copy is unfinished is no longer taken for the copy |
 | 3.59.1 | Fix: the last lines of a story form could not be scrolled to while the COPY / ORIGINAL header was shown |
 | 3.59.0 | Planning queue: a partly done story shows **Work completed** (shaded grey) with an arrow to **Work remaining**, each saying what to do with the points. A field switched in ⚙ just before opening the window shows at once |

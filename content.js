@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.60.0";
+  const VERSION = "3.61.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -520,9 +520,7 @@
       .vtb-card-details-modal.spm-uv-on.spm-uv-native .sn-aside-wrapper > .spm-uv-side{display:none !important}
       .spm-uv-gh .spm-uv-count{margin-left:6px;text-transform:none;letter-spacing:0;font-weight:400}
       .spm-uv-cklist{padding:2px 12px 0}.spm-uv-cklist .spm-sk-ckrow{font-size:13px}
-      .spm-uv-ckadd{padding:2px 12px 6px}.spm-uv-ckadd input{width:100%;font:inherit;border:1px solid transparent;border-radius:4px;padding:3px 6px;margin-left:-6px;background:none;color:inherit}
-      .spm-uv-ckadd input:hover{background:color-mix(in srgb, currentColor 5%, transparent)}
-      .spm-uv-ckadd input:focus{outline:none;border-color:var(--spm-cv-accent, rgb(var(--spm-info)));background:#fff}
+      .spm-uv-ckadd{padding:2px 12px 6px}.spm-uv-ckadd input{width:calc(100% + 12px);font:inherit;border:1px solid transparent;border-radius:4px;padding:3px 6px;margin-left:-6px;background:none;color:inherit}
       .spm-uv-ckadd input::placeholder{color:var(--spm-cv-accent, rgb(var(--spm-info)))}
       .spm-uv-labels{display:flex;flex-direction:column;padding:0 12px 4px}
       .spm-uv-label{display:flex;align-items:center;gap:8px;min-height:28px;border:0;background:none;font:inherit;color:inherit;text-align:left;padding:0 6px;margin:0 -6px;border-radius:4px;cursor:pointer}
@@ -541,17 +539,16 @@
       .spm-uv-link{border:0;background:none;padding:0;font:inherit;color:var(--spm-cv-accent, rgb(var(--spm-info)));cursor:pointer}.spm-uv-link:hover{text-decoration:underline}
       .spm-uv-look{position:absolute;right:4px;top:2px;border:0;background:none;cursor:pointer;font-size:13px;line-height:20px;padding:0 4px;border-radius:3px}
       .spm-uv-look:hover{background:color-mix(in srgb, currentColor 8%, transparent)}
-      .spm-uv-editor{position:relative}.spm-uv-editor input[type=search]{padding-right:28px}
+      .spm-uv-editor{position:relative;margin:0 -6px}.spm-uv-editor input[type=search]{padding-right:28px}
       .spm-uv-grp{background:#fff;border:1px solid color-mix(in srgb, currentColor 12%, transparent);border-radius:6px;margin-bottom:10px;padding:4px 0 6px}
       .spm-uv-gh{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:color-mix(in srgb, currentColor 58%, transparent);padding:6px 12px 3px}
       .spm-uv-f{display:grid;grid-template-columns:104px minmax(0,1fr);gap:8px;align-items:start;padding:3px 12px}
       .spm-uv-k{color:color-mix(in srgb, currentColor 60%, transparent);font-size:13px;padding-top:3px}
       .spm-uv-cell{position:relative;min-width:0}
-      .spm-uv-val{display:flex;align-items:center;gap:6px;width:100%;min-height:24px;text-align:left;border:0;background:none;font:inherit;color:inherit;
+      .spm-uv-val{display:flex;align-items:center;gap:6px;width:calc(100% + 12px);min-height:24px;text-align:left;border:0;background:none;font:inherit;color:inherit;
         padding:2px 6px;margin:0 -6px;border-radius:4px;cursor:pointer;overflow:hidden}
       .spm-uv-val > span:not(.spm-uv-pen):not(.spm-sk-misstag){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .spm-uv-val:hover,.spm-uv-val:focus-visible{background:color-mix(in srgb, currentColor 6%, transparent);outline:1px dashed color-mix(in srgb, currentColor 30%, transparent)}
-      .spm-uv-val.spm-uv-ro{cursor:default;color:color-mix(in srgb, currentColor 65%, transparent)}.spm-uv-val.spm-uv-ro:hover{background:none;outline:0}
+      .spm-uv-val.spm-uv-ro{cursor:default;color:color-mix(in srgb, currentColor 65%, transparent)}
       .spm-uv-pen{margin-left:auto;font-size:11px;color:color-mix(in srgb, currentColor 40%, transparent);visibility:hidden;flex:0 0 auto}
       .spm-uv-val:hover .spm-uv-pen,.spm-uv-val:focus-visible .spm-uv-pen{visibility:visible}
       .spm-uv-empty{color:var(--spm-cv-accent, rgb(var(--spm-info)))}.spm-uv-empty::before{content:"+ "}
@@ -584,10 +581,20 @@
       .spm-uv-editor input,.spm-uv-editor select,.spm-uv-editor textarea{width:100%;font:inherit;color:inherit;background:#fff;border:1px solid var(--spm-cv-accent, rgb(var(--spm-info)));
         border-radius:4px;padding:3px 6px;outline:none;box-shadow:0 0 0 3px color-mix(in srgb, var(--spm-cv-accent, rgb(var(--spm-info))) 18%, transparent)}
       .spm-uv-editor textarea{resize:vertical;line-height:1.45}
+      /* Editable fields, one look (README, Design standards): hover = light fill and a thin solid border;
+         keyboard focus = the border in the accent colour; editing = white, accent border and ring */
+      :is(.spm-uv-val:not(.spm-uv-ro),:is(.spm-cv-pts,.spm-pts):not(:has(input)),.spm-uv-ckadd input:not(:focus),.spm-cv-on .sn-focus-textarea-value):is(:hover,:focus-visible){
+        background:color-mix(in srgb, var(--spm-ink, currentColor) 5%, transparent) !important;outline:1px solid color-mix(in srgb, var(--spm-ink, currentColor) 28%, transparent);outline-offset:-1px}
+      :is(.spm-uv-val:not(.spm-uv-ro),.spm-cv-pts):focus-visible{outline-color:var(--spm-cv-accent, rgb(var(--spm-info)))}
+      .spm-uv-text.spm-uv-empty{--spm-ink:#2e3d49}
+      .spm-rail-pts{border-radius:4px;padding:3px 5px;margin:-3px -5px}
+      .spm-cv-on .sn-focus-textarea-value{border-color:transparent !important;border-radius:4px !important;cursor:pointer}
+      .spm-uv-ckadd input:focus,.spm-cv-on .vtb-card-details-description textarea:focus{outline:none;border-color:var(--spm-cv-accent, rgb(var(--spm-info))) !important;background:#fff;
+        box-shadow:0 0 0 3px color-mix(in srgb, var(--spm-cv-accent, rgb(var(--spm-info))) 18%, transparent) !important}
       .spm-uv-busy{opacity:.6}
       .spm-uv-bar{display:flex;align-items:center;gap:6px;justify-content:flex-end;margin-top:6px;font-size:11px;color:color-mix(in srgb, currentColor 55%, transparent)}
       .spm-uv-bar > span{margin-right:auto}
-      .spm-uv-opts{position:absolute;left:-6px;right:-6px;top:100%;z-index:5;background:#fff;border:1px solid color-mix(in srgb, currentColor 18%, transparent);border-radius:5px;
+      .spm-uv-opts{position:absolute;left:0;right:0;top:100%;z-index:5;background:#fff;border:1px solid color-mix(in srgb, currentColor 18%, transparent);border-radius:5px;
         box-shadow:0 6px 18px rgba(3,45,66,.18);max-height:220px;overflow:auto}.spm-uv-opts:empty{display:none}
       .spm-uv-opt{padding:5px 9px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
       .spm-uv-opt.spm-uv-on,.spm-uv-opt:hover{background:color-mix(in srgb, var(--spm-cv-accent, rgb(var(--spm-info))) 12%, transparent)}
@@ -595,8 +602,7 @@
       .spm-uv-msg{color:#b3261e;font-size:11px;margin-top:4px}
       .spm-uv-crit{margin:10px 16px 4px}.spm-uv-crit .spm-uv-gh{padding:0 0 4px}
       .spm-uv-text{white-space:pre-wrap !important;align-items:flex-start;line-height:1.45}.spm-uv-text.spm-uv-empty{white-space:normal}
-      .spm-cv-pts{cursor:text;display:inline-flex;align-items:baseline;gap:4px;border-radius:4px;padding:0 3px;margin:0 -3px}
-      .spm-cv-pts:hover{background:color-mix(in srgb, currentColor 7%, transparent)}
+      .spm-cv-pts{cursor:text;display:inline-flex;align-items:baseline;gap:4px;border-radius:4px;padding:0 4px;margin:0 -4px}
       .spm-cv-pts .spm-n{font-size:14px;font-weight:700;line-height:1}.spm-cv-pts .spm-u{font-size:11px;font-weight:400;color:color-mix(in srgb, currentColor 60%, transparent)}
       .sn-stream.spm-cv-notes li.h-card:has(.sn-card-component_records){display:none !important}
       .sn-stream.spm-cv-changes li.h-card:not(:has(.sn-card-component_records)){display:none !important}
@@ -625,10 +631,10 @@
       .spm-cv-on .spm-uv-k{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-top:0}
       /* one gutter for the main column */
       .spm-cv-on .vtb-card-details-description{padding:16px var(--spm-gut) 0 !important;margin:0 !important}
-      .spm-cv-on .vtb-card-details-description :is(ng-form,textarea,.sn-focus-textarea-value,.sn-focus-textarea-toggle){padding-left:0 !important;padding-right:0 !important;margin-left:0 !important;margin-right:0 !important}
+      .spm-cv-on .vtb-card-details-description :is(ng-form,.sn-focus-textarea-toggle){padding-left:0 !important;padding-right:0 !important;margin-left:0 !important;margin-right:0 !important}
+      .spm-cv-on .vtb-card-details-description :is(textarea,.sn-focus-textarea-value){width:calc(100% + 12px) !important;max-width:none;box-sizing:border-box;padding-left:5px !important;padding-right:5px !important;margin-left:-6px !important;margin-right:-6px !important}
       .spm-cv-on .vtb-card-details-description::before{margin:0 0 6px !important}
       .spm-cv-on .spm-uv-crit{margin:16px var(--spm-gut) 4px !important}.spm-cv-on .spm-uv-crit .spm-uv-gh{padding:0 0 6px !important}
-      .spm-cv-on .spm-uv-crit .spm-uv-val{margin:0 -6px}
       .spm-cv-on .sn-stream > .spm-cv-tabs{margin:16px var(--spm-gut) 12px !important}
       .spm-cv-on .sn-stream > .spm-cv-relpanel{margin:0 var(--spm-gut) 16px !important}
       .spm-cv-on .sn-stream > .record-inputs{padding:0 var(--spm-gut) 12px !important}
@@ -691,7 +697,8 @@
       .spm-body{padding:12px;display:grid;grid-template-columns:max-content 1fr;gap:8px 12px;align-items:center}
       .spm-label{color:${C.muted};text-align:right}
       .spm-hint{color:${C.muted};font-size:13px}
-      .spm-input{width:100%;border:1px solid #b6bec5;border-radius:3px;padding:5px 8px;font:13px ${FONT};color:${C.text};background:#fff}
+      .spm-input{width:100%;border:1px solid #b6bec5;border-radius:4px;padding:5px 8px;font:13px ${FONT};color:${C.text};background:#fff}
+      .spm-input:hover:not(:disabled):not(:focus){background:#f4f6f8}
       .spm-input:focus{outline:2px solid #278efc;outline-offset:0;border-color:#278efc}
       textarea.spm-input{min-height:64px;resize:vertical}
       .spm-btn{border:1px solid #b6bec5;background:#fff;color:${C.text};border-radius:3px;padding:3px 10px;
@@ -5280,7 +5287,6 @@
       #sn-spm-plan button,#sn-spm-plan input,#sn-spm-plan select,#sn-spm-plan textarea{font-family:inherit;font-size:14px;margin:0}
       #sn-spm-plan button.spm-btn,#sn-spm-plan .spm-pl-head select{font-size:13px}
       /* fields: light grey under the pointer, white with the accent border while editing */
-      #sn-spm-plan .spm-input{border-radius:4px}#sn-spm-plan .spm-input:hover:not(:disabled):not(:focus){background:#f4f6f8}
       #sn-spm-plan .spm-input:focus{background:#fff;border-color:#278efc}
       #sn-spm-plan :is(button,select,a,input):focus-visible{outline:2px solid #278efc;outline-offset:1px}
       .spm-pl-head{display:flex;align-items:center;gap:8px;padding:8px 12px 8px 16px;font-size:13px}

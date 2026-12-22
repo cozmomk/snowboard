@@ -49,17 +49,23 @@ module.exports = async (check) => {
     check("the copy's points are ready to type over", await B().evaluate(() => document.activeElement.getAttribute("aria-label")) === "Points, work completed");
     check("nothing is written by opening it", writes() === 0);
     const say = () => text(".spm-pl-say");
-    check("it says what Submit will do", (await say()) === "BA 2026-10-05 keeps the 8 finished points as a new, completed story. This story moves to BA 2026-10-19 with 8 points.", await say());
+    check("it says what Submit will do", (await say()) === "BA 2026-10-05 gets credit for 8 points, on a new Complete story. This story continues in BA 2026-10-19 with 8 points.", await say());
     const parts = await B().evaluate(() => [...document.querySelectorAll(".spm-pl-parts > *")].map((n) => n.classList.contains("spm-pl-to") ? n.textContent : n.querySelector("b").innerText));
     check("work completed, an arrow, work remaining", parts.join(" | ") === "Work completed in BA 2026-10-05 | → | Work remaining for BA 2026-10-19", parts);
+    const chip = (q = ".spm-pl-parts") => B().evaluate((x) => { const c = document.querySelector(`${x} .spm-pl-chip`); return c && `${c.innerText} ${c.className.split("spm-").pop()}`; }, q);
+    check("Complete is shown as a sign, with a tick and a word, not only green", (await chip()) === "✓ Complete will" && /when you submit/.test(await B().evaluate(() => document.querySelector(".spm-pl-chip").title)));
+    check("the answers say what happens next", (await text(".spm-pl-mode")).replace(/\n/g, "|") === "Progress made (continue)|No progress (move)|Finished|Cancelled" &&
+      (await B().evaluate(() => [...document.querySelectorAll(".spm-pl-mode label")].every((l) => l.offsetHeight < 36))), await text(".spm-pl-mode"));
     const pick = (v) => B().evaluate((x) => document.querySelector(`[name='spm-plan-mode'][value='${x}']`).click(), v);
     await pick("done");
     check("Finished: complete, in this sprint, nothing carried over", !(await has("[aria-label='State, this story'],[aria-label='Sprint, this story']")) && (await val("Points, this story")) === "8" && !(await has(".spm-pl-card")) &&
       (await say()) === "Marks this story Complete in BA 2026-10-05 with 8 points. Nothing carries over.", await say());
+    check("Finished gets the same sign", (await chip()) === "✓ Complete will");
     await pick("cancel");
+    check("Cancelled and No progress don't", (await chip()) === null);
     check("Cancelled: cancelled where it is", /^Why was it cancelled\?/.test(await text(".spm-pl-note")) && (await say()) === "Marks this story Cancelled in BA 2026-10-05. Nothing carries over.", await say());
     await pick("move");
-    check("No progress: only moves", (await sel("State, this story")) === "Work in progress" && (await say()) === "This story moves to BA 2026-10-19 with 8 points. No work is recorded in BA 2026-10-05.", await say());
+    check("No progress: only moves", (await sel("State, this story")) === "Work in progress" && (await say()) === "This story moves to BA 2026-10-19 with 8 points.", await say());
     const heights = [];
     for (const m of ["done", "cancel", "move", "split"]) { await pick(m); heights.push(await B().evaluate(() => document.querySelector(".spm-pl-box").offsetHeight)); }
     check("the window keeps its size, so Submit stays under the mouse", Math.max(...heights) - Math.min(...heights) <= 1, heights);
@@ -68,9 +74,11 @@ module.exports = async (check) => {
     await fill("Points, work completed", "3");
     check("the original's points follow the copy's", (await val("Points, this story")) === "3");
     await fill("Points, this story", "5");
+    await fill("Points, work completed", "0");
+    check("0 points: no tick, and it points to No progress", (await chip()) === "Complete none" && /choose No progress \(move\) instead/.test(await say()), await say());
     await fill("Points, work completed", "4");
     check("until they're changed themselves", (await val("Points, this story")) === "5");
-    check("the numbers follow as you type", (await say()) === "BA 2026-10-05 keeps the 4 finished points as a new, completed story. This story moves to BA 2026-10-19 with 5 points.", await say());
+    check("the numbers follow as you type", (await say()) === "BA 2026-10-05 gets credit for 4 points, on a new Complete story. This story continues in BA 2026-10-19 with 5 points.", await say());
     const h2 = await B().evaluate(() => document.querySelector(".spm-pl-box").offsetHeight);
     await B().click(".spm-pl-fieldsbtn");
     const pop = await B().evaluate(() => { const f = document.querySelector(".spm-pl-fields").getBoundingClientRect(), b = document.querySelector(".spm-pl-box").getBoundingClientRect(); return { h: Math.round(b.height), inside: f.bottom <= b.bottom && f.left >= b.left }; });
@@ -117,7 +125,7 @@ module.exports = async (check) => {
       JSON.stringify({ short_description: "Worked on, renamed", state: "3", story_points: "4", sprint: "S1", work_notes: "Half of it is done" }), copy);
     check("the story moves last, with only what changed", h.log.patches.length === 3 && last.n === "STRY0000011" && JSON.stringify(last.body) === '{"story_points":"5","sprint":"S2"}', last);
     check("a story not started defaults to No progress, with no completed copy", (await B().evaluate(() => document.querySelector("[name='spm-plan-mode']:checked").value)) === "move" && !(await has(".spm-pl-card")));
-    check("the last save is confirmed, with links", /Saved STRY0000011 → BA 2026-10-19, completed copy STRY0009000/.test(await text(".spm-pl-last")), await text(".spm-pl-last"));
+    check("the last save is confirmed, with links", /✓ 4 points completed \(STRY0009000\)\. STRY0000011 → BA 2026-10-19/.test(await text(".spm-pl-last")), await text(".spm-pl-last"));
 
     await B().selectOption("#sn-spm-plan [aria-label='Sprint, this story']", "S3");
     await B().click(".spm-pl-go");
@@ -173,7 +181,7 @@ module.exports = async (check) => {
     await pick("done");
     await B().fill("#sn-spm-plan textarea", "All of it");
     await B().click(".spm-pl-go");
-    await h.until(async () => /Saved/.test(await text()) && !(await has(".spm-pl-go:disabled")), 6000, "finished");
+    await h.until(async () => /✓ \d+ points completed \(STRY0000011\)/.test(await text()) && !(await has(".spm-pl-go:disabled")), 6000, "finished");
     await pick("cancel");
     await B().click(".spm-pl-go");
     await h.until(async () => h.log.patches.length === before.p + 2, 6000, "cancelled");
@@ -228,7 +236,7 @@ module.exports = async (check) => {
     check("a pick from the search is kept for Submit", (await val("Theme")) === "Theme one" && writes() === keep, { v: await val("Theme"), w: writes() });
     await B().fill("[data-note='copyNote']", "for the copy");
     await B().click(".spm-pl-go");
-    await h.until(async () => /All 1 planned/.test(await text()), 5000, "summary");
+    await h.until(async () => /All 1 planned, 1 point recorded as completed/.test(await text()), 5000, "summary");
     const [lc, lo] = h.log.patches.slice(-2);
     check("each comment goes to its own story", lc.body.work_notes === "for the copy" && lc.body.state === "3" && !("work_notes" in lo.body), { lc, lo });
     await B().click(".spm-pl-go");
@@ -253,7 +261,7 @@ module.exports = async (check) => {
     await B().click(".spm-pl-go");
     check("Submit without them asks, and writes nothing", /How many points were completed/.test(await text()) && writes() === n0);
     await fill("Points, work completed", "2");
-    check("the rest is what remains", (await val("Points, this story")) === "3" && /keeps the 2 finished points.*with 3 points/.test(await say()), await say());
+    check("the rest is what remains", (await val("Points, this story")) === "3" && /gets credit for 2 points.*with 3 points/.test(await say()), await say());
     await fill("Points, work completed", "9");
     check("never below zero", (await val("Points, this story")) === "0");
     await fill("Points, work completed", "2");

@@ -196,7 +196,7 @@ function data() {
 
 // ---- pictures -----------------------------------------------------------------------
 const CARD = "[id='STRY0002038_id']";
-const open = (withScript, viewport) => start({ seed: data(), settings: withScript ? { cardStyle: "metric", capacity: 20 } : undefined, script: withScript, scale: 2, viewport });
+const open = (withScript, viewport, settings) => start({ seed: data(), settings: withScript ? settings || { cardStyle: "metric", capacity: 20 } : undefined, script: withScript, scale: 2, viewport });
 const ready = async (h, on) => {
   if (on) await h.until(() => h.board().evaluate((c) => /20d/.test(document.querySelector(`${c} .spm-sk-step`)?.textContent || "") &&
     /2\/4/.test(document.querySelector(`${c} .spm-sk-prog`)?.textContent || "") && /Floor plans/.test(document.querySelector(c).textContent) &&
@@ -265,6 +265,20 @@ const pictures = {
       await h.page.evaluate(() => document.fonts.ready);
       await h.wait(500);
       await h.page.screenshot({ path: file, clip: { x: 0, y: 78, width: 1312, height: on ? 942 : 610 } });
+    } finally { await h.close(); }
+  },
+  // the other card style: only an "after"
+  async circles(on, file) {
+    if (!on) return false;
+    const h = await open(on, { width: 1312, height: 640 }, { cardStyle: "circles", cxSubtitle: "both", capacity: 20 });
+    try {
+      await h.until(() => h.board().evaluate((c) => !!document.querySelector(`${c} .spm-desc-sub`) && /20d/.test(document.querySelector(`${c} .spm-sk-step`)?.textContent || "") &&
+        /4d/.test(document.querySelector(`${c} .spm-cx[data-k='note']`)?.textContent || "") && !!document.querySelector(".spm-ring")?.style.background, CARD), 15000, "circles");
+      await h.wait(1500);
+      await h.page.evaluate(() => document.querySelectorAll("#sn-spm-gear, #sn-spm-toggle-v2").forEach((e) => { e.style.visibility = "hidden"; }));
+      const bottom = await h.board().evaluate(() => Math.max(...[...document.querySelectorAll("li.vtb-lane")].map((e) => e.getBoundingClientRect().bottom)));
+      const f = await (await h.page.$("#gsft_main")).boundingBox();
+      await h.page.screenshot({ path: file, clip: { x: 0, y: f.y, width: 1312, height: Math.min(f.height, Math.ceil(bottom) + 12) } });
     } finally { await h.close(); }
   },
   // the planning queue has no "before": only the script has it

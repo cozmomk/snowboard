@@ -52,7 +52,7 @@ module.exports = async (check) => {
     await h2.until(() => h2.page.evaluate(() => !!document.getElementById("sn-spm-gear")), 5000, "gear");
     await h2.page.click("#sn-spm-gear");
     const opts = await h2.page.evaluate(() => [...document.querySelectorAll("#sn-spm-settings [data-key='cardStyle'] input[type=radio]")].map((r) => `${r.value}${r.checked ? "*" : ""}`));
-    check("Card style offers Board default (selected), Quiet and Metric rail", opts.join() === "none*,quiet,metric", opts);
+    check("Card style offers Board default (selected), Quiet, Metric rail and Circles", opts.join() === "none*,quiet,metric,circles", opts);
     await h2.page.click("#sn-spm-settings [data-key='cardStyle'] .spm-style-opt:has(input[value='metric'])");
     await h2.until(() => h2.board().evaluate(() => !!document.querySelector(".spm-rail")), 4000, "metric applied");
     await h2.page.click("#sn-spm-settings [data-key='cardStyle'] .spm-style-opt:has(input[value='quiet'])");

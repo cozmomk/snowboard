@@ -273,6 +273,7 @@ function attach(page, db, log) {
     state: allField(r.state, (STATES.find(([v]) => v === r.state) || [])[1]),
     theme: allField(r.theme, THEMES[r.theme]), product: allField(r.product, PRODUCTS[r.product]), project: allField(r.project, (PROJECTS[r.project] || {}).number),
     "project.short_description": allField((PROJECTS[r.project] || {}).short_description || ""), "project.sys_class_name": allField(r.project ? "pm_project" : ""),
+    "project.status": allField((PROJECTS[r.project] || {}).status ? "green" : "", (PROJECTS[r.project] || {}).status || ""),
     enhancement: allField(r.enhancement, (ENHANCEMENTS[r.enhancement] || {}).number),
     "enhancement.short_description": allField((ENHANCEMENTS[r.enhancement] || {}).short_description || ""),
     sprint: r.uv && r.uv.sprint ? allField(r.uv.sprint.v, r.uv.sprint.d) : allField(r.sprint || "", (SPRINTS[r.sprint] || {}).short_description || ""),   // as saved, like the real one
@@ -325,6 +326,11 @@ function attach(page, db, log) {
       return json(((db.used || {})[f] || []).map((id) => ({ [f]: id })));
     }
     if (p === "/api/now/table/rm_story" && req.method() === "GET" && /^sys_idIN/.test(u.searchParams.get("sysparm_query") || "")) {
+      if (u.searchParams.get("sysparm_fields") === "sys_id,description") {   // the description line (Circles)
+        const want = u.searchParams.get("sysparm_query").replace("sys_idIN", "").split(",");
+        (log.cardDescs = log.cardDescs || []).push(want.join(","));
+        return json(want.map((id) => ({ sys_id: id, description: (db[id.replace("_id", "")] || {}).desc || "" })));
+      }
       // the latest work notes for the cards: each story's Work notes field, as its display value
       const ids = u.searchParams.get("sysparm_query").replace("sys_idIN", "").split(",");
       log.noteTexts.push(ids.join(","));

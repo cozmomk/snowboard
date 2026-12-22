@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.67.0
+// @version      3.67.1
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.67.0";
+  const VERSION = "3.67.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -5602,7 +5602,7 @@
   //  split  part of it is done: a new Complete story holds that part, this one moves on with the rest
   //  move   this story moves on, nothing new is made
   //  done / cancel  this story is closed where it is
-  const PLAN_MODES = [["split", "Progress made (continue)"], ["move", "No progress (move)"], ["done", "Finished"], ["cancel", "Cancelled"]];
+  const PLAN_MODES = [["split", "Delivered part (continue)"], ["move", "No progress (move)"], ["done", "Finished"], ["cancel", "Cancelled"]];
   const planCancelled = () => ((Array.isArray(uvChoices.state) ? uvChoices.state : []).find((c) => CFG.skipStates.test(c.label)) || {}).value || "";
   const planSetMode = (d, mode, rec) => {
     const next = (plan.next[plan.sprint] || [])[0], stays = mode === "done" || mode === "cancel";
@@ -6054,7 +6054,7 @@
     planPoints(d, rec);   // a switch in Fields may have changed how they start
     const say = px("div", "spm-pl-say", planOutcome(d, rec)); say.setAttribute("role", "status");
     body.append(top, ask, say);
-    if (!d.made && copiedAt(num)) body.append(px("div", "spm-pl-msg", `Work on ${num} was already recorded at ${hhmm(copiedAt(num))}. Pick Progress made only if there's more to record.`));
+    if (!d.made && copiedAt(num)) body.append(px("div", "spm-pl-msg", `Work on ${num} was already recorded at ${hhmm(copiedAt(num))}. Pick Delivered part only if there's more to record.`));
     const field = (f, label, who) => {
       const box = px("div", "spm-pl-f" + (f === "story_points" ? " spm-pts" : /text|html/.test(PLAN_KINDS[f] || "") || f === "assigned_to" ? " spm-wide" : ""));
       box.append(px("span", "", label), planControl(num, d, f, label, who));

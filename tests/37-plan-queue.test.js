@@ -54,7 +54,7 @@ module.exports = async (check) => {
     check("work completed, an arrow, work remaining", parts.join(" | ") === "Work completed in BA 2026-10-05 | → | Work remaining for BA 2026-10-19", parts);
     const chip = (q = ".spm-pl-parts") => B().evaluate((x) => { const c = document.querySelector(`${x} .spm-pl-chip`); return c && `${c.innerText} ${c.className.split("spm-").pop()}`; }, q);
     check("Complete is shown as a sign, with a tick and a word, not only green", (await chip()) === "✓ Complete will" && /when you submit/.test(await B().evaluate(() => document.querySelector(".spm-pl-chip").title)));
-    check("the answers say what happens next", (await text(".spm-pl-mode")).replace(/\n/g, "|") === "Progress made (continue)|No progress (move)|Finished|Cancelled" &&
+    check("the answers say what happens next", (await text(".spm-pl-mode")).replace(/\n/g, "|") === "Delivered part (continue)|No progress (move)|Finished|Cancelled" &&
       (await B().evaluate(() => [...document.querySelectorAll(".spm-pl-mode label")].every((l) => l.offsetHeight < 36))), await text(".spm-pl-mode"));
     const pick = (v) => B().evaluate((x) => document.querySelector(`[name='spm-plan-mode'][value='${x}']`).click(), v);
     await pick("done");

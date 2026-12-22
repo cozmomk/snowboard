@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.65.0";
+  const VERSION = "3.66.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -26,6 +26,7 @@
   // ---- Settings you may need to tweak --------------------------------------
   const CFG = {
     table: "rm_story",
+    copyAction: "sysverb_copy_story",             // the same UI action's name: the planning queue runs it without opening the form
     copyLinkText: ["copy story"],                 // UI action label(s), case-insensitive
     closedStateLabels: ["closed", "complete", "closed complete"], // first match wins
     pointsField: "story_points",
@@ -238,8 +239,9 @@
     ["assigned_to", "Assigned to", "each"], ["enhancement", "Enhancement", "both"], ["epic", "Epic", "both"], ["project", "Project", "both"],
     ["theme", "Theme", "both"], ["product", "Product", "both"], ["release", "Release", "both"], ["description", "Description", "both"], ["acceptance_criteria", "Acceptance criteria", "both"]];
   SETTINGS.push(...PLAN_FIELDS.map(([f, label, , on]) => ({ section: "plan", key: `plan_${f}`, label, def: !!on })),
-    { section: "plan", key: "planOneNote", label: "Same update on both stories", hint: "When a story is partly done, your update goes on both the completed copy and this story. Off: a box for each", def: true });
-  const planKeysList = () => [...PLAN_FIELDS.map(([f]) => `plan_${f}`), "planOneNote"];
+    { section: "plan", key: "planOneNote", label: "Same update on both stories", hint: "When a story is partly done, your update goes on both the completed copy and this story. Off: a box for each", def: true },
+    { section: "plan", key: "planSubtract", label: "Take completed points off", hint: "When a story is partly done, the points remaining start at the story's points minus the points completed. Off: they repeat the points completed. Either way you can change them", def: true });
+  const planKeysList = () => [...PLAN_FIELDS.map(([f]) => `plan_${f}`), "planOneNote", "planSubtract"];
   let settingsCache = null, settingsAt = 0;
   const settings = () => {
     if (!settingsCache || Date.now() - settingsAt > 400) {
@@ -248,6 +250,8 @@
       // First load (nothing saved yet): Metric rail. Anyone with saved settings keeps what they had,
       // so an update never restyles an existing board.
       if (stored === null) saved = { cardStyle: "metric" };
+      // Same for the planning queue's points (v3.66.0): they repeat, as before, for anyone already using the script
+      else if (saved.planSubtract === undefined) saved.planSubtract = false;
       // Card style replaced two switches in v3.19.0: "Sketch card layout" and "Quiet style". Saved
       // settings from before keep their look; "pills" (the sketch layout without the quiet style)
       // isn't offered any more but still works for anyone who had it.
@@ -982,7 +986,7 @@
     { id: "totals", title: "Totals", groups: [["On the board", ["totals", "sprintTotal", "capacityRings"]], ["Capacity", ["@capacity"]]] },
     { id: "view", title: "Card view", groups: [["", ["cvOn"]], ["When you open a card", ["cvFacts", "cvDetails", "cvSplit"]]] },
     { id: "rollover", title: "Rollover", groups: [["While rolling a story over", ["sideBySide", "condensed"]]] },
-    { id: "plan", title: "Plan", groups: [["Fields in the planning queue", PLAN_FIELDS.map(([f]) => `plan_${f}`)], ["Updates", ["planOneNote"]]] }
+    { id: "plan", title: "Plan", groups: [["Fields in the planning queue", PLAN_FIELDS.map(([f]) => `plan_${f}`)], ["Partly done", ["planOneNote", "planSubtract"]]] }
   ];
   const STYLE_PREVIEW = { none: [[5, 4], [11, 4]], quiet: [[4, 20], [9, 4], [15, 12]], metric: [[5, 15], [11, 15]] };
   const KEY_TAB = "sn_spm_settings_tab";
@@ -1885,6 +1889,7 @@
       body: JSON.stringify(body)
     });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json().then((j) => j.result, () => null);
   };
   const saveNote = async (num) => {
     if (!hasPending()) return true;
@@ -5473,10 +5478,6 @@
   // until Submit. Then the finished part (if there is one) is created already filled in and
   // Complete, the story itself is changed, and the next one loads.
   // In the code, "copy" is the completed copy and "orig" the story itself.
-  // The copy is a new record with the fields below, as Copy Story leaves them on the live form
-  // (Copy Story itself can't wait for Submit: it saves a draft copy as soon as it's clicked).
-  const PLAN_COPY_FIELDS = ["description", "acceptance_criteria", "sprint", "story_points", "assigned_to", "assignment_group", "release",
-    "enhancement", "epic", "project", "project_phase", "theme", "product", "demand", "defect", "classification", "priority"];
   const PLAN_KINDS = { state: "choice", story_points: "number", sprint: "sprint", description: "text", acceptance_criteria: "html" };   // the rest: ref
   const plan = { open: false, at: 0, queue: [], drafts: {}, recs: {}, results: {}, info: {}, stories: [], sprints: [], next: {}, sprint: "", busy: false, msg: "", sig: "" };
   const planRoot = () => document.getElementById("sn-spm-plan");
@@ -5509,8 +5510,8 @@
       .spm-pl-mode label:not(.spm-on):hover{background:#f4f6f8}
       .spm-pl-mode label.spm-on{background:#e8f1fb;color:${C.original};font-weight:600}.spm-pl-mode label:focus-within{outline:2px solid #278efc;outline-offset:-2px}
       .spm-pl-say{font-size:13px;margin-top:-4px}
-      .spm-pl-parts{display:flex;gap:8px}.spm-pl-to{align-self:center;color:${C.original};font-size:20px;line-height:1}
-      .spm-pl-part{flex:1 1 0;min-width:0;border:1px solid ${C.line};border-radius:4px;padding:6px 10px 10px}.spm-pl-part.spm-done{background:#e9edf0}
+      .spm-pl-parts{display:grid;gap:8px}.spm-pl-parts.spm-two{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}.spm-pl-to{align-self:center;color:${C.original};font-size:20px;line-height:1}
+      .spm-pl-part{flex:1 1 0;box-sizing:border-box;min-width:0;border:1px solid ${C.line};border-radius:4px;padding:6px 10px 10px}.spm-pl-part.spm-done{background:#e9edf0}
       .spm-pl-part b{font-size:14px;display:block;margin-bottom:4px}
       .spm-pl-row{display:flex;flex-wrap:wrap;gap:6px 8px}.spm-pl-shared{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px}
       .spm-pl-f{flex:1 1 120px;min-width:0;font-size:11px;color:${C.muted}}.spm-pl-f.spm-pts{flex:0 0 56px}.spm-pl-f.spm-wide{flex-basis:100%;grid-column:1 / -1}
@@ -5519,7 +5520,13 @@
       .spm-pl-k{font-size:13px;color:${C.muted}}
       .spm-pl-ref{position:relative}.spm-pl-opts{position:absolute;left:0;right:0;top:100%;z-index:2;background:#fff;border:1px solid ${C.border};border-radius:4px;box-shadow:0 6px 18px rgba(3,45,66,.2);max-height:200px;overflow-y:auto}
       .spm-pl-opts:empty{display:none}.spm-pl-opts div{padding:4px 8px;cursor:pointer;font-size:13px}.spm-pl-opts div.spm-on,.spm-pl-opts div[role=option]:hover{background:#e8f1fb}
-      .spm-pl-notes{display:flex;gap:12px}.spm-pl-notes label{flex:1 1 0;min-width:0;margin:0;font-size:11px;font-weight:400;color:${C.muted}}.spm-pl-notes textarea{display:block;min-height:48px}
+      .spm-pl-note{display:block;margin:6px 0 0;font-size:11px;font-weight:400;color:${C.muted}}#sn-spm-plan .spm-pl-note textarea{display:block;min-height:48px;font-size:13px}
+      .spm-pl-slot{flex:1 1 0;min-width:0;position:relative;display:flex}.spm-pl-slot > .spm-pl-card{background:#fff;border-color:${C.border};transition:transform .2s ease,box-shadow .2s ease}
+      .spm-pl-next{border:1px dashed ${C.border}}.spm-pl-next > .spm-pl-k{margin-top:8px}
+      .spm-pl-of{align-self:flex-end;padding-bottom:6px;font-size:13px;color:${C.muted}}
+      .spm-pl-card + .spm-pl-ghost,.spm-pl-ghost:not(:only-child){position:absolute;inset:0}.spm-pl-big{font-size:20px;margin-top:8px}.spm-pl-ghost a{color:${C.original}}
+      .spm-pl-slot > .spm-lift{transform:translate(10px,-8px);box-shadow:0 8px 20px rgba(3,45,66,.25);z-index:1}.spm-pl-slot > .spm-fly{z-index:1;box-shadow:0 8px 20px rgba(3,45,66,.25)}
+      @media (prefers-reduced-motion:reduce){.spm-pl-slot > .spm-pl-card{transition:none}}
       .spm-pl-msg{font-size:13px;padding:8px 12px;border-radius:4px;background:#fff4d6;color:#6b4700}.spm-pl-msg.spm-bad{background:#fdecea;color:#7f1d1d}
       .spm-pl-foot{display:flex;align-items:center;gap:8px;padding:8px 16px;border-top:1px solid ${C.line}}
       .spm-pl-last{flex:1;min-width:0;font-size:13px;color:${C.muted}}.spm-pl-last a,.spm-pl-list a{color:${C.original}}
@@ -5581,6 +5588,17 @@
     d.mode = mode;
     d.orig.state = mode === "done" ? planClosed() : mode === "cancel" ? planCancelled() : uvVal(rec.state);
     d.orig.sprint = stays ? uvVal(rec.sprint) : next ? next.id : "";
+    return planPoints(d, rec);
+  };
+  // The points nobody typed yet. Taking the completed ones off, they have to be typed (the box starts
+  // empty); otherwise both sides start at the story's points and the remaining ones follow the completed.
+  const planSubtracts = () => !!settings().planSubtract && planFieldOn("story_points");
+  const planPoints = (d, rec) => {
+    const was = uvVal(rec.story_points), off = planSubtracts();
+    if (d.made) return d;
+    if (!d.copyTouched) d.copy.story_points = off ? "" : was;
+    const done = d.copy.story_points;
+    if (!d.pointsTouched) d.orig.story_points = d.mode !== "split" || (off && (!done || !was)) ? was : off ? String(Math.max(0, +(was - done).toFixed(2))) : done;
     return d;
   };
   const planStateName = (v) => ((Array.isArray(uvChoices.state) ? uvChoices.state : []).find((c) => c.value === v) || {}).label || "";
@@ -5590,8 +5608,7 @@
     const same = d.orig.sprint === uvVal(rec.sprint), left = d.orig.story_points ? ` with ${points(d.orig.story_points)}` : "";
     const moves = `This story ${same ? `stays in ${here}` : d.orig.sprint ? `moves to ${planSprintName(d.orig.sprint)}` : "leaves its sprint"}${left}.`;
     if (d.mode === "split") {
-      const state = planStateName(d.copy.state);
-      return `${planSprintName(d.copy.sprint)} keeps the ${d.copy.story_points ? points(d.copy.story_points, "finished ") : "finished work"} as a new${!state || CFG.doneStates.test(state) ? ", completed story" : ` story in ${state}`}. ${moves}`;
+      return `${here} keeps the ${d.copy.story_points ? points(d.copy.story_points, "finished ") : "finished work"} as a new, completed story. ${moves}`;
     }
     if (d.mode === "move") return same ? moves : `${moves} No work is recorded in ${here}.`;
     return `Marks this story ${planStateName(d.orig.state) || "closed"} in ${here}${d.mode === "done" ? left : ""}. Nothing carries over.`;
@@ -5611,9 +5628,9 @@
     for (const [f, , where] of PLAN_FIELDS) if (where === "both") shared[f] = f === "acceptance_criteria" ? htmlToText(uvVal(rec[f])) : uvVal(rec[f]);
     // Not started yet, or its work was recorded already: no work to record unless asked for
     const mode = CFG.toDoStates.test(uvDisp(rec.state)) || copiedAt(num) || !planClosed() ? "move" : "split";
-    const d = { mod, title: uvVal(rec.short_description), shared, base: { ...shared }, names: {}, note: "", copyNote: "", pointsTouched: false,
+    const d = { mod, title: uvVal(rec.short_description), shared, base: { ...shared }, names: {}, note: "", copyNote: "", pointsTouched: false, copyTouched: false,
       copy: side({ state: planClosed(), sprint: uvVal(rec.sprint) }), orig: side({}) };
-    if (was) Object.assign(d, { note: was.note, copyNote: was.copyNote, made: was.made, dirty: true }, was.made ? { copy: was.copy } : {});
+    if (was) Object.assign(d, { note: was.note, copyNote: was.copyNote, noted: was.noted, before: was.before, made: was.made, copyTried: was.copyTried, copyDone: was.copyDone, dirty: true }, was.made ? { copy: was.copy, copyTouched: true } : {});
     return (plan.drafts[num] = planSetMode(d, was ? was.mode : mode, rec));
   };
   // Only what differs from the story as it was read; the note goes along when there is one
@@ -5622,25 +5639,39 @@
     if (d.title.trim() !== uvVal(rec.short_description)) out.short_description = d.title.trim();
     for (const f of ["state", "story_points", "sprint", "assigned_to"]) if (d.orig[f] !== uvVal(rec[f])) out[f] = d.orig[f];
     for (const f of Object.keys(d.shared)) if (d.shared[f] !== d.base[f]) out[f] = f === "acceptance_criteria" ? textToHtml(d.shared[f]) : d.shared[f];
-    if (d.note.trim()) out[CFG.notesField] = d.note.trim();
+    if (d.note.trim() && !d.noted) out[CFG.notesField] = d.note.trim();
     return out;
   };
+  // What completes the copy. ServiceNow's copy has the story's fields, but not its work notes, so the update goes on it here
   const planCopyBody = (d, rec) => {
-    const out = {};
-    for (const f of [...PLAN_COPY_FIELDS, ...Object.keys(rec).filter((k) => /^u_\w+$/.test(k))]) if (uvVal(rec[f])) out[f] = uvVal(rec[f]);
-    for (const f of Object.keys(d.shared)) if (d.shared[f] !== d.base[f]) out[f] = f === "acceptance_criteria" ? textToHtml(d.shared[f]) : d.shared[f];
-    Object.assign(out, d.copy, { short_description: d.title.trim() });
+    const out = { short_description: d.title.trim(), state: d.copy.state, story_points: d.copy.story_points, sprint: d.copy.sprint };
+    if (d.copy.assigned_to !== uvVal(rec.assigned_to)) out.assigned_to = d.copy.assigned_to;
     const note = (settings().planOneNote ? d.note : d.copyNote).trim();
     if (note) out[CFG.notesField] = note;
     return out;
   };
-  const planCreateCopy = async (body) => {
-    const r = await fetch(`/api/now/table/${CFG.table}?sysparm_fields=sys_id,number,state&sysparm_exclude_reference_link=true`, {
-      method: "POST", credentials: "same-origin",
-      headers: { Accept: "application/json", "Content-Type": "application/json", "X-UserToken": W.g_ck || "" }, body: JSON.stringify(body)
+  // ServiceNow's own Copy Story, run the way its form runs it. When it's refused, the answer is still a
+  // page (of some other story), so a copy only counts once a new record of this user's is there to see.
+  // The same look finds the copy after a dropped connection: a retry never makes a second one.
+  const planMakeCopy = async (num, d) => {
+    const mine = async () => await api(`/api/now/table/${CFG.table}?sysparm_query=${encodeURIComponent("sys_created_by=javascript:gs.getUserName()^ORDERBYDESCsys_created_on")}` +
+      "&sysparm_fields=sys_id,number,short_description&sysparm_exclude_reference_link=true&sysparm_limit=20") || [];
+    const find = (rows) => rows.find((r) => {
+      const name = String(r.short_description || ""), rest = name.replace(CFG.copyTitle, "").trim();
+      return !d.before.includes(r.sys_id) && CFG.copyTitle.test(name) && rest && d.title.trim().startsWith(rest);   // a long title is cut off
     });
-    if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { refused: true });
-    return (await r.json()).result;
+    const rows = await mine();
+    if (d.before) { const found = find(rows); if (found) return found; } else d.before = rows.map((r) => r.sys_id);
+    let dropped = false;
+    try {
+      const r = await fetch(`/${CFG.table}.do`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ sysparm_ck: W.g_ck || "", sys_target: CFG.table, sys_uniqueName: "sys_id", sys_uniqueValue: plan.info[num].id, sys_action: CFG.copyAction }) });
+      r.body?.cancel();   // the page itself isn't needed
+    } catch { dropped = true; }
+    const made = await mine().then(find, () => { dropped = true; });
+    if (made) return made;
+    throw new Error(dropped ? "The connection dropped while ServiceNow was making the copy. Submit again: it looks for that copy first, so there won't be two."
+      : "ServiceNow didn't make a copy. You may not have access to Copy Story, or it isn't offered for this story.");
   };
   const planSprintName = (id) => {
     const s = [...plan.sprints, ...(plan.next[plan.sprint] || [])].find((x) => x.id === id);
@@ -5653,35 +5684,74 @@
     const say = (text, bad) => { plan.msg = text; plan.bad = !!bad; };
     if (!d.title.trim()) { say("The story needs a title.", true); planDraw(); return; }
     if (!d.orig.sprint && !d.noSprintOk) { d.noSprintOk = true; say("No sprint is picked for this story. Pick one, or submit again to leave it without a sprint.", true); planDraw(); return; }
-    const withCopy = d.mode === "split" && !d.made;
-    if (withCopy && !d.copy.state) { say("ServiceNow's Complete state couldn't be found, so the completed work can't be recorded. Pick its State, or another option above.", true); planDraw(); return; }
-    if (!withCopy && !d.made && !Object.keys(planChanges(d, plan.recs[num])).length) { say("Nothing would change. Use Skip to leave the story as it is.", true); planDraw(); return; }
+    const split = d.mode === "split", began = d.noted || d.made;
+    if (split && !d.made && planSubtracts() && !d.copy.story_points && uvVal(plan.recs[num].story_points)) {
+      say("How many points were completed? Enter 0 if there were none.", true); planDraw(); planRoot().querySelector("[data-points='copy']")?.focus(); return;
+    }
+    if (!split && !began && !Object.keys(planChanges(d, plan.recs[num])).length) { say("Nothing would change. Use Skip to leave the story as it is.", true); planDraw(); return; }
     plan.busy = true; say(""); planDraw();
+    const step = (text) => { const n = planRoot()?.querySelector(".spm-pl-say"); if (n) n.textContent = text; };
+    const http = (err) => /^HTTP/.test(err.message);
     let moved = false;
     try {
       // someone else changed it since it was read: show that, and let the next Submit go ahead
-      const fresh = await planLoadRec(num);
-      if (uvVal(fresh.sys_mod_count) !== d.mod) {
+      let rec = await planLoadRec(num);
+      if (uvVal(rec.sys_mod_count) !== d.mod) {
         plan.recs[num] = await planLoadRec(num, true);
-        say("This story was changed by someone while it was open here. Nothing was saved. The latest values are loaded and your comment is kept: check them, then submit again.", true);
+        say(`This story was changed by someone while it was open here. ${began ? "What was already saved stays." : "Nothing was saved."} The latest values are loaded and your comment is kept: check them, then submit again.`, true);
         return;
       }
-      if (withCopy) {
-        try { d.made = await planCreateCopy(planCopyBody(d, fresh)); } catch (err) {
-          if (err.refused) say(`The completed copy couldn't be made (${err.message}), so nothing was saved.`, true);
-          else say("The connection dropped while the completed copy was being made, so it may or may not exist. Check the board before you submit again. This story hasn't changed.", true);
+      if (split && !d.copyDone) {
+        // 1. the update, and what both stories share, go on the story first, so the record stays with it
+        const { state, story_points, sprint, assigned_to, ...first } = planChanges(d, rec);
+        if (Object.keys(first).length) {
+          step("Saving your update…");
+          try { await apiPatch(plan.info[num].id, first); } catch (err) {
+            say(http(err) ? `Your update couldn't be saved (${err.message}), so nothing changed.` : "The connection dropped while your update was being saved. Submit again: the story is checked first.", true);
+            return;
+          }
+          if (first[CFG.notesField]) d.noted = true;
+          d.base = { ...d.shared }; d.dirty = true;
+          rec = plan.recs[num] = await planLoadRec(num, true);
+          d.mod = uvVal(rec.sys_mod_count);
+        }
+        // 2. ServiceNow copies it
+        if (!d.made) {
+          step("ServiceNow is making the copy…");
+          try { d.made = await planMakeCopy(num, d); } catch (err) {
+            say(`${err.message} ${d.noted ? "Your update is saved on this story; nothing else changed." : "This story hasn't moved."}`, true);
+            return;
+          }
+          d.dirty = true;
+          markCopied(num);
+          logEvent(`${num} copied → ${d.made.number} (planning queue)`);
+        }
+        planMolt("copied", d);
+        // 3. the copy is completed with its points
+        step(`Completing ${d.made.number}…`);
+        try {
+          // tried before, and the answer never came: it may be done already
+          const was = d.copyTried ? await api(`/api/now/table/${CFG.table}/${d.made.sys_id}?sysparm_fields=state`) : null;
+          d.copyTried = true;
+          if (!was || was.state !== d.copy.state) d.made.state = ((await apiPatch(d.made.sys_id, planCopyBody(d, rec))) || {}).state;
+        } catch (err) {
+          say(`ServiceNow made the copy ${d.made.number}, but it couldn't be completed (${http(err) ? err.message : "the connection dropped"}), so it may still be a draft. This story hasn't moved. Submit again to finish: no second copy is made.`, true);
           return;
         }
-        markCopied(num);
-        logEvent(`${num} copied → ${(d.made || {}).number || "a new story"}, closed with ${d.copy.story_points || "no"} points (planning queue)`);
+        d.copyDone = true;
+        logEvent(`${d.made.number} completed with ${d.copy.story_points || "no"} points (planning queue)`);
+        planMolt("completed", d);
       }
-      const changes = planChanges(d, fresh);
+      // 4. the story itself moves on (or is closed)
+      if (split) step(`Moving this story to ${planSprintName(d.orig.sprint)}…`);
+      const changes = planChanges(d, rec);
       try { if (Object.keys(changes).length) await apiPatch(plan.info[num].id, changes); } catch (err) {
         say(d.made ? `The completed work is saved as ${d.made.number}, but this story wasn't changed (${err.message}). Submit again to retry this story only; nothing is recorded twice.`
-          : /^HTTP/.test(err.message) ? `Not saved (${err.message}). Nothing changed.` : "The connection dropped while saving. Submit again: the story is checked first.", true);
+          : http(err) ? `Not saved (${err.message}). ${began ? "Nothing else changed." : "Nothing changed."}` : "The connection dropped while saving. Submit again: the story is checked first.", true);
         return;
       }
-      plan.results[num] = { done: true, copy: d.made || null, open: !!d.made && String(d.made.state) !== d.copy.state, to: planSprintName(d.orig.sprint), moved: "sprint" in changes, state: "state" in changes ? planStateName(d.orig.state) : "" };
+      if (split && "sprint" in changes) await planMolt("moved", d);
+      plan.results[num] = { done: true, copy: d.made || null, open: !!d.made && d.made.state !== undefined && String(d.made.state) !== d.copy.state, to: planSprintName(d.orig.sprint), moved: "sprint" in changes, state: "state" in changes ? planStateName(d.orig.state) : "" };
       logEvent(`${num} ${planWhat(plan.results[num]).replace("→", "moved to")} (planning queue)`);
       cardFetchAt = 0;
       delete plan.drafts[num];   // saved: planning this story again starts clean, so its update isn't posted twice
@@ -5690,8 +5760,42 @@
       if (Math.random() < CFG.planFireworks) planCelebrate();
       planGo(1);
     } catch (err) {
-      say(`Couldn't check the story before saving (${err.message}), so nothing was saved.`, true);
+      say(d.noted || d.made ? `Couldn't read the story (${err.message}). What was already saved stays: submit again to go on from there.` : `Couldn't check the story before saving (${err.message}), so nothing was saved.`, true);
     } finally { plan.busy = false; planDraw(moved); }
+  };
+  // What was saved, shown as it happens: the story lifts off a grey copy of itself (the copy exists), the
+  // copy gets its tick (it's complete), and the story moves on to the next sprint (it's there). Only the
+  // last one takes time of its own, under half a second, and any key or click skips it.
+  const planGhost = (d, status) => {
+    const g = px("div", "spm-pl-part spm-done spm-pl-ghost"), line = px("div", "spm-pl-k");
+    line.append(planLink(d.made.number, d.made.sys_id), status);
+    g.append(px("b", "", `Work completed in ${planSprintName(d.copy.sprint)}`), line);
+    if (d.copy.story_points) g.append(px("div", "spm-pl-big", `${d.copy.story_points} ${Number(d.copy.story_points) === 1 ? "point" : "points"}`));
+    return g;
+  };
+  const planMolt = (stage, d) => {
+    const slot = planRoot()?.querySelector(".spm-pl-slot"), card = slot && slot.querySelector(".spm-pl-card"), to = planRoot()?.querySelector(".spm-pl-next");
+    if (!card || !to) return null;
+    if (stage !== "moved") {
+      slot.querySelector(".spm-pl-ghost")?.remove();
+      slot.prepend(planGhost(d, stage === "copied" ? " being completed…" : " ✓ Complete"));
+      if (!card.classList.contains("spm-lift")) {   // from here on the card is the story itself, with what's left of it
+        slot.style.minHeight = `${slot.offsetHeight}px`;
+        const n = d.orig.story_points;
+        card.replaceChildren(px("b", "", d.title.trim()), px("div", "spm-pl-k", planCurrent()), ...(n ? [px("div", "spm-pl-big", `${n} ${Number(n) === 1 ? "point" : "points"} left`)] : []));
+        card.classList.add("spm-lift");
+      }
+      return null;
+    }
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches || !card.animate) return null;
+    const a = card.getBoundingClientRect(), b = to.getBoundingClientRect(), from = getComputedStyle(card).transform;
+    card.classList.remove("spm-lift"); card.classList.add("spm-fly");
+    const move = card.animate([{ transform: from }, { transform: `translate(${b.left - slot.getBoundingClientRect().left}px,${b.top - slot.getBoundingClientRect().top}px)` }], { duration: a.width ? 320 : 0, easing: "cubic-bezier(.3,.7,.2,1)", fill: "forwards" });
+    return new Promise((done) => {
+      const end = () => { clearTimeout(timer); document.removeEventListener("keydown", end, true); document.removeEventListener("pointerdown", end, true); move.finish(); done(); };
+      const timer = setTimeout(end, 450);
+      document.addEventListener("keydown", end, true); document.addEventListener("pointerdown", end, true);
+    });
   };
   // Now and then, a small firework from the submit button once a story is saved: under a second,
   // never in the way of the mouse, and not for people who asked their system for less motion
@@ -5760,7 +5864,7 @@
     ensureStyles(); ensurePlanStyles();
     Object.assign(plan, { open: true, fields: false, loading: true, busy: false, msg: "", bad: false, queue: [], at: 0, results: {}, recs: {}, sprints: [], stories: [], sprint: "", last: null, back: document.activeElement });
     // the stories are read again each time, so drafts are kept only for what was typed
-    for (const n of Object.keys(plan.drafts)) if (!plan.drafts[n].dirty || plan.drafts[n].made) delete plan.drafts[n];
+    for (const n of Object.keys(plan.drafts)) if (!plan.drafts[n].dirty) delete plan.drafts[n];   // (a half-finished save stays, to go on from there)
     const root = px("div", "spm-ui"); root.id = "sn-spm-plan";
     stopCardEvents(root);
     root.addEventListener("keydown", planKeys);
@@ -5872,11 +5976,14 @@
     input.setAttribute("aria-label", name);
     input.addEventListener("input", () => {
       set(input.value.trim());
-      if (f === "story_points") planSay(d, rec);
-      if (f !== "story_points" || d.mode !== "split") return;
-      // the original's points follow the copy's until they're changed themselves, as in the side-by-side view
+      if (f !== "story_points") return;
+      // the remaining points follow the completed ones until they're changed themselves
       if (who === "orig") d.pointsTouched = true;
-      else if (!d.pointsTouched) { d.orig.story_points = d.copy.story_points; const o = planRoot().querySelector("[data-points='orig']"); if (o) o.value = d.copy.story_points; planSay(d, rec); }
+      else {
+        d.copyTouched = true; planPoints(d, rec);
+        const o = planRoot().querySelector("[data-points='orig']"); if (o) o.value = d.orig.story_points;
+      }
+      planSay(d, rec);
     });
     return input;
   };
@@ -5901,11 +6008,12 @@
     for (const [id, text] of PLAN_MODES) {
       const l = px("label", d.mode === id ? "spm-on" : ""), rb = px("input", "spm-visually-hidden");
       rb.type = "radio"; rb.name = "spm-plan-mode"; rb.value = id; rb.checked = d.mode === id;
-      rb.disabled = !!d.made || (id === "done" && !planClosed()) || (id === "cancel" && !planCancelled());
+      rb.disabled = !!d.made || (id === "split" && !planClosed()) || (id === "done" && !planClosed()) || (id === "cancel" && !planCancelled());
       rb.addEventListener("change", () => { planSetMode(d, id, rec); d.dirty = true; planDraw(); planRoot().querySelector("[name='spm-plan-mode']:checked")?.focus(); });
       l.append(rb, px("span", "", text));
       mode.append(l);
     }
+    planPoints(d, rec);   // a switch in Fields may have changed how they start
     const say = px("div", "spm-pl-say", planOutcome(d, rec)); say.setAttribute("role", "status");
     body.append(top, ask, say);
     if (!d.made && copiedAt(num)) body.append(px("div", "spm-pl-msg", `Work on ${num} was already recorded at ${hhmm(copiedAt(num))}. Pick Partly done only if there's more to record.`));
@@ -5916,29 +6024,32 @@
     };
     // finished or cancelled already says the state and the sprint
     const closes = d.mode === "done" || d.mode === "cancel";
-    const shown = PLAN_FIELDS.filter(([f]) => planFieldOn(f) && f in rec && !(closes && (f === "state" || f === "sprint"))), each = shown.filter(([, , where]) => where === "each"), both = shown.filter(([, , where]) => where === "both");
-    if (each.length) {
-      const parts = px("div", "spm-pl-parts");
-      for (const who of split ? ["copy", "orig"] : ["orig"]) {
-        const p = px("div", "spm-pl-part" + (who === "copy" ? " spm-done" : "")), row = px("div", "spm-pl-row");
-        const h = px("b", "", who === "copy" ? `Work completed in ${planSprintName(d.copy.sprint)}` : !split ? "This story" : d.orig.sprint ? `Work remaining for ${planSprintName(d.orig.sprint)}` : "Work remaining");
-        if (who === "orig" && split) { const to = px("span", "spm-pl-to", "→"); to.setAttribute("aria-hidden", "true"); parts.append(to); }
-        row.append(...each.map(([f, label]) => field(f, label, who)));
-        p.append(h, row); parts.append(p);
-      }
-      body.append(parts);
-    }
-    if (both.length) { const g = px("div", "spm-pl-shared"); g.append(...both.map(([f, label]) => field(f, label, "both"))); body.append(g); }
-    const notes = px("div", "spm-pl-notes"), apart = split && !settings().planOneNote;
-    const noteBoxFor = (key, text) => {
-      const l = px("label", "", text), t = px("textarea", "spm-input"); t.rows = 2; t.value = d[key]; t.dataset.note = key; t.setAttribute("aria-label", text);
+    const notes = (key, text, saved) => {
+      const l = px("label", "spm-pl-note", text), t = px("textarea", "spm-input"); t.rows = 2; t.value = d[key]; t.dataset.note = key; t.setAttribute("aria-label", text); t.disabled = !!saved;
       t.addEventListener("input", () => { d[key] = t.value; d.dirty = true; });
       l.append(t);
       return l;
     };
-    if (apart) notes.append(noteBoxFor("copyNote", "Update on the work completed (optional)"));
-    notes.append(noteBoxFor("note", apart ? "Update on the work remaining (optional)" : d.mode === "cancel" ? "Why was it cancelled? (optional, saved as a work note)" : `Update (optional, saved as a work note${split ? " on both stories" : ""})`));
-    body.append(notes);
+    const shown = PLAN_FIELDS.filter(([f]) => planFieldOn(f) && f in rec && !(closes && (f === "state" || f === "sprint"))), each = shown.filter(([, , where]) => where === "each"), both = shown.filter(([, , where]) => where === "both");
+    const parts = px("div", "spm-pl-parts" + (split ? " spm-two" : "")), one = settings().planOneNote;
+    const box = (cls, title, fields, who, ...rest) => {
+      const p = px("div", `spm-pl-part ${cls}`), row = px("div", "spm-pl-row");
+      row.append(...fields.map(([f, label]) => field(f, label, who)));
+      p.append(px("b", "", title), ...(fields.length ? [row] : []), ...rest);
+      return p;
+    };
+    if (split) {
+      // the story as it stands, asking what got done; on Submit it moves over to the empty place beside it
+      const slot = px("div", "spm-pl-slot"), to = px("span", "spm-pl-to", "→"), was = uvVal(rec.story_points); to.setAttribute("aria-hidden", "true");
+      const left = box("spm-pl-card", `Work completed in ${planSprintName(d.copy.sprint)}`, each.filter(([f]) => f !== "state" && f !== "sprint").map(([f, label]) => [f, f === "story_points" ? "Points" : label]), "copy",
+        one ? notes("note", "What got done? (optional, noted on both stories)", d.noted) : notes("copyNote", "What got done? (optional, noted on the copy)"));
+      const pts = left.querySelector(".spm-pts"); if (pts && was) pts.after(px("span", "spm-pl-of", `of ${was} planned`));
+      slot.append(d.copyDone ? planGhost(d, " ✓ Complete") : left);
+      parts.append(slot, to, box("spm-pl-next", d.orig.sprint ? `Work remaining for ${planSprintName(d.orig.sprint)}` : "Work remaining", each, "orig",
+        one ? px("div", "spm-pl-k", "This story moves here when you submit.") : notes("note", "What's left? (optional, noted on this story)", d.noted)));
+    } else parts.append(box("", "This story", each, "orig", notes("note", d.mode === "cancel" ? "Why was it cancelled? (optional, saved as a work note)" : "Update (optional, saved as a work note)", d.noted)));
+    body.append(parts);
+    if (both.length) { const g = px("div", "spm-pl-shared"); g.append(...both.map(([f, label]) => field(f, label, "both"))); body.append(g); }
   };
   const planSummary = (body) => {
     const done = plan.queue.filter((n) => (plan.results[n] || {}).done), left = plan.queue.filter((n) => !(plan.results[n] || {}).done);
@@ -5987,7 +6098,7 @@
     foot.append(last);
     if (num) {
       const back = smallButton("Back", () => planGo(-1)), skip = smallButton("Skip", () => planGo(1));
-      const d = plan.drafts[num], go = smallButton(plan.busy ? "Saving…" : d && d.made ? "Retry this story" : plan.queue.slice(plan.at + 1).some((n) => !(plan.results[n] || {}).done) ? "Submit and next" : "Submit and finish", planSubmit);
+      const d = plan.drafts[num], go = smallButton(plan.busy ? "Saving…" : d && (d.made || d.noted) ? "Finish this story" : plan.queue.slice(plan.at + 1).some((n) => !(plan.results[n] || {}).done) ? "Submit and next" : "Submit and finish", planSubmit);
       go.classList.add("spm-pl-go"); go.title = "Ctrl+Enter (⌘+Enter)";
       back.disabled = plan.busy || !plan.queue.slice(0, plan.at).some((n) => !(plan.results[n] || {}).done);
       skip.disabled = plan.busy; skip.title = "Leave this story as it is";

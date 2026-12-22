@@ -289,7 +289,7 @@ function attach(page, db, log) {
     if (p === "/top") return html(topPage);
     if (p === "/$vtb.do") return html(boardPage(db));
     if (p.startsWith("/story/")) { const n = p.split("/").pop(); return html(storyPage(n, db[n], { css: db.formCss, fields: db.formFields, afterUpdate: db[n].copyOf ? `location.href='/story/${db[n].copyOf}'` : "closePopup()" })); }
-    if (p === "/rm_story.do") { const n = u.searchParams.get("sys_id").replace("_id", ""); return html(storyPage(n, db[n], { css: db.formCss, fields: db.formFields })); }
+    if (p === "/rm_story.do" && req.method() === "GET") { const n = u.searchParams.get("sys_id").replace("_id", ""); return html(storyPage(n, db[n], { css: db.formCss, fields: db.formFields })); }
     if (p.startsWith("/copy/")) {
       const orig = p.split("/").pop(), num = `STRY000${next++}`;
       db[num] = { ...db[orig], sd: `Copy of ${db[orig].sd}`, copyOf: orig };
@@ -431,26 +431,33 @@ function attach(page, db, log) {
         body: JSON.stringify({ result: all.slice(0, lim).map((s) => ({ sys_id: allField(s.n + "_id"), number: allField(s.n), short_description: allField(s.sd),
           state: allField("x", s.state), assigned_to: allField(s.who ? "U" : "", s.who), sys_created_on: allField(ago(s.days), "display " + s.days) })) }) });
     }
+    // The planning queue runs Copy Story itself: a form POST whose answer is a page either way. The copy is a
+    // Draft without the work notes, and is only seen in the list of the user's own new stories.
+    // db.createDenied: no copy; db.copyDrop: the copy is made, but the connection drops
+    if (p === "/rm_story.do" && req.method() === "POST") {
+      const f = new URLSearchParams(req.postData() || ""), n = (f.get("sys_uniqueValue") || "").replace("_id", "");
+      (log.copies = log.copies || []).push({ n, action: f.get("sys_action"), ck: f.get("sysparm_ck") });
+      if (!db.createDenied && db[n]) {
+        const num = `STRY000${next++}`, was = db[n];
+        db[num] = { ...was, sd: `Copy of ${(was.uv && was.uv.short_description && was.uv.short_description.v) || was.sd}`, state: STATES[0][0], uv: {}, notes: [], mod: 0, hidden: true, copyOf: n };
+        (log.creates = log.creates || []).push({ num, n });
+      }
+      if (db.copyDrop) return route.abort();
+      return route.fulfill({ status: 200, contentType: "text/html", body: "<html></html>" });
+    }
+    if (p === "/api/now/table/rm_story" && req.method() === "GET" && /^sys_created_by=/.test(u.searchParams.get("sysparm_query") || ""))
+      return json((log.creates || []).map(({ num }) => ({ sys_id: `${num}_id`, number: num, short_description: db[num].sd })).reverse());
     if (p === "/api/now/table/rm_story" && req.method() === "GET") {
       const nums = (u.searchParams.get("sysparm_query") || "").replace("numberIN", "").split(",");
       // db.dropFields: fields the instance doesn't return (renamed, removed, or no access)
       return json(nums.filter((n) => db[n] && !db[n].deleted).map((n) => { const r = row(n, db[n]); for (const f of db.dropFields || []) delete r[f]; return r; }));
-    }
-    // The planning queue: creating the copy, with everything in one POST (db.createDenied: refused)
-    if (p === "/api/now/table/rm_story" && req.method() === "POST") {
-      const b = JSON.parse(req.postData() || "{}");
-      (log.creates = log.creates || []).push(b);
-      if (db.createDenied) return route.fulfill({ status: 403, contentType: "application/json", body: '{"error":{"message":"denied"}}' });
-      const num = `STRY000${next++}`;
-      db[num] = { sd: b.short_description, state: b.state, pts: b.story_points, sprint: b.sprint, theme: b.theme, product: b.product, project: b.project, enhancement: b.enhancement, copyOf: "queue" };
-      return route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ result: { sys_id: `${num}_id`, number: num, state: b.state } }) });
     }
     if (p.startsWith("/api/now/table/rm_story/")) {
       const n = p.split("/").pop().replace("_id", "");
       if (!db[n] || db[n].deleted) return json(null, 404);
       if (req.method() === "PATCH") {
         const body = JSON.parse(req.postData() || "{}");
-        if (db.patchDenied) return route.fulfill({ status: 403, contentType: "application/json", body: '{"error":{"message":"denied"}}' });
+        if (db.patchDenied === true || db.patchDenied === n || (db.patchDenied === "copy" && db[n].copyOf)) return route.fulfill({ status: 403, contentType: "application/json", body: '{"error":{"message":"denied"}}' });
         log.patches.push({ n, body });
         db[n].mod = (db[n].mod || 0) + 1;
         if (body.story_points !== undefined) db[n].pts = body.story_points;

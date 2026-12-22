@@ -311,7 +311,7 @@ function attach(page, db, log) {
     // The card view's story details: the state's choices, the reference fields' tables, people search
     if (p === "/api/now/ui/meta/rm_story") {
       (log.choices = log.choices || []).push(p);
-      return json({ columns: { state: { choices: STATES.map(([value, label], i) => ({ value, label, sequence: i })) } } });
+      return json({ columns: { state: { choices: [...STATES, ["7", "Cancelled"]].map(([value, label], i) => ({ value, label, sequence: i })) } } });
     }
     // sys_choice can't be queried by ordinary users: refused, and ServiceNow then shows messages on the next page
     if (p === "/api/now/table/sys_choice") {

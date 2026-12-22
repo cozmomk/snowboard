@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.71.0";
+  const VERSION = "3.72.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -109,10 +109,19 @@
   };
   // One feature failing must not stop the others: each runs on its own, and a failure is reported once
   const FEATURE_NAMES = { boardCards: "Board cards (badges, icons, card styles)", boardTotals: "Point totals, sprint total and capacity rings",
-    plan: "The planning queue", processForm: "Story form helpers", copyStep: "The rollover steps", toggle: "The Sprint Plan Mode button" };
+    plan: "The planning queue", cardView: "The story view", processForm: "Story form helpers", copyStep: "The rollover steps", toggle: "The Sprint Plan Mode button" };
+  // A part that keeps failing (5 passes in a row) is switched off until the page reloads, and what it
+  // drew is taken away, so that ServiceNow's own page shows instead of a half-drawn one
+  const failures = {}, partsOff = new Set(), CLEANUPS = {};   // CLEANUPS: part -> how to remove what it drew
   const safely = (name, fn) => {
-    try { fn(); } catch (err) {
+    if (partsOff.has(name)) return;
+    try { fn(); failures[name] = 0; } catch (err) {
+      failures[name] = (failures[name] || 0) + 1;
       warnOnce(`crash-${name}`, `${FEATURE_NAMES[name] || name} stopped working: ${err && err.message}. The rest keeps running`);
+      if (failures[name] < 5) return;
+      partsOff.add(name);
+      try { if (CLEANUPS[name]) CLEANUPS[name](); } catch {}
+      warnOnce(`off-${name}`, `${FEATURE_NAMES[name] || name} kept failing, so this part is off until the page is reloaded; ServiceNow's own page is unchanged`);
     }
   };
 
@@ -1165,6 +1174,73 @@
     box.append(head, details);
     return box;
   };
+  // ---- ⚙ > Check this page ---------------------------------------------------------
+  // For after a ServiceNow upgrade: which of the page parts and fields the script needs are still
+  // there. Runs only when clicked. Every frame answers for itself; the result has names and counts
+  // only, no story data, so it can be sent to whoever fixes the script.
+  const CHECK_EVENT = "sn-spm-check";
+  const pageParts = () => {
+    const n = (sel) => document.querySelectorAll(sel).length, out = [];
+    const part = (name, count, use) => out.push({ name, ok: !!count, count: Number(count), use });
+    if (isBoardFrame()) {
+      const cards = n("li.vtb-card");
+      part("Cards (li.vtb-card)", cards, "everything on the board");
+      if (cards || findCards().length) {
+        part("Story numbers on the cards", findCards().length, "badges, totals, planning");
+        part("Number links (a.open-record-button)", n("li.vtb-card :is(a.sn-card-component-detail, a.open-record-button)"), "totals, ⇥");
+        part("Card titles", n("li.vtb-card .vtb-card-header-wrapper"), "card styles");
+        part("Card footers", n("li.vtb-card .vtb-card-component-meta-wrapper"), "card styles");
+      }
+      part("Column headers", n("li.v-lane-header-item"), "column totals");
+      const modal = openCardView();
+      if (modal) for (const [name, sel, use] of [["Story view: number", ".modal-header .modal-title a", "all of the story view"], ["Story view: description", ".vtb-card-details-description", "Summary tab"],
+        ["Story view: activity", ".sn-stream", "tabs and dots"], ["Story view: side panel", ".sn-aside-wrapper", "story details"]]) part(name, modal.querySelectorAll(sel).length, use);
+    }
+    if (onStoryForm()) {
+      part("Story form: number", storyNumber() ? 1 : 0, "rollover");
+      part("Story form: Update button", updateButton() ? 1 : 0, "rollover");
+      part("Story form: Copy Story link", findCopyLink() ? 1 : 0, "rollover (not offered on every story)");
+    }
+    return out;
+  };
+  const answerCheck = (e) => { try { const parts = pageParts(); if (parts.length) e.detail.push(...parts); } catch (err) { e.detail.push({ name: `Check in ${location.pathname}: ${err.message}`, ok: false, count: 0, use: "" }); } };
+  try {
+    const top = window.top;
+    top.addEventListener(CHECK_EVENT, answerCheck);
+    window.addEventListener("pagehide", () => { try { top.removeEventListener(CHECK_EVENT, answerCheck); } catch {} });
+  } catch {}
+  const checkFields = async (table, fields, use) => {
+    try {
+      const row = ((await api(`/api/now/table/${table}?sysparm_limit=1&sysparm_exclude_reference_link=true`)) || [])[0];
+      if (!row) return { name: `Table ${table}: no record to look at`, ok: false, count: 0, use };
+      const gone = fields.filter((f) => !(f in row));
+      return { name: gone.length ? `Table ${table}: missing ${gone.join(", ")}` : `Table ${table}`, ok: !gone.length, count: fields.length - gone.length, use };
+    } catch (err) { return { name: `Table ${table}: ${(/HTTP \d+/.exec(err.message) || ["couldn't be read"])[0]}`, ok: false, count: 0, use }; }
+  };
+  const checkPage = async (panel) => {
+    panel.querySelector(".spm-check")?.remove();
+    const box = el("div", "", `margin:8px 12px;border:1px solid ${C.line};border-radius:4px;padding:8px 12px;font-size:13px;line-height:1.35`);
+    box.className = "spm-check"; box.setAttribute("role", "status");
+    box.textContent = "Checking…";
+    panel.querySelector("[role=tablist]").before(box);
+    panel.scrollTop = 0;
+    const page = [];
+    window.dispatchEvent(new CustomEvent(CHECK_EVENT, { detail: page }));
+    const list = [...page, ...await Promise.all([
+      checkFields(CFG.table, ["number", "short_description", "state", CFG.pointsField, CFG.sprintField, "assigned_to", "assignment_group", CFG.notesField, ...CFG.requiredFields], "all of the script"),
+      checkFields("rm_sprint", ["short_description", "start_date", "end_date", "state", "assignment_group"], "next sprint, planning")])];
+    const bad = list.filter((x) => !x.ok).length;
+    box.replaceChildren(el("b", bad ? `⚠ ${bad} of ${list.length} not found` : `✓ All ${list.length} found`));
+    if (!page.length) box.append(el("div", "No board or story the script knows is open here. Open one and check again. If one is open, it's a page the script doesn't know, such as a board in the newer Collaborative Work Management.", "margin-top:4px"));
+    for (const x of [...list].sort((a, b) => a.ok - b.ok)) box.append(el("div", `${x.ok ? "✓" : "⚠"} ${x.name}${x.ok || !x.use ? "" : `. Used for: ${x.use}`}`, `margin-top:4px;color:${x.ok ? C.muted : C.text}`));
+    const copy = smallButton("Copy result", () => {
+      const text = [`Sprint Plan Mode v${VERSION}, page check`, ...list.map((x) => `${x.ok ? "OK" : "MISSING"} ${x.name} (${x.count})`), ...(page.length ? [] : ["No known board or story on this page"]),
+        ...healthList().map((x) => `${x.level === "problem" ? "Problem" : "Note"}: ${x.msg}`)].join("\n");
+      (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => { copy.textContent = "Copied"; }, () => { window.prompt("Copy this result:", text); });
+    });
+    copy.style.marginTop = "8px";
+    box.append(copy);
+  };
   // In the header of ⚙: the whole script on or off
   const scriptSwitch = (note) => {
     const row = el("label", "", "display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;font-weight:600");
@@ -1232,7 +1308,12 @@
     help.href = "https://github.com/cozmomk/playground/tree/main/servicenow-sprint-plan-mode#readme";
     help.target = "_blank";
     help.rel = "noopener noreferrer";
-    foot.append(el("span", "Saved in this browser"), help);
+    const check = smallButton("Check this page", () => checkPage(panel));
+    check.className = "spm-check-btn";
+    check.title = "After a ServiceNow upgrade: checks that the parts and fields this script needs are still there";
+    check.style.cssText = `margin-left:auto;border:0;background:none;padding:0;color:${C.original};font-size:11px;cursor:pointer;text-decoration:underline`;
+    help.style.marginLeft = "12px";
+    foot.append(el("span", "Saved in this browser"), check, help);
     panel.append(foot);
     document.body.appendChild(panel);
     show(current);
@@ -1325,13 +1406,37 @@
   };
 
   // Table API call using the session token ServiceNow exposes as g_ck
+  // A read that keeps failing isn't sent again right away: after the second failure the same address
+  // waits 5 seconds, then twice as long each time, up to 5 minutes. Without this, a table that is
+  // gone or closed after an upgrade would be asked for again on every pass
+  const failedReads = {};   // address -> { n, until, error }
   const api = async (path) => {
-    const r = await fetch(path, {
-      credentials: "same-origin",
-      headers: { Accept: "application/json", "X-UserToken": W.g_ck || "" }
-    });
-    if (!r.ok) throw new Error(`HTTP ${r.status} for ${path}`);
-    return (await r.json()).result;
+    const was = failedReads[path];
+    if (was && Date.now() < was.until) throw new Error(was.error);
+    try {
+      const r = await fetch(path, {
+        credentials: "same-origin",
+        headers: { Accept: "application/json", "X-UserToken": W.g_ck || "" }
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status} for ${path}`);
+      const result = (await r.json()).result;
+      delete failedReads[path];
+      return result;
+    } catch (err) {
+      const n = (was ? was.n : 0) + 1;
+      failedReads[path] = { n, error: err.message, until: n < 2 ? 0 : Date.now() + Math.min(5000 * 2 ** (n - 2), 3e5) };
+      throw err;
+    }
+  };
+  // ServiceNow ignores a search condition on a field that doesn't exist and answers with other records
+  // (checked on a live instance), so sprints found by date and team are checked before one is used
+  const sprintsAfter = (rows, start, group) => {
+    const list = rows || [];
+    if (list.some((r) => !("start_date" in r) || (group && !("assignment_group" in r)))) {
+      warnOnce("sprint-fields", "The sprint table (rm_sprint) no longer has the start date or assignment group the script goes by, so it doesn't suggest a next sprint; pick the sprint yourself");
+      return [];
+    }
+    return list.filter((r) => String(uvVal(r.start_date)) > start && (!group || uvVal(r.assignment_group) === group));
   };
 
   // "BA 2026-12-14" -> "BA 2026-12-28"
@@ -1355,13 +1460,14 @@
         let q = `start_date>${cur.start_date}^ORDERBYstart_date`;
         if (cur.assignment_group) q = `assignment_group=${cur.assignment_group}^` + q;
         const next = await api(`/api/now/table/rm_sprint?sysparm_query=${encodeURIComponent(q)}&sysparm_limit=1&sysparm_fields=${F}&sysparm_exclude_reference_link=true`);
-        if (next && next[0]) return { id: next[0].sys_id, name: next[0].short_description, from: curName };
+        const hits = sprintsAfter(next, cur.start_date, cur.assignment_group);
+        if (hits[0]) return { id: hits[0].sys_id, name: hits[0].short_description, from: curName };
       }
     }
     const guess = nameplus14(curName);
     if (guess) {
       const hit = await api(`/api/now/table/rm_sprint?sysparm_query=${encodeURIComponent("short_description=" + guess)}&sysparm_limit=1&sysparm_fields=${F}`);
-      if (hit && hit[0]) return { id: hit[0].sys_id, name: hit[0].short_description, from: curName };
+      if (hit && hit[0] && hit[0].short_description === guess) return { id: hit[0].sys_id, name: hit[0].short_description, from: curName };
     }
     return null;
   };
@@ -1948,7 +2054,15 @@
     });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     for (const p of Object.values(progInfo)) p.at = 0;   // the Summary's points and counts: read again
-    return r.json().then((j) => j.result, () => null);
+    const saved = await r.json().then((j) => j.result, () => null);
+    // ServiceNow answers "OK" to a field it doesn't have, without saving it. The answer is the whole
+    // story, so a field missing from it wasn't saved
+    const lost = saved && saved.sys_id ? Object.keys(body).filter((f) => !(f in saved)) : [];
+    if (lost.length) {
+      warnOnce(`unsaved-${lost.join()}`, `ServiceNow didn't confirm saving ${lost.map((f) => `"${f}"`).join(", ")}: the field may have been renamed or removed, or you can't see it`);
+      throw Object.assign(new Error(`ServiceNow didn't confirm ${lost.join(", ")}`), { lost, saved });
+    }
+    return saved;
   };
   const saveNote = async (num) => {
     if (!hasPending()) return true;
@@ -2198,6 +2312,7 @@
   // The ⇥ icon opens the card and starts Copy Story there (not shown on Complete/Closed/Cancelled).
   const KEY_AUTOCOPY = "sn_spm_autocopy";   // { num, ts }: copy this story when its form opens
   const cardInfo = {};                       // number -> { id, points, state, stateLabel }
+  const askedAt = {};                        // number -> when it was last asked for (some can't be read)
   let cardFetchAt = 0, cardFetching = false;
   const NUM_RE = /^STRY\d{5,}$/;
 
@@ -2234,6 +2349,7 @@
     if (cardFetching || !nums.length) return;
     cardFetching = true;
     cardFetchAt = Date.now();
+    for (const n of nums) askedAt[n] = cardFetchAt;
     const extra = cardFields().map((m) => m.field).join(",");
     const chunks = [];
     for (let k = 0; k < nums.length; k += 150) chunks.push(nums.slice(k, k + 150));
@@ -2402,14 +2518,18 @@
     // the fields to check changed (⚙ in the top frame): read the stories again with the new list
     const sig = cardFields().map((m) => m.field).join(",");
     if (sig !== cardFieldsSig) {
-      if (cardFieldsSig !== null) { for (const k of Object.keys(cardInfo)) delete cardInfo[k]; absentFields.clear(); cardFetchAt = 0; }
+      if (cardFieldsSig !== null) { for (const o of [cardInfo, askedAt]) for (const k of Object.keys(o)) delete o[k]; absentFields.clear(); cardFetchAt = 0; }
       cardFieldsSig = sig;
     }
     const cards = findCards();
+    if (!cards.length && document.querySelector("li.vtb-card")) {
+      noteOnce("no-numbers", "No story numbers (STRY…) found on this board's cards, so nothing is added to them. If this is a story board, its cards have changed: use Check this page in ⚙ and send the result");
+    }
     if (cards.length && !cards.some((c) => c.card.matches("li.vtb-card"))) {
       warnOnce("cards", "Board cards aren't li.vtb-card any more; badges, icons and subheaders may be placed wrongly");
     }
-    const unknown = cards.map((c) => c.num).filter((n) => !cardInfo[n]);
+    // One that didn't come back (deleted, or not yours to read) is asked for again with the rest, not on every pass
+    const unknown = cards.map((c) => c.num).filter((n) => !cardInfo[n] && !(Date.now() - askedAt[n] < 20000));
     if (unknown.length && !cardFetching) fetchCardInfo([...new Set(unknown)]);
     else if (Date.now() - cardFetchAt > 20000 && cards.length) fetchCardInfo([...new Set(cards.map((c) => c.num))]);
     for (const { num, leaf, card } of cards) {
@@ -2471,6 +2591,12 @@
       if (unread.length) fetchChecklists(unread);
       else if (withList.length && Date.now() - checksAt > 60000) fetchChecklists(withList);
     }
+  };
+
+  CLEANUPS.boardCards = () => {
+    document.querySelectorAll(".spm-sketch").forEach(unsketch);
+    document.querySelectorAll(".spm-card-tools, .spm-card-sub, .spm-roll").forEach((n) => n.remove());
+    document.querySelectorAll(".spm-wrap-title, .spm-wrap-note, .spm-flat-ages").forEach((n) => n.classList.remove("spm-wrap-title", "spm-wrap-note", "spm-flat-ages"));
   };
 
   // Missing-field icons (fields marked "not needed" for this story are left out)
@@ -4389,8 +4515,22 @@
     modal.querySelectorAll(".spm-cv-more").forEach((e) => e.remove());
     modal.querySelectorAll(".sn-stream").forEach((s) => noteHint(s, ""));
   };
+  // The board keeps a closed card view in the page, so only an open one counts
+  const openCardView = () => document.querySelector(".vtb-card-details-modal.in, .vtb-card-details-modal[style*='block']");
+  // Back to the board's own card view
+  const cardViewOff = (modal) => {
+    modal.querySelectorAll(".spm-cv-facts, .spm-cv-tabs, .spm-cv-empty, .spm-cv-relpanel, .spm-cv-sum, .spm-uv-side, .spm-uv-panels, .spm-uv-crit, .spm-uv-ttl").forEach((n) => n.remove());
+    summaryOff(modal);
+    modal.classList.remove("spm-uv-on", "spm-uv-titled", "spm-uv-native", "spm-cv-tabbed", "spm-cv-story");
+    modal.querySelectorAll(".sn-stream").forEach((st) => st.classList.remove("spm-cv-notes", "spm-cv-changes", "spm-cv-rel"));
+  };
+  CLEANUPS.cardView = () => document.querySelectorAll(".vtb-card-details-modal").forEach((m) => {
+    m.classList.remove("spm-cv-on");   // first: this alone brings the board's own view back
+    m.querySelectorAll(".spm-cv-mode").forEach((n) => n.remove());
+    cardViewOff(m);
+  });
   const cardView = () => {
-    const modal = document.querySelector(".vtb-card-details-modal.in, .vtb-card-details-modal[style*='block']");
+    const modal = openCardView();
     document.querySelectorAll(".spm-cv-facts, .spm-cv-tabs, .spm-cv-empty").forEach((n) => { if (!modal || !modal.contains(n)) n.remove(); });
     if (!modal) { if (cvNotesFor && cvNotesFor.seen) cvNotesFor = null; return; }
     // All fields / Board card: a switch in the top bar, both views named, beside the board's arrows
@@ -4408,13 +4548,7 @@
       sw.querySelectorAll("button").forEach((b) => { const v = String(b.dataset.on === String(on)); if (b.getAttribute("aria-pressed") !== v) b.setAttribute("aria-pressed", v); });
     }
     modal.classList.toggle("spm-cv-on", on);
-    if (!on) {
-      modal.querySelectorAll(".spm-cv-facts, .spm-cv-tabs, .spm-cv-empty, .spm-cv-relpanel, .spm-cv-sum, .spm-uv-side, .spm-uv-panels, .spm-uv-crit, .spm-uv-ttl").forEach((n) => n.remove());
-      summaryOff(modal);
-      modal.classList.remove("spm-uv-on", "spm-uv-titled", "spm-uv-native", "spm-cv-tabbed", "spm-cv-story");
-      modal.querySelectorAll(".sn-stream").forEach((st) => st.classList.remove("spm-cv-notes", "spm-cv-changes", "spm-cv-rel"));
-      return;
-    }
+    if (!on) { cardViewOff(modal); return; }
     const link = modal.querySelector("header .modal-title a, .modal-header .modal-title a");
     const num = link ? link.textContent.trim() : "";
     if (!NUM_RE.test(num)) { if (link) warnOnce("cv-number", "The card view's header doesn't show the story number; the key facts strip is left off"); }
@@ -5422,9 +5556,14 @@
     }
     return title;
   };
+  const removeTotals = () => { document.querySelectorAll(".spm-total, .spm-sprint-total").forEach((n) => n.remove()); clearRings(); };
+  CLEANUPS.boardTotals = removeTotals;
   const boardTotals = () => {
     if (!CFG.boardTotals || !document.body || !isBoardFrame()) return;
-    if (!settings().totals) { document.querySelectorAll(".spm-total, .spm-sprint-total").forEach((n) => n.remove()); clearRings(); return; }
+    if (!settings().totals) { removeTotals(); return; }
+    // Not one card's story could be read (refused, or the cards have changed): no total rather than a wrong 0
+    const known = [...document.querySelectorAll("li.vtb-card")];
+    if (!known.some(infoOf)) { removeTotals(); return; }
     const swimlanes = [...document.querySelectorAll("li.swim-lane-li")];
     const headers = [...document.querySelectorAll("li.v-lane-header-item")];
     if (!headers.length && document.querySelector("li.vtb-card")) warnOnce("columns", "Column headers (li.v-lane-header-item) not found; column totals skipped");
@@ -6045,8 +6184,8 @@
   const planLoadNext = async (s) => {
     if (!s || !s.startRaw) return [];
     const q = `${/^\w+$/.test(s.group) ? `assignment_group=${s.group}^` : ""}start_date>${s.startRaw}^ORDERBYstart_date`;
-    const rows = await api(`/api/now/table/rm_sprint?sysparm_query=${encodeURIComponent(q)}&sysparm_fields=sys_id,short_description&sysparm_limit=12`);
-    return (rows || []).map((r) => ({ id: r.sys_id, name: r.short_description }));
+    const rows = await api(`/api/now/table/rm_sprint?sysparm_query=${encodeURIComponent(q)}&sysparm_fields=sys_id,short_description,start_date,assignment_group&sysparm_exclude_reference_link=true&sysparm_limit=12`);
+    return sprintsAfter(rows, s.startRaw, /^\w+$/.test(s.group) ? s.group : "").map((r) => ({ id: r.sys_id, name: r.short_description }));
   };
   // links: also what its linked records are called, for the fields' names and hovers (nice to have: a refusal shows ServiceNow's own display value)
   const planLoadRec = async (num, links) => {
@@ -6158,6 +6297,11 @@
     return s ? s.name : "no sprint";
   };
   const planWhat = (r) => [r.moved ? `→ ${r.to}` : "", r.state].filter(Boolean).join(", ") || "updated";
+  // Saved except for some fields: remember a comment that did go through, so it isn't posted twice
+  const planLost = (d, body, err) => {
+    if (body[CFG.notesField] && !err.lost.includes(CFG.notesField)) d.noted = true;
+    d.dirty = true;
+  };
   const planSubmit = async () => {
     const num = planCurrent(), d = plan.drafts[num];
     if (!num || !d || plan.busy || plan.results[num]) return;
@@ -6187,6 +6331,7 @@
         if (Object.keys(first).length) {
           step("Saving your update…");
           try { await apiPatch(plan.info[num].id, first); } catch (err) {
+            if (err.lost) { planLost(d, first, err); say(`${err.message}, so the work wasn't recorded and this story hasn't moved. What else you changed is saved.`, true); return; }
             say(http(err) ? `Your update couldn't be saved (${err.message}), so nothing changed.` : "The connection dropped while your update was being saved. Submit again: the story is checked first.", true);
             return;
           }
@@ -6215,6 +6360,7 @@
           d.copyTried = true;
           if (!was || was.state !== d.copy.state) d.made.state = ((await apiPatch(d.made.sys_id, planCopyBody(d, rec))) || {}).state;
         } catch (err) {
+          if (err.lost) { say(`ServiceNow made the copy ${d.made.number}, but ${err.message.replace("ServiceNow ", "it ")} on it. Check that copy. This story hasn't moved; submit again to move it.`, true); return; }
           say(`ServiceNow made the copy ${d.made.number}, but it couldn't be completed (${http(err) ? err.message : "the connection dropped"}), so it may still be a draft. This story hasn't moved. Submit again to finish: no second copy is made.`, true);
           return;
         }
@@ -6226,6 +6372,7 @@
       if (split) step(`Moving this story to ${planSprintName(d.orig.sprint)}…`);
       const changes = planChanges(d, rec);
       try { if (Object.keys(changes).length) await apiPatch(plan.info[num].id, changes); } catch (err) {
+        if (err.lost) { planLost(d, changes, err); say(`${err.message}. The rest is saved${d.made ? `, and the completed work is ${d.made.number}` : ""}. Open the story to check it before you go on.`, true); return; }
         say(d.made ? `The completed work is saved as ${d.made.number}, but this story wasn't changed (${err.message}). Submit again to retry this story only; nothing is recorded twice.`
           : http(err) ? `Not saved (${err.message}). ${began ? "Nothing else changed." : "Nothing changed."}` : "The connection dropped while saving. Submit again: the story is checked first.", true);
         return;

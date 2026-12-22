@@ -77,8 +77,9 @@ Say what happened to the story (delivered part, no progress, finished or cancell
 7. [Troubleshooting](#troubleshooting)
 8. [Development](#development)
 9. [Different board setups](#different-board-setups)
-10. [Known limitations](#known-limitations)
-11. [Version history](#version-history)
+10. [When ServiceNow changes](#when-servicenow-changes)
+11. [Known limitations](#known-limitations)
+12. [Version history](#version-history)
 
 ---
 
@@ -308,7 +309,7 @@ Verified against the v3.71.0 code; line numbers refer to `content.js`.
   cd tests && npm install && npx playwright install chromium && npm test
   ```
 
-  The tests cover: the planning queue, no copy without a click, the side-by-side rollover, reopening a half-finished rollover, deleting a copy, board cards (badges, icons, subheaders, ⇥ on hover), the warnings when the board's layout changes, the `ng-click` check, the settings sections, the sketch card layout, its checklist boxes, its label tabs, the last-work-note tooltip (including the fallback to the story's Work notes), clicks and single tooltips in the footer, the quiet style (top line, Project folder, no duplicates over time), the metric rail, the Card style setting (including carrying over older settings), column totals on boards without swimlanes, the sprint total, the title tooltip with the Description, the work-note ladder, the quiet note line, wrapping, writing a note on the card, the story view's tabs and status dots, its Summary tab, and making a new enhancement from a search. `npm test -- 05` runs only matching files. `SPM_SCRIPT=path/to/old.js npm test` runs the suite against another build. Run against v2.1, it catches the copy loop that version had.
+  The tests cover: the planning queue, no copy without a click, the side-by-side rollover, reopening a half-finished rollover, deleting a copy, board cards (badges, icons, subheaders, ⇥ on hover), the warnings when the board's layout changes, the `ng-click` check, the settings sections, the sketch card layout, its checklist boxes, its label tabs, the last-work-note tooltip (including the fallback to the story's Work notes), clicks and single tooltips in the footer, the quiet style (top line, Project folder, no duplicates over time), the metric rail, the Card style setting (including carrying over older settings), column totals on boards without swimlanes, the sprint total, the title tooltip with the Description, the work-note ladder, the quiet note line, wrapping, writing a note on the card, the story view's tabs and status dots, its Summary tab, making a new enhancement from a search, and the fallbacks for when ServiceNow changes. `npm test -- 05` runs only matching files. `SPM_SCRIPT=path/to/old.js npm test` runs the suite against another build. Run against v2.1, it catches the copy loop that version had.
 - **Design standards:** anything new the script draws follows these.
   - **Text:** four sizes only. 11px for labels and chips, 13px for secondary text, 14px for titles and body, 20px for a card's points and the story view's title. The font is the board's own.
   - **Bold:** 600 for labels, chips and buttons, 700 for numbers and headings, set with `font-weight` only. Never name a bold font family: ServiceNow's classic pages keep the bold weights in separate families, and `realBold` in `content.js` joins them to `SourceSansPro`, so plain `font-weight` shows the real bold.
@@ -335,6 +336,29 @@ The script reads the board's layout and the stories' own data, so it adapts to m
 
 ---
 
+## When ServiceNow changes
+
+**What to expect.** Agile Development 2.0 is ServiceNow's existing Agile product: stories in `rm_story`, sprints in `rm_sprint`, each sprint belonging to one team. This script is built on those tables and on Visual Task Boards. ServiceNow is retiring Agile 2.0 in favour of **Collaborative Work Management** (CWM): no new customers since April 2026, end of support in 2030 or later ([ServiceNow's overview](https://www.servicenow.com/community/cwm-articles/start-here-agile-2-0-end-of-support-and-collaborative-work/ta-p/3533752)). Checked in December 2026.
+
+| In CWM ([migration guide](https://www.servicenow.com/community/cwm-articles/migration-guide-for-team-level-agile-from-agile-development-2-0/ta-p/3508312)) | For this script |
+| --- | --- |
+| Stories and scrum tasks stay in the same tables | Reading and saving story fields should keep working |
+| Sprints move to a new table, without their history | Next sprint, planning queue, sprint total and capacity need changes |
+| Boards are a new page with its own Sprint Planning and Kanban views | Cards, totals, story view and rollover don't show there; they'd have to be rebuilt |
+| Theme and Release are hidden by default | Theme may be empty on many stories: it can be switched off in ⚙ > Cards > Flag when empty |
+
+**What the script does when something breaks**
+
+- Each part runs on its own. One that fails five times in a row is switched off until the page reloads, and what it drew on the board or the story view is removed.
+- A read that keeps failing waits 5 seconds, then twice as long each time, up to 5 minutes. It picks up by itself when the read works again.
+- When none of the board's stories can be read, there are no totals, rather than a wrong 0.
+- When a story field is saved, the script checks that ServiceNow's answer includes that field, and says so when it doesn't. (ServiceNow can accept a field it no longer has without saving it.)
+- ServiceNow ignores a search condition on a field that doesn't exist and returns other records. Next sprints are only offered when their start date and team can be checked.
+
+**After an upgrade:** open a board, then ⚙ > **Check this page**. It lists what is missing and what that affects. **Copy result** has names and counts only, no story data. Try it on a test instance before production is upgraded. To get plain ServiceNow back at once, turn off **Script on** in ⚙.
+
+---
+
 ## Known limitations
 
 - **Depends on ServiceNow's page structure** (class names such as `li.vtb-card`, `div.modal-dialog` and `vtb-card-component_meta_last`) and on internals (`openClassicFormDialog` via the number link's `ng-click`, and jQuery's event data). A ServiceNow upgrade can break parts of it; most parts then simply don't show.
@@ -349,6 +373,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.72.0 | Ready for ServiceNow changes: **Check this page** in ⚙ lists which page parts and fields the script needs are still there. A part that keeps failing switches itself off and leaves ServiceNow's own page; a refused read waits longer each time instead of being sent twice a second; no totals when no story could be read, instead of a wrong 0; a save ServiceNow didn't confirm is no longer shown as saved; a sprint is only suggested when its dates and team could be checked. See [When ServiceNow changes](#when-servicenow-changes) |
 | 3.71.0 | **+ New enhancement**: when a search doesn't find the enhancement, in the story view or the planning queue, it opens ServiceNow's own form over the page with your text as the short description; once saved, the field has it. On the story form (both sides of a rollover) it is under an empty Enhancement. Every linked field's list now ends with **Search in ServiceNow…**, the instance's own search window |
 | 3.70.0 | Planning queue: a bar at the top shows the points still active in the closing sprint, and fills as you submit |
 | 3.69.0 | Planning queue: linked fields (Enhancement, Project, Product and the others) open their list on a click, in full view, and searching no longer needs the box emptied first. A box left empty gets its value back. **Undo** on each changed field, and **Undo changes** for the whole story. Product searches, here and in the story view, list applications before software inventory entries |

@@ -28,8 +28,12 @@ module.exports = async (check) => {
       const left = (sel) => { const e = modal.querySelector(sel); return e ? Math.round(e.getBoundingClientRect().left) : null; };
       const desc = modal.querySelector(".vtb-card-details-description .sn-focus-textarea-value span") || modal.querySelector(".vtb-card-details-description");
       return { sizes: [...sizes].sort((a, b) => a - b), bad: bad.slice(0, 10), lefts: { desc: Math.round(desc.getBoundingClientRect().left), crit: left(".spm-uv-crit .spm-uv-gh"),
-        tabs: left(".spm-cv-tabs .spm-cv-tab"), box: left(".sn-stream-textarea-container"), note: left("li.h-card") } };
+        tabs: left(".spm-cv-tabs .spm-cv-tab") } };
     });
+    await b.click(".spm-cv-tab[data-k='notes']");   // the note box and the notes show on their own tab
+    await h.wait(300);
+    Object.assign(m.lefts, await b.evaluate(() => { const left = (sel) => Math.round(document.querySelector(`.vtb-card-details-modal ${sel}`).getBoundingClientRect().left);
+      return { box: left(".sn-stream-textarea-container"), note: left("li.h-card") }; }));
     check("text in the restyled view only at 11, 13, 14 or 20px", m.bad.length === 0, m);
     const ls = Object.values(m.lefts);
     check("the main column's blocks start at one left edge (one gutter)", ls.every((x) => x !== null && Math.abs(x - ls[0]) <= 1), m.lefts);

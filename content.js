@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.61.0";
+  const VERSION = "3.62.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -222,7 +222,7 @@
     { section: "view", key: "cvOn", label: "Restyle the card view", hint: "Off: the board's own card view, as ServiceNow shows it (also from the All fields / Board card switch in the card view's top bar)", def: true },
     { section: "view", key: "cvFacts", label: "Key facts strip", hint: "Under the card view's header: state and time in this step, points and share of the sprint, assignee, sprint (click to change it), checklist (click to go to it) and project", def: true },
     { section: "view", key: "cvDetails", label: "Story details in the card view", hint: "Every field from the card view and the story form in one place: Status, People, Planning, Classification and Acceptance criteria, each editable in place (one save per field)", def: true },
-    { section: "view", key: "cvSplit", label: "Work notes apart from field changes", hint: "The card view's activity shows work notes; field changes are one click away (Notes / Field changes)", def: true },
+    { section: "view", key: "cvSplit", label: "Story tabs", hint: "Description & criteria, Work notes, Field changes and Related, one at a time, with a dot on a tab that needs a look. Off: the description above one mixed activity list", def: true },
     { section: "cards", key: "checklists", label: "Checklists", hint: "Quiet and Metric rail: the checklist bar and its drawer, and the add-checklist icon. Off for teams that don't use checklists (nothing is read from checklists then)", def: true },
     { section: "cards", key: "projectOnCards", label: "Project on cards", hint: "The project's name under the Enhancement, on cards that have one", def: true },
     { section: "cards", key: "missing", label: "Missing-field icons", hint: "A red letter on cards where one of the fields below is empty", def: true },
@@ -478,13 +478,17 @@
       .spm-cv-tab[aria-pressed="true"]{color:inherit;font-weight:600;border-bottom-color:var(--spm-cv-accent, rgb(var(--spm-info)))}
       .spm-cv-tab .spm-cv-count{font-size:11px;font-weight:400;color:color-mix(in srgb, currentColor 55%, transparent);font-variant-numeric:tabular-nums}
       .spm-cv-tab:focus-visible{outline:2px solid #278efc;outline-offset:2px}
-      .spm-cv-empty{flex:0 0 100%;order:9;font-size:13px;color:color-mix(in srgb, currentColor 55%, transparent);padding:14px 0 4px;margin-bottom:-1px;
-        border-top:1px solid transparent;background:var(--spm-cv-bg, transparent)}
-      .spm-cv-tabs:has(.spm-cv-empty:not([hidden])){border-bottom-color:transparent}
-      .spm-cv-tabs:has(.spm-cv-empty:not([hidden])) .spm-cv-tab{border-bottom-width:2px}
+      .spm-cv-tab{position:relative}.spm-cv-tab[hidden],.spm-cv-tab .spm-cv-count:empty{display:none}
+      /* Status dot: the one marker for "this tab needs a look" or "all good", on the tab's top-right
+         corner. Three tones only (crit, warn, ok), always with the reason in words (tooltip, screen readers) */
+      .spm-dot{--spm-dot:var(--spm-crit);position:absolute;top:3px;right:-8px;width:8px;height:8px;border-radius:50%;background:rgb(var(--spm-dot));
+        box-shadow:inset 0 0 0 1px color-mix(in srgb, rgb(var(--spm-dot)) 70%, #000)}
+      .spm-dot[data-tone="warn"]{--spm-dot:var(--spm-warn)}.spm-dot[data-tone="ok"]{--spm-dot:var(--now-color_alert--positive-2, 46, 125, 50)}
+      .spm-cv-empty{font-size:13px;color:color-mix(in srgb, currentColor 55%, transparent);padding:4px 0}
+      .vtb-card-details-modal.spm-cv-tabbed:not(.spm-cv-story) :is(.vtb-card-details-description,.spm-uv-crit),
+        .vtb-card-details-modal.spm-cv-tabbed.spm-cv-story :is(.vtb-card-details-stream,.sn-stream){display:none !important}
       .sn-stream.spm-cv-rel li.h-card{display:none !important}
       .sn-stream:is(.spm-cv-changes,.spm-cv-rel) > :is(.record-inputs,.record-inputs-pad){display:none !important}
-      .sn-stream > .spm-cv-tabs{margin-top:12px}
       .spm-cv-relpanel{font-size:13px;margin-bottom:12px}
       .spm-cv-relhead{display:flex;align-items:baseline;gap:10px;font-size:13px;color:color-mix(in srgb, currentColor 58%, transparent);margin:2px 0 8px}
       .spm-cv-relhead > span:first-child{flex:1}
@@ -635,12 +639,14 @@
       .spm-cv-on .vtb-card-details-description :is(textarea,.sn-focus-textarea-value){width:calc(100% + 12px) !important;max-width:none;box-sizing:border-box;padding-left:5px !important;padding-right:5px !important;margin-left:-6px !important;margin-right:-6px !important}
       .spm-cv-on .vtb-card-details-description::before{margin:0 0 6px !important}
       .spm-cv-on .spm-uv-crit{margin:16px var(--spm-gut) 4px !important}.spm-cv-on .spm-uv-crit .spm-uv-gh{padding:0 0 6px !important}
-      .spm-cv-on .sn-stream > .spm-cv-tabs{margin:16px var(--spm-gut) 12px !important}
+      .spm-cv-on .spm-cv-tabs{margin:12px var(--spm-gut) 0 !important}
+      .spm-cv-on.spm-cv-tabbed .sn-stream{padding-top:16px}
+      .spm-cv-on.spm-cv-tabbed .sn-stream > .record-inputs{margin-top:0 !important}
       .spm-cv-on .sn-stream > .spm-cv-relpanel{margin:0 var(--spm-gut) 16px !important}
       .spm-cv-on .sn-stream > .record-inputs{padding:0 var(--spm-gut) 12px !important}
       .spm-cv-on .sn-stream > .record-inputs .comment-box{padding:0 !important;margin:0 !important}
       .spm-cv-on .sn-stream ul.h-card-wrapper{padding:0 var(--spm-gut) !important;margin:0 !important}
-      .spm-cv-on .spm-cv-empty{padding:4px 0 0 !important}
+      .spm-cv-on .spm-cv-empty{padding:0 var(--spm-gut) 12px !important}
       /* the board's clearfix would count as flex items and add the row's gap at both ends */
       .spm-cv-on .record-inputs .comment-box::before,.spm-cv-on .record-inputs .comment-box::after{display:none !important}
       .spm-cv-on .modal-header{padding-left:var(--spm-gut) !important;padding-right:var(--spm-gut) !important}
@@ -935,7 +941,7 @@
   // ---- ⚙ Settings panel ---------------------------------------------------------
   // Three tabs by where things show up (Cards, Totals, Rollover), one line per option with a
   // switch, explanations in ⓘ tooltips, dependent options inline, and problems as one banner.
-  const SHORT = { points: "Points", sizeBar: "Story size bar", enhTitle: "Enhancement line", projectOnCards: "Project line", checklists: "Checklists", cvOn: "Restyle the card view", cvFacts: "Key facts strip", cvDetails: "Story details", cvSplit: "Work notes apart from field changes",
+  const SHORT = { points: "Points", sizeBar: "Story size bar", enhTitle: "Enhancement line", projectOnCards: "Project line", checklists: "Checklists", cvOn: "Restyle the card view", cvFacts: "Key facts strip", cvDetails: "Story details", cvSplit: "Story tabs",
     rollover: "⇥ Copy to next sprint", missing: "Flag when empty", wrapTitle: "Wrap long titles", wrapNote: "Wrap the note", ageColors: "Highlight overdue ages", totals: "Column and swimlane totals",
     sprintTotal: "Sprint total by the title", capacityRings: "Capacity rings on people",
     sideBySide: "Side-by-side copy and original", condensed: "Condensed story form" };
@@ -2828,7 +2834,7 @@
       icon.setAttribute("aria-label", `Write a work note on ${num}`);
       row.append(chip, text, icon);
       stopCardEvents(row);
-      const open = (e) => { e.preventDefault(); hideNoteTip(); openStoryView(card, leaf); };
+      const open = (e) => { e.preventDefault(); hideNoteTip(); cvNotesFor = { num, seen: false }; openStoryView(card, leaf); };
       row.addEventListener("click", open);
       row.addEventListener("keydown", (e) => { if (e.target === row && (e.key === "Enter" || e.key === " ")) open(e); });
       row.addEventListener("mouseenter", () => { if (noteInfo[info.id] && noteInfo[info.id].count) showNoteTip(row, num); });
@@ -3068,7 +3074,7 @@
   // (details, assignees, labels, attachments, checklist). The script only adds its own parts and
   // hides with a stylesheet; it never moves or removes the board's elements.
   //  - Key facts strip under the header (⚙ Card view > Key facts strip)
-  //  - Notes / Field changes above the activity (⚙ Card view > Work notes apart from field changes)
+  //  - Description & criteria / Work notes / Field changes / Related (⚙ Card view > Story tabs)
   // One story view: the card view the way a click on the card's title opens it (the board's own
   // click). With ⚙ Card view > Story details off, the story form instead, as before.
   const openStoryView = (card, leaf) => {
@@ -3599,7 +3605,38 @@
     g.classList.add("spm-uv-here");
     setTimeout(() => g.classList.remove("spm-uv-here"), 1600);
   };
-  let cvStream = "notes";   // which part of the activity shows: notes | changes | related (this page only)
+  let cvTab = "story";      // the open tab: story | notes | changes | related (kept from story to story, this page only)
+  let cvNotesFor = null;    // { num, seen }: a story opened from its card's note line: it opens on Work notes, whatever cvTab says
+  const plainText = (t) => String(t || "").replace(/\s+/g, " ").trim();
+  // Who tagged the user ("@First Last", as ServiceNow writes a mention) in a work note they haven't
+  // answered: no newer note of their own. entries: the activity's own list, newest first; nothing is read.
+  const unansweredTag = (entries) => {
+    const me = plainText((W.NOW && W.NOW.user_display_name) || (W.g_user && typeof W.g_user.getFullName === "function" && W.g_user.getFullName()));
+    if (!me) return null;
+    const tag = new RegExp(`@\\[?${me.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "iu");
+    for (const e of entries) {
+      const by = plainText(e.querySelector(".sn-card-component-createdby")?.textContent);
+      if (by.toLowerCase() === me.toLowerCase()) return null;
+      if (tag.test(plainText((e.querySelector(".sn-card-component_summary") || e).textContent))) return { by, when: plainText(e.querySelector(".date-calendar")?.textContent) };
+    }
+    return null;
+  };
+  // The dot on a tab: { tone: crit | warn | ok, head, line } or null for none
+  const storyDot = (info) => {
+    const f = info && settings().cvDetails !== false && (uvData[info.id] || {}).f;
+    const missing = f ? [["acceptance_criteria", "Acceptance criteria"]].filter(([k]) => (CFG.cardViewRequired || []).includes(k) && k in f && !htmlToText(uvVal(f[k]))) : [];
+    return missing.length ? { tone: "crit", head: "Required field missing", line: missing.map(([, label]) => label).join(", ") } : null;
+  };
+  const notesDot = (info, notes) => {
+    const tag = unansweredTag(notes);
+    if (tag) return { tone: "crit", head: "You were tagged", line: `${[tag.by, tag.when].filter(Boolean).join(", ")}. Clears when you add a note` };
+    const ni = info && noteInfo[info.id];
+    if (!ni) return null;   // not read yet, or not readable
+    const d = ni.count ? daysSince(ni.last) : null;
+    if (d !== null && d < CFG.nudgeNoteDays) return { tone: "ok", head: "Recent work note", line: d === 0 ? "Today" : `${d} day${d === 1 ? "" : "s"} ago` };
+    if (CFG.notesNotExpected.test(info.stateLabel || "")) return null;   // as on the cards: no nudge in these states
+    return { tone: "warn", head: `No work note in the last ${CFG.nudgeNoteDays} days`, line: d === null ? "None yet" : `The last was ${d} days ago` };
+  };
   // Related stories: the story's enhancement and epic, then up to CFG.relatedLimit other stories
   // under either, newest first (number, short description, state, assignee). Read when the tab is
   // opened, once per story until the page reloads.
@@ -3749,8 +3786,8 @@
   };
   const cardView = () => {
     const modal = document.querySelector(".vtb-card-details-modal.in, .vtb-card-details-modal[style*='block']");
-    document.querySelectorAll(".spm-cv-facts, .spm-cv-tabs").forEach((n) => { if (!modal || !modal.contains(n)) n.remove(); });
-    if (!modal) return;
+    document.querySelectorAll(".spm-cv-facts, .spm-cv-tabs, .spm-cv-empty").forEach((n) => { if (!modal || !modal.contains(n)) n.remove(); });
+    if (!modal) { if (cvNotesFor && cvNotesFor.seen) cvNotesFor = null; return; }
     // All fields / Board card: a switch in the top bar, both views named, beside the board's arrows
     const on = settings().cvOn !== false;
     const hdr = modal.querySelector(".modal-header");
@@ -3767,8 +3804,8 @@
     }
     modal.classList.toggle("spm-cv-on", on);
     if (!on) {
-      modal.querySelectorAll(".spm-cv-facts, .spm-cv-tabs, .spm-cv-relpanel, .spm-uv-side, .spm-uv-panels, .spm-uv-crit, .spm-uv-ttl").forEach((n) => n.remove());
-      modal.classList.remove("spm-uv-on", "spm-uv-titled", "spm-uv-native");
+      modal.querySelectorAll(".spm-cv-facts, .spm-cv-tabs, .spm-cv-empty, .spm-cv-relpanel, .spm-uv-side, .spm-uv-panels, .spm-uv-crit, .spm-uv-ttl").forEach((n) => n.remove());
+      modal.classList.remove("spm-uv-on", "spm-uv-titled", "spm-uv-native", "spm-cv-tabbed", "spm-cv-story");
       modal.querySelectorAll(".sn-stream").forEach((st) => st.classList.remove("spm-cv-notes", "spm-cv-changes", "spm-cv-rel"));
       return;
     }
@@ -3933,65 +3970,93 @@
         drawCriteria(crit, num, info);
       }
     }
-    // Work notes apart from field changes
+    // Tabs: description and acceptance criteria, work notes, field changes, related
     const stream = modal.querySelector(".vtb-card-details-stream .sn-stream, .sn-stream");
     let tabs = modal.querySelector(".spm-cv-tabs");
     if (!stream || settings().cvSplit === false) {
       tabs?.remove();
-      stream?.classList.remove("spm-cv-notes", "spm-cv-changes");
+      modal.querySelectorAll(".spm-cv-empty, .spm-cv-relpanel").forEach((n) => n.remove());
+      modal.classList.remove("spm-cv-tabbed", "spm-cv-story");
+      stream?.classList.remove("spm-cv-notes", "spm-cv-changes", "spm-cv-rel");
       return;
     }
     const entries = [...stream.querySelectorAll("li.h-card")];
-    const changes = entries.filter((e) => e.querySelector(".sn-card-component_records")).length, notes = entries.length - changes;
+    const noteEntries = entries.filter((e) => !e.querySelector(".sn-card-component_records"));
+    const notes = noteEntries.length, changes = entries.length - notes;
+    const desc = modal.querySelector(".vtb-card-details-description");
+    if (cvNotesFor && num) { if (cvNotesFor.num === num) cvNotesFor.seen = true; else cvNotesFor = null; }   // moved on to another story
+    const tab = cvNotesFor ? "notes" : cvTab === "story" && !desc ? "notes" : cvTab;
     if (!tabs) {
       tabs = mk(document, "div");
       tabs.className = "spm-ui spm-cv-tabs";
       tabs.setAttribute("role", "group");
-      tabs.setAttribute("aria-label", "Show in the activity");
-      for (const [k, label] of [["notes", "Work notes"], ["changes", "Field changes"], ["related", "Related"]]) {
-        const b = mk(document, "button"); b.type = "button"; b.className = "spm-cv-tab"; b.dataset.k = k; b.dataset.label = label;
+      tabs.setAttribute("aria-label", "Story");
+      for (const [k, label] of [["story", "Description & criteria"], ["notes", "Work notes"], ["changes", "Field changes"], ["related", "Related"]]) {
+        const b = mk(document, "button"); b.type = "button"; b.className = "spm-cv-tab"; b.dataset.k = k;
         b.append(mk(document, "span", label), Object.assign(mk(document, "span"), { className: "spm-cv-count" }));
-        b.addEventListener("click", (e) => { e.preventDefault(); cvStream = k; tabs.dataset.key = ""; cardView(); });
+        b.addEventListener("click", (e) => { e.preventDefault(); hideNoteTip(); cvTab = k; cvNotesFor = null; tabs.dataset.key = ""; cardView(); });
+        hoverTip(b, () => { if (b._spmDot) showListTip(b, b._spmDot.head, [b._spmDot.line]); });
         tabs.append(b);
       }
-      tabs.append(Object.assign(mk(document, "div"), { className: "spm-cv-empty", hidden: true }));
     }
-    // above the box to write a note in, which then shows on the Work notes tab only
-    if (stream.firstElementChild !== tabs) stream.prepend(tabs);
+    // above the description, which shows on its own tab; the box to write a note shows on Work notes only
+    if (desc ? tabs.nextElementSibling !== desc : stream.firstElementChild !== tabs) desc ? desc.before(tabs) : stream.prepend(tabs);
+    modal.classList.add("spm-cv-tabbed");
+    modal.classList.toggle("spm-cv-story", tab === "story");
+    let empty = stream.querySelector(".spm-cv-empty");
+    if (!empty) {
+      empty = Object.assign(mk(document, "div"), { className: "spm-ui spm-cv-empty", hidden: true });
+      const box = stream.querySelector(":scope > .record-inputs-pad") || stream.querySelector(":scope > .record-inputs");
+      box ? box.after(empty) : stream.prepend(empty);
+      tabs.dataset.key = "";
+    }
     // underlined in the colour of the side panel's own active tab (the page's theme)
     const active = modal.querySelector(".sn-navhub-btn.state-active");
     const accent = active ? getComputedStyle(active).color : "";
     if (accent && tabs.style.getPropertyValue("--spm-cv-accent") !== accent) tabs.style.setProperty("--spm-cv-accent", accent);
     if (accent && modal.style.getPropertyValue("--spm-cv-accent") !== accent) modal.style.setProperty("--spm-cv-accent", accent);   // the whole view (Post, links)
-    stream.classList.toggle("spm-cv-notes", cvStream === "notes");
-    stream.classList.toggle("spm-cv-changes", cvStream === "changes");
-    stream.classList.toggle("spm-cv-rel", cvStream === "related");
+    stream.classList.toggle("spm-cv-notes", tab === "notes");
+    stream.classList.toggle("spm-cv-changes", tab === "changes");
+    stream.classList.toggle("spm-cv-rel", tab === "related");
     // Related: other stories under the same enhancement or epic, read when the tab is opened
     const rel = info && info.id ? relatedInfo[info.id] : null;
-    if (cvStream === "related" && info && info.id && !rel) fetchRelated(info);
-    if (cvStream === "related" && info && info.id) fetchRelLists(info.id);
+    if (tab === "related" && info && info.id && !rel) fetchRelated(info);
+    if (tab === "related" && info && info.id) fetchRelLists(info.id);
     let panel = stream.querySelector(":scope > .spm-cv-relpanel");
-    if (cvStream !== "related") panel?.remove();
+    if (tab !== "related") panel?.remove();
     else {
       if (!panel) { panel = mk(document, "div"); panel.className = "spm-ui spm-cv-relpanel"; stopCardEvents(panel); }
-      if (panel.previousElementSibling !== tabs) tabs.after(panel);
+      if (!panel.isConnected) tabs.parentElement === stream ? tabs.after(panel) : stream.prepend(panel);
       if (accent && panel.style.getPropertyValue("--spm-cv-accent") !== accent) panel.style.setProperty("--spm-cv-accent", accent);
       drawRelated(panel, rel, info);
     }
     const rl = info && relLists[info.id];
     const listCount = rl ? REL_LISTS.reduce((n, l) => n + (Array.isArray(rl[l.key]) ? rl[l.key].length : 0), 0) : 0;
     const relCount = rel && (rel.rows || rel.none) ? String((rel.total || 0) + listCount) : "";
-    const key = `${cvStream}|${notes}|${changes}|${relCount}`;
+    // The board's other styles don't count the notes, and a note just posted isn't counted yet: read this story's
+    const before = Number(tabs.dataset.notes), same = tabs.dataset.num === num;
+    if (info && (!noteInfo[info.id] ? !settings().sketchCards : same && tabs.dataset.loaded && notes > before)) fetchNotes([info.id]);
+    Object.assign(tabs.dataset, { num, notes: String(notes), loaded: entries.length ? "1" : "" });
+    const withCriteria = !!modal.querySelector(".spm-uv-crit:not([hidden])");
+    const dots = { story: storyDot(info), notes: notesDot(info, noteEntries) };
+    const key = `${tab}|${notes}|${changes}|${relCount}|${!!desc}|${withCriteria}|${JSON.stringify(dots)}`;
     if (tabs.dataset.key !== key) {
       tabs.dataset.key = key;
       for (const b of tabs.querySelectorAll(".spm-cv-tab")) {
-        b.querySelector(".spm-cv-count").textContent = b.dataset.k === "notes" ? String(notes) : b.dataset.k === "changes" ? String(changes) : relCount;
-        b.setAttribute("aria-pressed", String(b.dataset.k === cvStream));
+        b.querySelector(".spm-cv-count").textContent = b.dataset.k === "notes" ? String(notes) : b.dataset.k === "changes" ? String(changes) : b.dataset.k === "related" ? relCount : "";
+        if (b.dataset.k === "story") { b.hidden = !desc; b.firstChild.textContent = withCriteria ? "Description & criteria" : "Description"; }
+        const dot = b._spmDot = dots[b.dataset.k] || null;
+        b.querySelector(".spm-dot")?.remove();
+        if (dot) {
+          const d = mk(document, "span"); d.className = "spm-dot"; d.dataset.tone = dot.tone;
+          d.append(Object.assign(mk(document, "span", ` ${dot.head}: ${dot.line}`), { className: "spm-visually-hidden" }));
+          b.append(d);
+        }
+        b.setAttribute("aria-pressed", String(b.dataset.k === tab));
       }
-      const empty = tabs.querySelector(".spm-cv-empty");
-      const none = cvStream === "notes" ? notes === 0 : cvStream === "changes" ? changes === 0 : false;
+      const none = tab === "notes" ? notes === 0 : tab === "changes" ? changes === 0 : false;
       empty.hidden = !none || !entries.length;
-      empty.textContent = cvStream === "notes" ? "No work notes yet. Write the first one above." : "No field changes.";
+      empty.textContent = tab === "notes" ? "No work notes yet. Write the first one above." : "No field changes.";
     }
   };
   // ---- Checklist drawer (Quiet / Metric rail) --------------------------------------------------
@@ -5830,7 +5895,7 @@
     if (isOn()) safely("copyStep", () => { ensureCopyNotes(); copyStepTick(); beatDock(); fitFormScroll(); beatRefPopup(); idleDock(); rescueOriginal(); });
     safely("boardCards", boardCards);     // points badges and missing-field icons are always shown; ⇥ only works when ON
     safely("boardTotals", boardTotals);   // point totals per column, swimlane and cell (visible cards only)
-    safely("cardView", cardView);         // the board's card view: key facts, work notes apart from field changes
+    safely("cardView", cardView);         // the board's card view: key facts, tabs
     safely("plan", planTick);             // the planning queue's button, and the queue while it's open
     safely("refPopup", () => reapRefPopup(!isOn()));
     safely("health", healthBadge);

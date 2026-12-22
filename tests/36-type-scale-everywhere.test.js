@@ -50,6 +50,7 @@ module.exports = async (check) => {
     await b.evaluate(() => { window.cardDetailsOn = true; });
     await b.click("[id='STRY0000001_id'] .spm-sk-num");
     await h.until(() => b.evaluate(() => document.querySelectorAll(".spm-uv-panels .spm-uv-grp").length >= 3), 6000, "view");
+    await b.click(".spm-cv-tab[data-k='notes']");
     await h.wait(600);
     const fit = await b.evaluate(() => {
       const q = (s) => document.querySelector(`.vtb-card-details-modal ${s}`), dlg = q(".modal-dialog"), end = dlg.getBoundingClientRect().bottom;

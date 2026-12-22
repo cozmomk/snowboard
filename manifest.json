@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ServiceNow Sprint Plan Mode",
-  "version": "3.61.0",
+  "version": "3.62.0",
   "description": "Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards",
   "content_scripts": [
     {

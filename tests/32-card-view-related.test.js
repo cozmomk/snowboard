@@ -17,7 +17,7 @@ module.exports = async (check) => {
     await b.evaluate(() => { window.cardDetailsOn = true; window.__opened = []; window.open = (u, t) => { window.__opened.push([u, t]); return null; }; });
     await b.click("[id='STRY0000001_id'] .sn-card-component_headline");
     await h.until(() => b.evaluate(() => !!document.querySelector(".spm-cv-tab[data-k='related']")), 4000, "tabs");
-    check("a Related tab next to Field changes, nothing read until it's opened", await b.evaluate(() => [...document.querySelectorAll(".spm-cv-tab")].map((t) => t.dataset.k).join() === "notes,changes,related") && !(h.log.related || []).length);
+    check("a Related tab next to Field changes, nothing read until it's opened", await b.evaluate(() => [...document.querySelectorAll(".spm-cv-tab")].map((t) => t.dataset.k).join() === "story,notes,changes,related") && !(h.log.related || []).length);
     await b.click(".spm-cv-tab[data-k='related']");
     await h.until(() => b.evaluate(() => document.querySelectorAll(".spm-cv-relrow").length > 0), 4000, "rows").catch(() => {});
     await h.wait(300);
@@ -27,7 +27,7 @@ module.exports = async (check) => {
         parent: par && { kind: par.querySelector(".spm-cv-parentkind").textContent, num: par.querySelector(".spm-cv-relnum").textContent, state: par.querySelector(".spm-cv-relstate").textContent,
           age: par.querySelector(".spm-cv-relage").textContent, sd: par.querySelector(".spm-cv-parentsd")?.textContent, who: par.querySelector(".spm-cv-parentwho").textContent },
         count: document.querySelector(".spm-cv-tab[data-k='related'] .spm-cv-count").textContent, entries: [...document.querySelectorAll(".vtb-card-details-modal li.h-card")].filter(vis).length,
-        afterTabs: p.previousElementSibling === document.querySelector(".spm-cv-tabs") }; });
+        afterTabs: p.parentElement.firstElementChild === p }; });
     const own = await b.evaluate(() => [...document.querySelectorAll(".spm-cv-relpanel .spm-cv-relsec")].map((x) => ({ list: x.dataset.list, head: x.querySelector(".spm-cv-relhead").textContent,
       rows: [...x.querySelectorAll(".spm-cv-relrow")].map((r) => [...r.children].map((c) => c.textContent).join("|")), msg: x.querySelector(".spm-cv-relmsg")?.textContent })));
     check("the story's own related lists first: scrum tasks, prerequisite stories; tests that can't be read say so; empty ones left out",

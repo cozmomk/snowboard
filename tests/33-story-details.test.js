@@ -117,6 +117,8 @@ module.exports = async (check) => {
     check("More fields opens: demand, defect, original task", more === "More fields3▾: Demand=Add, Defect=Add, Original task=—", more);
 
     // The title in the top bar, next to the number, editable; Description with its heading; Post on the note's line
+    await b.click(".spm-cv-tab[data-k='notes']");
+    await h.wait(200);
     const top = await b.evaluate(() => { const m = document.querySelector(".vtb-card-details-modal"), t = m.querySelector(".modal-title .spm-uv-ttl"), a = m.querySelector(".modal-title > a");
       const desc = m.querySelector(".vtb-card-details-description"), box = m.querySelector(".sn-stream-textarea-container").getBoundingClientRect(), post = m.querySelector(".activity-submit").getBoundingClientRect();
       return { title: t?.textContent, sameRow: !!t && Math.abs(t.getBoundingClientRect().top - a.getBoundingClientRect().top) < 12, titleBlock: getComputedStyle(m.querySelector(".vtb-card-details-title")).display,

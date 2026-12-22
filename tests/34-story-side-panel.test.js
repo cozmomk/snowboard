@@ -1,6 +1,6 @@
 // One story view, the right panel: the details, then Checklist (tick, add an item), Labels and
 // Attachments in the same format; the board's own panel hidden until asked for ("In the board's
-// panel: People, Edit labels, Upload, Reorder checklist"), then "Back to details". Reference fields
+// panel: People, Edit labels, Attachments, Reorder checklist"), then "Back to details". Reference fields
 // have a 🔍 that opens ServiceNow's lookup window; its pick comes back through reflistPick.
 const { start } = require("./lib/harness");
 const { seedDb } = require("./lib/mock");
@@ -38,7 +38,7 @@ module.exports = async (check) => {
     const lu = await b.evaluate(() => ({ upd: window.labelUpdates, idea: document.querySelector(".spm-uv-label:nth-child(3)")?.getAttribute("aria-checked") }));
     check("a switch flips the board's own switch (which saves it); no request of ours", JSON.stringify(lu.upd) === '[{"name":"Idea","active":true}]' && lu.idea === "true" &&
       !h.log.patches.length, lu);
-    check("the board's own panel is hidden (nothing pushed down), one click away", l.nativeHidden && /In the board's panel:People.*Edit labels.*Upload.*Reorder checklist/.test(l.bar), l.bar);
+    check("the board's own panel is hidden (nothing pushed down), one click away", l.nativeHidden && /In the board's panel:People.*Edit labels.*Attachments.*Reorder checklist/.test(l.bar), l.bar);
 
     // Add a checklist item: one POST, then it's in the list
     await b.fill(".spm-uv-ckadd input", "Sign-off");

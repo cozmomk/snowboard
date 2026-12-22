@@ -48,27 +48,25 @@ module.exports = async (check) => {
     const p1 = await place();
     check("clicking it moves the side panel to the Checklist", p0.top >= p0.h && p1.top >= 0 && p1.top < 30, { p0, p1 });
 
-    // Sprint: the next ones in order
-    await b.click(`${STRIP} .spm-uv-val`);
-    await h.until(() => b.evaluate((s) => document.querySelectorAll(`${s} select option`).length > 3, STRIP), 4000, "list").catch(() => {});
-    const opts = await b.evaluate((s) => [...document.querySelectorAll(`${s} select option`)].map((o) => o.textContent), STRIP);
-    check("the sprint is a list: the story's own, then the team's unfinished sprints, soonest first, then the search",
-      opts.join("|") === "BA 2026-10-05|Sprint now|Sprint in two weeks|Sprint in four weeks|Search all sprints…", opts);
+    // Sprint: the next ones in order, in the same list as the side column's
+    const openList = async () => {
+      await b.click(`${STRIP} .spm-uv-val`);
+      await h.until(() => b.evaluate((s) => document.querySelectorAll(`${s} .spm-uv-opt`).length > 2, STRIP), 4000, "list").catch(() => {});
+    };
+    await openList();
+    const opts = await b.evaluate((s) => [...document.querySelectorAll(`${s} .spm-uv-opts > div`)].map((o) => o.textContent), STRIP);
+    check("the sprint is a list: the team's unfinished sprints, soonest first, without typing", opts.join("|") === "Current and next|Sprint now|Sprint in two weeks|Sprint in four weeks|Clear sprint", opts);
+    check("…not cut off by the strip", await b.evaluate((s) => { const l = document.querySelector(`${s} .spm-uv-opts`), o = l.lastElementChild.getBoundingClientRect(); return l.contains(document.elementFromPoint(o.left + 20, o.top + 8)); }, STRIP));
     await h.wait(1500);
-    check("the open list survives the script's passes", await b.evaluate((s) => !!document.querySelector(`${s} select`), STRIP));
-    for (let k = 0; k < 2; k++) if (await b.$(`${STRIP} select`)) { await b.press(`${STRIP} select`, "Escape"); await h.wait(200); }   // the browser's open list takes the first
-    check("Esc closes it without saving", h.log.patches.length === 0 && await b.evaluate((s) => !document.querySelector(`${s} select`) && !!document.querySelector(".vtb-card-details-modal .spm-cv-facts"), STRIP));
-
-    await b.click(`${STRIP} .spm-uv-val`);
-    await h.until(() => b.evaluate((s) => document.querySelectorAll(`${s} select option`).length > 3, STRIP), 4000, "list").catch(() => {});
-    await b.selectOption(`${STRIP} select`, "__search");
-    await h.wait(300);
-    check("Search all sprints: the search box, with its results not cut off by the strip", await b.evaluate((s) => { const i = document.querySelector(`${s} input[type=search]`); return !!i && document.activeElement === i && getComputedStyle(i.closest(".spm-cv-fact")).overflow === "visible"; }, STRIP));
+    check("the open list survives the script's passes", await b.evaluate((s) => !!document.querySelector(`${s} .spm-uv-opt`), STRIP));
     await b.press(`${STRIP} input[type=search]`, "Escape");
+    await h.wait(200);
+    check("Esc closes it without saving", h.log.patches.length === 0 && await b.evaluate((s) => !document.querySelector(`${s} .spm-uv-editor`) && !!document.querySelector(".vtb-card-details-modal .spm-cv-facts"), STRIP));
 
-    await b.click(`${STRIP} .spm-uv-val`);
-    await h.until(() => b.evaluate((s) => document.querySelectorAll(`${s} select option`).length > 3, STRIP), 4000, "list").catch(() => {});
-    await b.selectOption(`${STRIP} select`, "N2");
+    await openList();
+    await b.press(`${STRIP} input[type=search]`, "ArrowDown");
+    await b.press(`${STRIP} input[type=search]`, "ArrowDown");
+    await b.press(`${STRIP} input[type=search]`, "Enter");
     await h.until(async () => (await facts(b)).Sprint === "N2", 5000, "saved").catch(() => {});   // the mock names a patched sprint by its id
     check("choosing one saves just the sprint, and the strip shows it", JSON.stringify(h.log.patches.map((p) => p.body)) === '[{"sprint":"N2"}]' && (await facts(b)).Sprint === "N2", { patches: h.log.patches, f: await facts(b) });
     check("no page errors", h.log.errors.length === 0, h.log.errors);

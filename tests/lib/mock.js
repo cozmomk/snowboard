@@ -238,6 +238,11 @@ function boardPage(db) {
           window.labelUpdates = (window.labelUpdates || []).concat({ name: cb.getAttribute('aria-label').replace(' label active', ''), active: cb.checked }); }));
         return;
       }
+      if (b.id === 'attachments-view') {   // the board's own upload: a hidden file input
+        m.querySelector('.aside-content').innerHTML = '<div class="aside-attachments"><div class="btn" id="details-add-attachment">Add attachment</div><input class="attach-file" type="file" multiple style="display:none"></div>';
+        m.querySelector('input.attach-file').addEventListener('change', (e) => fetch('/mock_upload/' + n, { method: 'POST', body: JSON.stringify([...e.target.files].map((f) => [f.name, f.size])) }));
+        return;
+      }
       m.querySelector('.aside-content').innerHTML = b.id === 'checklist-view' ?
         '<div class="aside-checklist"><div class="sn-aside-body"><section class="checklist"><div class="checklist-item add-item"><div class="text-contain add-item-input-container" style="display:none">' +
         '<input class="form-control checklist_item_name" aria-label="Add Item Input"></div><div class="text-contain add-item-placeholder"><span class="checkbox-label checklist-item-span" role="button">Add Item</span></div></div></section></div></div>' :
@@ -300,6 +305,25 @@ function attach(page, db, log) {
     if (p.startsWith("/delete/")) { db[p.split("/").pop()].deleted = true; return route.fulfill({ body: "ok" }); }
     // Table API
     const ago = (d) => new Date(Date.now() - d * 864e5).toISOString().slice(0, 19).replace("T", " ");
+    if (p.startsWith("/mock_upload/")) { const n = p.split("/").pop(); (db[n].files = db[n].files || []).push(...JSON.parse(req.postData())); return json({}); }
+    // The form's reference field service: with nothing typed, the user's recent selections
+    if (p === "/xmlhttp.do") {
+      const f = new URLSearchParams(req.postData()).get("sysparm_name").replace("rm_story.", "");
+      (log.recents = log.recents || []).push(f);
+      return route.fulfill({ status: 200, contentType: "text/xml", body: `<xml>${((db.recents || {})[f] || []).map((id) => `<recent label="x" name="${id}"/>`).join("")}</xml>` });
+    }
+    if (p === "/api/now/table/sys_user_grmember") {
+      (log.members = log.members || []).push(u.searchParams.get("sysparm_query"));
+      return json((db.members || []).map(([user, name]) => ({ user, "user.name": name })));
+    }
+    if (db.rows && /^sys_idIN/.test(u.searchParams.get("sysparm_query") || "") && db.rows[p.split("/").pop()]) {
+      const ids = u.searchParams.get("sysparm_query").slice(8).split(",");
+      return json(db.rows[p.split("/").pop()].filter((x) => ids.includes(x.sys_id)));
+    }
+    if (p === "/api/now/table/rm_story" && /^assignment_group=\w+\^\w+ISNOTEMPTY/.test(u.searchParams.get("sysparm_query") || "")) {
+      const f = u.searchParams.get("sysparm_fields");
+      return json(((db.used || {})[f] || []).map((id) => ({ [f]: id })));
+    }
     if (p === "/api/now/table/rm_story" && req.method() === "GET" && /^sys_idIN/.test(u.searchParams.get("sysparm_query") || "")) {
       // the latest work notes for the cards: each story's Work notes field, as its display value
       const ids = u.searchParams.get("sysparm_query").replace("sys_idIN", "").split(",");
@@ -451,7 +475,7 @@ function attach(page, db, log) {
           ...(r.epic !== undefined ? { epic: pick("epic", r.epic, ep && ep.short_description) } : {}), state: pick("state", r.state, (STATES.find(([v]) => v === (uv.state ? uv.state.v : r.state)) || [])[1]), story_points: pick("story_points", r.pts, r.pts),
           sprint: pick("sprint", r.sprint, (SPRINTS[r.sprint] || {}).short_description), release: pick("release", "", ""),
           assigned_to: pick("assigned_to", who, users[who]), assignment_group: pick("assignment_group", "G1", db.group || "Business Applications"), opened_by: allField("U2", "Ann Lee"),
-          enhancement: pick("enhancement", r.enhancement, e && e.number), project: pick("project", r.project, pr && pr.short_description), project_phase: pick("project_phase", "", ""),
+          enhancement: pick("enhancement", r.enhancement, e && e.number), project: pick("project", r.project, pr && pr.short_description), project_phase: pick("project_phase", r.phase ? "PH1" : "", r.phase || ""),
           blocked: pick("blocked", "false", "false"), blocked_reason: pick("blocked_reason", "", ""), demand: pick("demand", "", ""), defect: pick("defect", "", ""), original_task: allField("", ""),
           theme: pick("theme", r.theme, THEMES[r.theme]), product: pick("product", r.product, PRODUCTS[r.product]),
           acceptance_criteria: pick("acceptance_criteria", r.ac || "", r.ac || ""), short_description: pick("short_description", r.sd, r.sd), sys_created_on: allField(ago(r.createdDays || 30)) });   // (no epic field on this instance, unless the test gives the story one)

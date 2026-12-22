@@ -1,0 +1,68 @@
+// Opening a linked field in the story view offers a short, relevant list before anything is typed,
+// as the story form does; the project's phase is part of the Project hover, not a field; the
+// paperclip on Attachments opens the board's own file picker.
+const { start } = require("./lib/harness");
+const { seedDb } = require("./lib/mock");
+
+module.exports = async (check) => {
+  const db = seedDb();
+  db.STRY0000001.phase = "Design";
+  db.STRY0000001.files = [["plan.pdf", 2048]];
+  for (const [k, value] of Object.entries({
+    members: [["U2", "Ann Lee"], ["U1", "Kim Kay"], ["U7", "Rob Briggs"]],
+    recents: { theme: ["T3", "T9", "T2"], enhancement: [] },
+    used: { theme: ["T2", "T4", "T4", "T1"] },
+    rows: { scrum_theme: [["T1", "Admin Time"], ["T2", "Ops Improvements"], ["T3", "Mobile"], ["T4", "Reporting"], ["T9", "Retired", "false"]].map(([sys_id, name, active]) => ({ sys_id, name, number: "THM" + sys_id, short_description: "about " + name, active: active || "true" })) }
+  })) Object.defineProperty(db, k, { value });
+  const h = await start({ seed: db, settings: { cardStyle: "quiet" } });
+  try {
+    const b = h.board();
+    const cell = (f) => `.spm-uv-side [data-field='${f}']`;
+    await h.until(() => b.evaluate(() => !!document.querySelector("[id='STRY0000001_id'] .spm-sk-num")), 8000, "card");
+    await b.evaluate(() => { window.cardDetailsOn = true; });
+    await b.click("[id='STRY0000001_id'] .spm-sk-num");
+    await h.until(() => b.evaluate(() => document.querySelectorAll(".spm-uv-side .spm-uv-f").length > 6 && !!document.querySelector(".spm-uv-label")), 5000, "details");
+    await h.wait(400);
+    const lines = (f) => b.evaluate((s) => [...document.querySelectorAll(`${s} .spm-uv-opts > div`)].map((e) => (e.classList.contains("spm-uv-opthead") ? "# " : "") + e.textContent), cell(f));
+    const open = async (f) => { await b.click(`${cell(f)} .spm-uv-val`); await h.until(async () => { const l = await lines(f); return l.length && !l.includes("Loading…"); }, 4000, f).catch(() => {}); await h.wait(150); return lines(f); };
+    const shut = async (f) => { await b.press(`${cell(f)} input`, "Escape"); await h.wait(100); };
+
+    const who = await open("assigned_to");
+    check("Assigned to: the assignment group's active members, without the current one", who.join("|") === "# Business Applications|Ann Lee|Rob Briggs|Clear assigned to" &&
+      /^group=G1\^user\.active=true/.test(h.log.members[0]), { who, q: h.log.members });
+    await b.type(`${cell("assigned_to")} input`, "r");
+    await h.wait(400);
+    check("one letter narrows the short list", (await lines("assigned_to")).join("|") === "# Business Applications|Rob Briggs", await lines("assigned_to"));
+    await shut("assigned_to");
+
+    const theme = await open("theme");
+    check("Theme: recent selections, then what the group's stories use, each once, no inactive ones", theme.join("|") === "# Recent selections|Mobile|Ops Improvements|# Used by Business Applications|Reporting|Admin Time", theme);
+    await b.press(`${cell("theme")} input`, "ArrowDown");
+    await b.press(`${cell("theme")} input`, "Enter");
+    await h.until(() => h.log.patches.length > 0, 4000, "saved").catch(() => {});
+    check("the arrow keys skip the headings; Enter saves that one field", JSON.stringify(h.log.patches.map((p) => p.body)) === '[{"theme":"T3"}]', h.log.patches);
+    await h.wait(800);
+
+    const spr = await open("sprint");
+    check("Sprint: the list of sprints ahead, not a search", spr[0] === "# Current and next" || /^Clear/.test(spr[0]), spr);
+    await shut("sprint");
+    const enh = await open("enhancement");
+    check("nothing to suggest: only Clear, and the search still works", enh.join("|") === "Clear enhancement", enh);
+    await shut("enhancement");
+    check("reading the lists wrote nothing", h.log.patches.length === 1);
+
+    check("Project phase is not a field", !(await b.$(cell("project_phase"))));
+    await b.hover(`${cell("project")} .spm-uv-val`);
+    await h.wait(200);
+    const tip = await b.evaluate(() => [...document.querySelectorAll(".spm-note-tip > div")].map((e) => e.textContent).join("|"));
+    check("it is in the Project's hover", /\|Phase: Design(\||$)/.test(tip), tip);
+
+    const [picker] = await Promise.all([h.page.waitForEvent("filechooser", { timeout: 4000 }).catch(() => null), b.click(".spm-uv-clip")]);
+    check("the paperclip opens the file picker", !!picker);
+    if (picker) await picker.setFiles([{ name: "photo.png", mimeType: "image/png", buffer: Buffer.from("abc") }]);
+    await h.until(() => b.evaluate(() => /photo\.png/.test(document.querySelector(".spm-uv-files")?.textContent || "")), 6000, "listed").catch(() => {});
+    const after = await b.evaluate(() => ({ files: document.querySelector(".spm-uv-files").textContent, view: document.querySelector(".sn-navhub-btn.state-active")?.id, labels: document.querySelectorAll(".spm-uv-label").length, native: document.querySelector(".vtb-card-details-modal").classList.contains("spm-uv-native") }));
+    check("the board uploads the file; the list shows it, and the labels are back", /plan\.pdf.*photo\.png/.test(after.files) && after.view === "labels-view" && after.labels === 3 && !after.native, after);
+    check("no page errors", h.log.errors.length === 0, h.log.errors);
+  } finally { await h.close(); }
+};

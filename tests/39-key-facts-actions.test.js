@@ -54,7 +54,7 @@ module.exports = async (check) => {
       await h.until(() => b.evaluate((s) => document.querySelectorAll(`${s} .spm-uv-opt`).length > 2, STRIP), 4000, "list").catch(() => {});
     };
     await openList();
-    const opts = await b.evaluate((s) => [...document.querySelectorAll(`${s} .spm-uv-opts > div`)].map((o) => o.textContent), STRIP);
+    const opts = await b.evaluate((s) => [...document.querySelectorAll(`${s} .spm-uv-opts > div:not(.spm-act)`)].map((o) => o.textContent), STRIP);
     check("the sprint is a list: the team's unfinished sprints, soonest first, without typing", opts.join("|") === "Current and next|Sprint now|Sprint in two weeks|Sprint in four weeks|Clear sprint", opts);
     check("…not cut off by the strip", await b.evaluate((s) => { const l = document.querySelector(`${s} .spm-uv-opts`), o = l.lastElementChild.getBoundingClientRect(); return l.contains(document.elementFromPoint(o.left + 20, o.top + 8)); }, STRIP));
     await h.wait(1500);

@@ -31,8 +31,8 @@ module.exports = async (check) => {
     const search = async (f, q) => {
       await b.click(val(f));
       await b.fill(`.spm-uv-side [data-field='${f}'] input`, q);
-      await h.until(() => b.evaluate(() => { const o = document.querySelector(".spm-uv-opts .spm-uv-opt"); return !!o && !/^Clear /.test(o.textContent); }), 4000, "matches").catch(() => {});
-      const r = await b.evaluate(() => document.querySelector(".spm-uv-opts")?.textContent || "");
+      await h.until(() => b.evaluate(() => { const o = document.querySelector(".spm-uv-opts .spm-uv-opt:not(.spm-act)"); return !!o && !/^Clear /.test(o.textContent); }), 4000, "matches").catch(() => {});
+      const r = await b.evaluate(() => [...document.querySelectorAll(".spm-uv-opts > div:not(.spm-act)")].map((e) => e.textContent).join(""));
       await b.press(`.spm-uv-side [data-field='${f}'] input`, "Escape");
       await h.wait(100);
       return r;
@@ -57,7 +57,7 @@ module.exports = async (check) => {
 
     await b.click(val("epic"));
     await b.fill(".spm-uv-side [data-field='epic'] input", "2001");
-    await h.until(() => b.evaluate(() => { const o = document.querySelector(".spm-uv-opts .spm-uv-opt"); return !!o && !/^Clear /.test(o.textContent); }), 4000, "matches");
+    await h.until(() => b.evaluate(() => { const o = document.querySelector(".spm-uv-opts .spm-uv-opt:not(.spm-act)"); return !!o && !/^Clear /.test(o.textContent); }), 4000, "matches");
     await b.hover(".spm-uv-opts .spm-uv-opt");
     await h.wait(150);
     const optTip = await b.evaluate(() => document.querySelector(".spm-note-tip")?.textContent);

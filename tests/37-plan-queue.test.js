@@ -236,8 +236,7 @@ module.exports = async (check) => {
     const keep = writes();
     await fill("Theme", "");
     await B().type("#sn-spm-plan [aria-label='Theme']", "theme o");
-    await h.until(() => has(".spm-pl-opts [role=option]"), 4000, "theme matches");
-    await h.page.keyboard.press("ArrowDown");
+    await h.until(() => has(".spm-pl-opts [role=option]:not(.spm-act)"), 4000, "theme matches");
     await h.page.keyboard.press("Enter");
     check("a pick from the search is kept for Submit", (await val("Theme")) === "Theme one" && writes() === keep, { v: await val("Theme"), w: writes() });
     await B().fill("[data-note='copyNote']", "for the copy");

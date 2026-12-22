@@ -17,7 +17,7 @@ module.exports = async (check) => {
   try {
     const b = h.board(), box = (l) => `#sn-spm-plan input[aria-label='${l}']`;
     const val = (l) => b.evaluate((q) => document.querySelector(q).value, box(l));
-    const lines = () => b.evaluate(() => [...document.querySelectorAll(".spm-pl-opts > div")].map((e) => (e.classList.contains("spm-pl-opthead") ? "# " : "") + e.textContent));
+    const lines = () => b.evaluate(() => [...document.querySelectorAll(".spm-pl-opts > div:not(.spm-act)")].map((e) => (e.classList.contains("spm-pl-opthead") ? "# " : "") + e.textContent));
     const ready = () => h.until(async () => { const l = await lines(); return l.length && !l.includes("Loading…"); }, 4000, "list").catch(() => {});
     const shown = (q) => b.evaluate((x) => [...document.querySelectorAll(x)].some((e) => e.offsetParent), q);
     const title = () => b.evaluate(() => (document.querySelector(".spm-pl-title") || {}).value);
@@ -76,7 +76,7 @@ module.exports = async (check) => {
 
     await b.click(box("Theme"));
     await ready();
-    await b.click(".spm-pl-opts [role=option]:last-child");
+    await b.click(".spm-pl-opts .spm-pl-optclear");
     check("removing the value is its own choice", (await val("Theme")) === "" && (await shown("[aria-label='Undo Theme']")));
     await b.fill("#sn-spm-plan textarea[aria-label='Description']", "Oops");
     await b.fill(box("Title"), "Oops");

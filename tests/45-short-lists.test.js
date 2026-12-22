@@ -23,7 +23,7 @@ module.exports = async (check) => {
     await b.click("[id='STRY0000001_id'] .spm-sk-num");
     await h.until(() => b.evaluate(() => document.querySelectorAll(".spm-uv-side .spm-uv-f").length > 6 && !!document.querySelector(".spm-uv-label")), 5000, "details");
     await h.wait(400);
-    const lines = (f) => b.evaluate((s) => [...document.querySelectorAll(`${s} .spm-uv-opts > div`)].map((e) => (e.classList.contains("spm-uv-opthead") ? "# " : "") + e.textContent), cell(f));
+    const lines = (f) => b.evaluate((s) => [...document.querySelectorAll(`${s} .spm-uv-opts > div:not(.spm-act)`)].map((e) => (e.classList.contains("spm-uv-opthead") ? "# " : "") + e.textContent), cell(f));
     const open = async (f) => { await b.click(`${cell(f)} .spm-uv-val`); await h.until(async () => { const l = await lines(f); return l.length && !l.includes("Loading…"); }, 4000, f).catch(() => {}); await h.wait(150); return lines(f); };
     const shut = async (f) => { await b.press(`${cell(f)} input`, "Escape"); await h.wait(100); };
 

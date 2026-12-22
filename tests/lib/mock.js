@@ -593,6 +593,24 @@ function attach(page, db, log) {
       return json(Object.values({ ...SPRINTS, ...db.sprints }).filter((s) => s.start_date > after).sort((a, b) => a.start_date < b.start_date ? -1 : 1));
     }
     if (p === "/api/now/table/rm_sprint") return json([SPRINTS.S2]);
+    // ServiceNow's form for a new enhancement: it knows its sys_id before it is saved; after a save it
+    // shows another page. db.enhRefuse: how many saves the server refuses (the form comes back)
+    if (p === "/rm_enhancement.do") {
+      if (u.searchParams.get("save")) {
+        if (db.enhRefuse) db.enhRefuse--; else {
+          log.created = log.created || []; log.created.push(u.searchParams.get("sd"));
+          Object.defineProperty(db, "enhMade", { value: { ...db.enhMade, [u.searchParams.get("save")]: { sys_id: u.searchParams.get("save"), number: "ENHC0009001", short_description: u.searchParams.get("sd") } }, configurable: true });
+        }
+      }
+      const id = `NEW${next++}`;
+      return html(`<body style="font:14px Arial"><h3>Enhancement: New record</h3><label>Short description <input id="rm_enhancement.short_description" size="60"></label> <button id="sysverb_insert">Submit</button><a id="back" href="/home.do">Back</a><script>
+        const sd = document.getElementById('rm_enhancement.short_description');
+        window.g_form = { getTableName: () => 'rm_enhancement', getUniqueValue: () => '${id}', isNewRecord: () => true, getValue: () => sd.value, setValue: (f, v) => { sd.value = v; } };
+        document.getElementById('sysverb_insert').onclick = () => { location.href = '/rm_enhancement.do?save=${id}&sd=' + encodeURIComponent(sd.value); };</script></body>`);
+    }
+    if (p === "/home.do") return html("<body>Home</body>");
+    const made = p.startsWith("/api/now/table/rm_enhancement/") && ((db.enhMade || {})[p.split("/").pop()] || (/\/NEW\d+$/.test(p) ? "none" : null));
+    if (made) return made === "none" ? json(null, 404) : json(made);
     if (p.startsWith("/api/now/table/rm_enhancement/")) return json(ENHANCEMENTS[p.split("/").pop()] || {});
     return route.fulfill({ status: 404, body: "not mocked: " + p });
   });

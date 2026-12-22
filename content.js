@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.70.0";
+  const VERSION = "3.71.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -671,6 +671,8 @@
       .spm-uv-side .spm-uv-opts{left:auto;min-width:min(270px,100vw)}   /* the side column's fields are narrow; the names are long */
       .spm-uv-opthead{padding:7px 9px 2px;font-size:11px;font-weight:600;color:color-mix(in srgb, currentColor 58%, transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .spm-uv-opt.spm-uv-none{color:color-mix(in srgb, currentColor 55%, transparent);cursor:default}
+      .spm-uv-opt.spm-act,.spm-pl-opts div.spm-act{color:${C.original};font-weight:600}
+      :not(.spm-act) + .spm-act{border-top:1px solid ${C.line}}
       .spm-uv-msg{color:#b3261e;font-size:11px;margin-top:4px}
       .spm-uv-crit{margin:10px 16px 4px}.spm-uv-crit .spm-uv-gh{padding:0 0 4px}
       .spm-uv-text{white-space:pre-wrap !important;align-items:flex-start;line-height:1.45}.spm-uv-text.spm-uv-empty{white-space:normal}
@@ -1888,6 +1890,30 @@
     }
     if (info.previousElementSibling !== anchor) anchor.after(info);
     if (info.textContent !== text) { info.textContent = text; info.title = `Enhancement: ${text}`; }
+  };
+
+  // An empty Enhancement on the story form (either side of a rollover too): "+ New enhancement" under
+  // it. ServiceNow's own search is already there, as the field's magnifier.
+  const showNewEnhancement = () => {
+    if (!document.body || !onStoryForm()) return;
+    const g = gf();
+    let id = "", dbox = null;
+    try { id = g.getValue("enhancement") || ""; dbox = g.getDisplayBox("enhancement"); } catch {}
+    let add = document.getElementById("sn-spm-enh-new");
+    if (!isOn() || id || !dbox || dbox.readOnly || dbox.disabled) { add?.remove(); return; }
+    const anchor = dbox.closest(".input-group") || dbox;
+    if (!add) {
+      ensureStyles();
+      add = el("button", "+ New enhancement", `display:block;margin-top:3px;padding:0;border:0;background:none;cursor:pointer;font:600 13px ${FONT};color:${C.original}`);
+      add.id = "sn-spm-enh-new"; add.type = "button";
+      add.addEventListener("mousedown", (e) => e.preventDefault());   // what's typed in the field stays, for the short description
+      add.addEventListener("click", (e) => {
+        e.preventDefault();
+        const box = g.getDisplayBox("enhancement");
+        newEnhancement(((box && box.value) || "").trim(), (o) => g.setValue("enhancement", o.value, o.number || o.name), () => box && box.focus());
+      });
+    }
+    if (add.previousElementSibling !== anchor) anchor.after(add);
   };
 
   const syncCondensed = () => {
@@ -3317,14 +3343,111 @@
     const prev = W.reflistPick;
     if (!W.__spmLookupHook) {
       W.__spmLookupHook = true;
-      W.reflistPick = function (t, value) {
-        if (lookupPick && t === lookupPick.target && /^\w+$/.test(String(value || ""))) { const cb = lookupPick.onPick; lookupPick = null; cb(String(value)); return; }
+      W.reflistPick = function (t, value) {   // (target, value, display)
+        if (lookupPick && t === lookupPick.target && /^\w+$/.test(String(value || ""))) { const { onPick: cb, win } = lookupPick; lookupPick = null; try { win.close(); } catch {} cb(String(value), String(arguments[2] || "")); return; }
         if (typeof prev === "function") return prev.apply(this, arguments);
       };
     }
     const q = new URLSearchParams({ sysparm_target: target, sysparm_target_value: "", sysparm_reference: table, sysparm_nameofstack: "reflist",
       sysparm_clear_stack: "true", sysparm_view: "sys_ref_list", sysparm_query: where || "" });
-    W.open(`/${table}_list.do?${q}`, "spm_lookup", "width=900,height=600,resizable=yes,scrollbars=yes");
+    lookupPick.win = W.open(`/${table}_list.do?${q}`, "spm_lookup", "width=900,height=600,resizable=yes,scrollbars=yes");
+    return !!lookupPick.win;
+  };
+  const POPUP_BLOCKED = "The browser blocked ServiceNow's search window. Allow pop-ups for this site and try again.";
+  // A record picked or created in ServiceNow's own windows, as the lists here show it
+  const readLink = (table, id, shown) => api(`/api/now/table/${table}/${id}?sysparm_fields=sys_id,name,number,short_description`).catch(() => null).then((x) => {
+    const name = (x && (x.name || x.short_description || x.number)) || shown || id;
+    return { value: id, label: name, name, number: (x && x.number) || "" };
+  });
+  // The last lines of every linked field's list: a new record, once a search was made (enhancements
+  // only), and ServiceNow's own search window. They are rows like the others, for the arrow keys too.
+  const listActions = (field, searched, create, lookup) => [
+    ...(field === "enhancement" && searched ? [{ label: "+ New enhancement…", run: create }] : []),
+    { label: "Search in ServiceNow…", run: lookup }];
+
+  // ---- New enhancement -------------------------------------------------------
+  // ServiceNow's own form for a new enhancement, in a dialog over the page. The form is the
+  // instance's, with its mandatory fields and rules; its Save or Submit creates the record. A new
+  // form already carries the sys_id its record will get, so once the form has gone, reading that id
+  // says whether it was saved. Nothing is created by the script.
+  // text: what was searched for, as the short description. done({ value, name, number }) or cancelled().
+  const newEnhancement = (text, done, cancelled) => {
+    if (document.getElementById("sn-spm-new")) return;
+    ensureStyles();
+    const table = CFG.enhancementTable;
+    const root = mk(document, "div", "", "position:fixed;inset:0;z-index:2147483001;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(3,45,66,.45)");
+    root.id = "sn-spm-new"; root.className = "spm-ui";
+    root.setAttribute("role", "dialog"); root.setAttribute("aria-modal", "true"); root.setAttribute("aria-label", "New enhancement");
+    const box = mk(document, "div", "", "display:flex;flex-direction:column;width:min(1100px,100%);height:min(760px,100%);background:#fff;border-radius:4px;overflow:hidden;box-shadow:0 5px 15px rgba(0,0,0,.45)");
+    const head = mk(document, "div", "", `display:flex;align-items:center;gap:12px;padding:8px 12px;border-bottom:1px solid ${C.line};color:${C.text};font:13px ${FONT}`);
+    const title = mk(document, "b", "New enhancement", "font-size:14px;font-weight:700;white-space:nowrap");
+    const say = mk(document, "span", "", `flex:1;color:${C.muted}`); say.setAttribute("role", "status");
+    const HINT = "Save or Submit creates it and fills in the field.";
+    say.textContent = HINT;
+    const frame = mk(document, "iframe", "", "flex:1;border:0;width:100%;background:#fff");
+    frame.id = "sn-spm-new-frame"; frame.title = "New enhancement form";
+    let id = "", typed = false, over = false, first = true;
+    const close = () => { over = true; root.remove(); planCover(plan.open); };
+    const cancel = smallButton("Cancel", () => {
+      if (typed && cancel.dataset.sure !== "1") { cancel.dataset.sure = "1"; cancel.textContent = "Discard and close"; say.textContent = "This enhancement isn't saved yet."; return; }
+      close(); cancelled();
+    });
+    const sayBad = (t) => { say.textContent = t; say.style.color = "#b3261e"; };
+    // The form in the frame, once its g_form is there: { win, g } for an unsaved enhancement
+    const readForm = async () => {
+      for (let k = 0; k < 40 && !over; k++) {
+        try {
+          const win = frame.contentWindow, g = win.g_form;
+          if (!win.location.pathname.endsWith(`/${table}.do`)) return null;
+          if (g && g.getUniqueValue && g.getUniqueValue()) return g.isNewRecord() ? { win, g } : null;
+        } catch {}
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      return null;
+    };
+    frame.addEventListener("load", async () => {
+      if (over) return;
+      if (id) {
+        const made = id;
+        let rec = null;
+        try { rec = await api(`/api/now/table/${table}/${made}?sysparm_fields=sys_id,number,short_description`); }
+        catch (err) {
+          if (over) return;
+          if (!/HTTP 404/.test(err.message)) { id = ""; frame.style.visibility = ""; sayBad(`Couldn't check whether it was saved (${err.message}). Look it up before making another.`); return; }
+        }
+        if (over) return;
+        if (rec && rec.sys_id) {
+          for (const k of Object.keys(shortLists)) if (k.startsWith("enhancement|")) delete shortLists[k];
+          logEvent(`${rec.number || "An enhancement"} created`);
+          close();
+          done({ value: made, name: rec.short_description || rec.number || "", label: rec.short_description || rec.number || "", number: rec.number || "" });
+          return;
+        }
+      }
+      const form = await readForm();
+      if (over) return;
+      frame.style.visibility = "";
+      if (!form) {
+        if (id) { close(); cancelled(); return; }   // left the form (its Back button) without saving
+        sayBad("ServiceNow didn't open a new enhancement here. You may not have the right to create one.");
+        return;
+      }
+      say.textContent = first ? HINT : "Not saved yet. " + HINT; say.style.color = C.muted;
+      id = /^\w+$/.test(form.g.getUniqueValue()) ? form.g.getUniqueValue() : "";
+      if (first && text) { try { form.g.setValue("short_description", text); } catch {} }
+      first = false;
+      const doc = form.win.document;
+      for (const ev of ["input", "change"]) doc.addEventListener(ev, (e) => { if (e.isTrusted) typed = true; }, true);
+      form.win.addEventListener("pagehide", () => { if (!over) { frame.style.visibility = "hidden"; say.textContent = "Saving…"; } });
+      try { (doc.getElementById(`${table}.short_description`) || form.win).focus(); } catch {}
+    });
+    stopCardEvents(root);
+    for (const ev of ["keydown", "keyup", "keypress"]) root.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === "keydown" && e.key === "Escape") { e.preventDefault(); cancel.click(); } });
+    frame.src = `/${table}.do?sys_id=-1`;
+    head.append(title, say, cancel); box.append(head, frame); root.append(box);
+    document.body.appendChild(root);
+    planCover(true);   // the buttons in the page's corners would sit on top
+    cancel.focus();
   };
   // The sprints a story can move to: its team's current sprint and the next ones, soonest first (the
   // planning queue's list, from one sprint length ago, so the one running now is in it)
@@ -3450,8 +3573,8 @@
       const has = (o, q) => `${o.label} ${o.number}`.toLowerCase().includes(q.toLowerCase());
       const draw = () => {
         hideNoteTip();
-        list.replaceChildren(...opts.flatMap((o, i) => { const b = mk(document, "div", o.label); b.className = "spm-uv-opt" + (i === at ? " spm-uv-on" : ""); b.setAttribute("role", "option");
-          b.addEventListener("mousedown", (e) => { e.preventDefault(); commit(o.value); });
+        list.replaceChildren(...opts.flatMap((o, i) => { const b = mk(document, "div", o.label); b.className = "spm-uv-opt" + (i === at ? " spm-uv-on" : "") + (o.run ? " spm-act" : ""); b.setAttribute("role", "option");
+          b.addEventListener("mousedown", (e) => { e.preventDefault(); choose(o); });
           if (o.number && o.name !== o.number) { b.addEventListener("mouseenter", () => showListTip(b, o.name, [`Number: ${o.number}`])); b.addEventListener("mouseleave", () => hideNoteTip(b)); }
           if (!o.head || (i && opts[i - 1].head === o.head)) return [b];
           const h = mk(document, "div", o.head); h.className = "spm-uv-opthead"; h.setAttribute("role", "presentation");
@@ -3461,9 +3584,22 @@
         const on = list.querySelector(".spm-uv-on");   // keep the arrow keys' pick in view, without moving the panel
         if (on) { if (on.offsetTop < list.scrollTop) list.scrollTop = on.offsetTop; else if (on.offsetTop + on.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = on.offsetTop + on.offsetHeight - list.clientHeight; }
       };
+      const actions = (searched) => listActions(field, searched, () => {
+        busy(true);   // the editor stays while the form is open
+        newEnhancement(input.value.trim(), (o) => { if (cell.isConnected) commit(o.value); else saveField(num, info, field, o.value).catch((err) => warnOnce("new-enhancement", `${o.number} was created but not filled in on ${num} (${err.message})`)); }, () => { busy(false); input.focus(); });
+      }, lookUp);
+      const lookUp = () => {
+        const ok = openLookup(table, "", (value) => {
+          // clicking the window took the focus, which closed the editor: back, so a refused save shows
+          if (!ed.isConnected && cell.isConnected && !cell.querySelector(".spm-uv-editor")) { cell.classList.add("spm-uv-editing"); cell.append(ed); }
+          commit(value);
+        });
+        if (!ok) { msg.textContent = POPUP_BLOCKED; msg.hidden = false; }
+      };
+      const choose = (o) => { if (o.run) o.run(); else commit(o.value); };
       const drawShort = () => {
         const q = input.value.trim(), clear = short && cur.v && !q ? [{ value: "", label: `Clear ${label.toLowerCase()}` }] : [];
-        opts = [...(short || []).filter((o) => o.value !== cur.v && has(o, q)), ...clear]; at = -1;
+        opts = [...(short || []).filter((o) => o.value !== cur.v && has(o, q)), ...clear, ...(short ? actions(false) : [])]; at = -1;
         if (short && moves) { move(moves); moves = 0; }
         draw();
         if (!short) list.prepend(note("Loading…"));
@@ -3476,11 +3612,13 @@
           const near = new Set((short || []).map((o) => o.value));   // the shortlist's matches first
           opts = [...r.filter((o) => near.has(o.value)), ...r.filter((o) => !near.has(o.value))];
           for (const o of (short || []).filter((x) => has(x, q) && !r.some((y) => y.value === x.value)).reverse()) opts.unshift({ ...o, head: "" });
-          at = opts.length ? 0 : -1;
-          if (opts.length) move(moves);
+          const found = opts.length > 0;
+          at = found ? 0 : -1;
+          opts.push(...actions(true));
+          move(moves);
           moves = 0; draw();
-          if (!opts.length) list.replaceChildren(note("No matches")); })
-          .catch((err) => { if (my === seq) { searching = false; moves = 0; msg.textContent = `Can't search ${label.toLowerCase()} here (${err.message}); change it in the classic form.`; msg.hidden = false; } });
+          if (!found) list.prepend(note("No matches")); })
+          .catch((err) => { if (my === seq) { searching = false; moves = 0; opts = actions(true); at = -1; draw(); msg.textContent = `Can't search ${label.toLowerCase()} here (${err.message}); change it in the classic form.`; msg.hidden = false; } });
       };
       input.addEventListener("input", () => { clearTimeout(timer); seq++; searching = true; moves = 0; timer = setTimeout(run, 250); });
       // 🔍: ServiceNow's own lookup window for the table (search, filter, all columns); a pick there
@@ -3488,14 +3626,14 @@
       const look = mk(document, "button", "🔍"); look.type = "button"; look.className = "spm-uv-look";
       look.setAttribute("aria-label", `Look up ${label} in ServiceNow's search window`);
       look.addEventListener("mousedown", (e) => e.preventDefault());
-      look.addEventListener("click", (e) => { e.preventDefault(); openLookup(table, "", (value) => commit(value)); });
+      look.addEventListener("click", (e) => { e.preventDefault(); lookUp(); });
       ed.append(look);
       input.addEventListener("keydown", (e) => {
         if (e.key === "Escape") { e.preventDefault(); close(); }
         else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); const n = e.key === "ArrowDown" ? 1 : -1; if (waiting()) moves = Math.max(0, moves + n); else { move(n); draw(); } }
-        else if (e.key === "Enter") { e.preventDefault(); if (!waiting() && opts[at]) commit(opts[at].value); }
+        else if (e.key === "Enter") { e.preventDefault(); if (!waiting() && opts[at]) choose(opts[at]); }
       });
-      input.addEventListener("blur", () => setTimeout(() => { if (ed.isConnected && !ed.classList.contains("spm-uv-busy")) close(); }, 150));
+      input.addEventListener("blur", () => setTimeout(() => { if (ed.isConnected && document.activeElement !== input && !ed.classList.contains("spm-uv-busy")) close(); }, 150));
       ed.append(input, list);
       drawShort();
       shortList(info, field, table).catch(() => []).then((l) => { short = l; if (ed.isConnected && input.value.trim().length < 2) drawShort(); });
@@ -6287,12 +6425,14 @@
     const moved = (e) => { if (e.target !== list) place(); };
     const draw = (note) => {
       hideNoteTip();
-      list.replaceChildren(...opts.flatMap((o, i) => {
-        const row = px("div", [i === at && "spm-on", i && !o.value && "spm-pl-optclear"].filter(Boolean).join(" "), o.label); row.setAttribute("role", "option"); row.setAttribute("aria-selected", String(i === at));
+      const rows = opts.map((o, i) => {
+        const row = px("div", [i === at && "spm-on", i && !o.value && !o.run && "spm-pl-optclear", o.run && "spm-act"].filter(Boolean).join(" "), o.label); row.setAttribute("role", "option"); row.setAttribute("aria-selected", String(i === at));
         row.addEventListener("click", () => pick(o));
         if (o.number && o.name !== o.number) { row.addEventListener("mouseenter", () => showListTip(row, o.name, [`Number: ${o.number}`])); row.addEventListener("mouseleave", () => hideNoteTip(row)); }
         return o.head && !(i && opts[i - 1].head === o.head) ? [px("div", "spm-pl-opthead", o.head), row] : [row];
-      }), ...(note ? [px("div", "spm-pl-optnote", note)] : []));
+      });
+      const own = opts.filter((o) => !o.run).length;   // a note goes before the last lines
+      list.replaceChildren(...rows.slice(0, own).flat(), ...(note ? [px("div", "spm-pl-optnote", note)] : []), ...rows.slice(own).flat());
       input.setAttribute("aria-expanded", "true");
       place();
       const on = list.querySelector(".spm-on");
@@ -6303,13 +6443,29 @@
       hideNoteTip(); list.replaceChildren(); input.setAttribute("aria-expanded", "false");
       removeEventListener("scroll", moved, true); removeEventListener("resize", place);
     };
-    const pick = (o) => { link = { name: o.value ? o.name || o.label : "", lines: o.number ? [`Number: ${o.number}`] : [] }; input.value = link.name; onPick(o.value, link); shut(); };
+    // From ServiceNow's own windows: the step may have been drawn again meanwhile
+    const take = (o) => {
+      if (!plan.open || planCurrent() !== num) return;
+      pick(o);
+      if (input.isConnected) input.focus(); else planDraw();
+    };
+    const actions = (searched) => listActions(f, searched, () => {
+      const text = input.value.trim();
+      shut();
+      newEnhancement(text, take, () => { if (input.isConnected) input.focus(); });
+    }, () => {
+      if (openLookup(UV_TABLES[f], "", (id, shown) => readLink(UV_TABLES[f], id, shown).then(take))) shut();
+      else { opts = []; at = -1; draw(POPUP_BLOCKED); }
+    });
+    const pick = (o) => { if (o.run) { o.run(); return; } link = { name: o.value ? o.name || o.label : "", lines: o.number ? [`Number: ${o.number}`] : [] }; input.value = link.name; onPick(o.value, link); shut(); };
     const near = (q) => (short || []).filter((o) => `${o.label} ${o.number}`.toLowerCase().includes(q.toLowerCase()));
     const drawShort = (q) => {
       busy = !short; at = -1;
       const cur = value();
       opts = short ? [...near(q).filter((o) => o.value !== cur), ...(cur && !q ? [{ value: "", label: `Clear ${label.split(",")[0].toLowerCase()}` }] : [])] : [];
-      draw(!short ? "Loading…" : !opts.length ? "Type to search" : "");
+      const none = !opts.length;
+      if (short) opts.push(...actions(false));
+      draw(!short ? "Loading…" : none ? "Type to search" : "");
     };
     const show = () => {
       if (open) return;
@@ -6332,8 +6488,10 @@
         if (my !== seq) return;
         const first = near(q).map((o) => r.find((x) => x.value === o.value) || { ...o, head: "" });   // the short list's matches first
         busy = false; opts = [...first, ...r.filter((o) => !first.some((x) => x.value === o.value))]; at = opts.length ? 0 : -1;
-        draw(opts.length ? "" : "No matches");
-      }, (err) => { if (my === seq) { busy = false; opts = []; draw(`Can't search here (${err.message})`); } }), 250);
+        const none = !opts.length;
+        opts.push(...actions(true));
+        draw(none ? "No matches" : "");
+      }, (err) => { if (my === seq) { busy = false; opts = actions(true); at = -1; draw(`Can't search here (${err.message})`); } }), 250);
     });
     input.addEventListener("keydown", (e) => {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -6390,7 +6548,19 @@
     if (kind === "sprint") {
       const cur = { value: uvVal(rec.sprint), label: uvDisp(rec.sprint) };
       const next = (plan.next[plan.sprint] || []).map((s) => ({ value: s.id, label: s.name }));
-      return planSelect(name, who === "copy" ? [cur, ...next] : [...next, cur, { value: "", label: "No sprint" }], into[f], (v) => { set(v); planDraw(); });
+      const FIND = "find", from = plan.sprint;
+      const s = planSelect(name, [...(who === "copy" ? [cur, ...next] : [...next, cur, { value: "", label: "No sprint" }]), { value: FIND, label: "Search in ServiceNow…" }], into[f], (v) => {
+        if (v !== FIND) { set(v); planDraw(); return; }
+        s.value = into[f];
+        const ok = openLookup("rm_sprint", "", (id, shown) => readLink("rm_sprint", id, shown).then((o) => {
+          if (!plan.open || planCurrent() !== num) return;
+          const list = plan.next[from] = plan.next[from] || [];
+          if (id !== cur.value && !list.some((x) => x.id === id)) list.push({ id, name: o.name });
+          set(id); planDraw();
+        }));
+        if (!ok) { plan.msg = POPUP_BLOCKED; plan.bad = true; planDraw(); }
+      });
+      return s;
     }
     if (kind === "ref") {
       const known = d.names[`${who}.${f}`] || (uvVal(rec[f]) && UV_LINKS[f] ? uvLink(rec, f) : { name: uvDisp(rec[f]), lines: [] });
@@ -6615,7 +6785,7 @@
     let board = null;
     try { const p = window.__spmPlan; board = p && p.win && !p.win.closed && p.win.document.querySelector("li.vtb-card") ? p : null; } catch {}
     let covered = false;
-    try { covered = !!board && !!board.win.document.getElementById("sn-spm-plan"); } catch {}
+    try { covered = !!board && !!board.win.document.querySelector("#sn-spm-plan,#sn-spm-new"); } catch {}
     if (!covered) planCover(false);   // e.g. the board was left with the dialog open
     let b = document.getElementById("sn-spm-plan-btn");
     if (!board || !isOn()) { b?.remove(); return; }
@@ -6638,7 +6808,7 @@
   };
   const tick = () => {
     safely("oldVersions", suppressOldVersions); safely("mode", watchMode); safely("toggle", ensureToggle);
-    safely("processForm", processForm); safely("condensed", syncCondensed); safely("enhancementInfo", showEnhancementInfo);
+    safely("processForm", processForm); safely("condensed", syncCondensed); safely("enhancementInfo", showEnhancementInfo); safely("enhancementNew", showNewEnhancement);
     if (isOn()) safely("copyStep", () => { ensureCopyNotes(); copyStepTick(); beatDock(); fitFormScroll(); beatRefPopup(); idleDock(); rescueOriginal(); });
     safely("boardCards", boardCards);     // points badges and missing-field icons are always shown; ⇥ only works when ON
     safely("boardTotals", boardTotals);   // point totals per column, swimlane and cell (visible cards only)

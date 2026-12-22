@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.57.1
+// @version      3.58.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.57.1";
+  const VERSION = "3.58.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -722,6 +722,13 @@
       .spm-link{color:#0b6ea8;cursor:pointer;margin-top:6px;user-select:none;font-size:13px}
       .spm-history{margin-top:4px;max-height:180px;overflow:auto;font-size:13px;color:${C.muted}}
       .spm-history div{padding:2px 0;border-top:1px solid ${C.line}}
+      #sn-spm-dock{position:fixed;bottom:12px;left:12px;z-index:2147483647;width:460px;max-width:calc(100vw - 24px);display:flex;flex-direction:column;gap:6px}
+      #sn-spm-dock.spm-bar{width:auto;max-width:none;flex-direction:row;align-items:stretch;gap:8px}
+      .spm-bar #sn-spm-banner{flex:1 1 0;min-width:0;position:relative}
+      .spm-bar #sn-spm-missing{flex:0 1 auto;max-width:38%}
+      .spm-bar .spm-last{margin-bottom:2px;padding-right:140px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .spm-bar .spm-link:not(:only-child){position:absolute;top:8px;right:12px;margin:0}
+      .spm-bar .spm-history{max-height:96px}
     `;
     (doc.head || doc.documentElement).appendChild(css);
   };
@@ -744,7 +751,8 @@
     el.style.setProperty("color", fg, "important");
   };
 
-  // The status box lives at the bottom-left of the whole page (the top window), not in a popup
+  // The status box lives at the bottom-left of the whole page (the top window), not in a popup.
+  // While a story is open it is a bar along the bottom edge instead (clearOfPopup).
   const H = () => {
     try { const d = window.top.document; if (d && d.documentElement) return d; } catch {}
     return document;
@@ -760,8 +768,7 @@
     ensureStyles(doc);
     let d = doc.getElementById("sn-spm-dock");
     if (!d) {
-      d = mk(doc, "div", "", "position:fixed;bottom:12px;left:12px;z-index:2147483647;width:460px;" +
-        "max-width:calc(100vw - 24px);display:flex;flex-direction:column;gap:6px");
+      d = mk(doc, "div");
       d.id = "sn-spm-dock";
       d.className = "spm-ui";
       doc.documentElement.appendChild(d);
@@ -828,6 +835,7 @@
       const dk = dock();
       dk.dataset.owner = isStoryFrame() ? "story" : "top";
       dk.dataset.beat = String(Date.now());
+      safely("statusBar", clearOfPopup);
       return;
     }
     const l = getLog();
@@ -859,6 +867,7 @@
     const dk = dock();
     dk.dataset.owner = isStoryFrame() ? "story" : "top";
     dk.dataset.beat = String(Date.now());
+    safely("statusBar", clearOfPopup);
   };
   const banner = (text, action) => { current = { text, action }; renderBanner(); };
   const clearBanner = () => { current = null; H().getElementById("sn-spm-banner")?.remove(); };
@@ -872,6 +881,7 @@
     if (getLog().length !== renderedLogLen) renderBanner();   // e.g. the ORIGINAL popup logged a change
     const d = H().getElementById("sn-spm-dock");
     if (d) { d.dataset.owner = "story"; d.dataset.beat = String(Date.now()); }
+    safely("statusBar", clearOfPopup);
   };
   const idleDock = () => {
     if (window !== window.top || !isOn() || !document.body || isStoryFrame()) return;
@@ -879,6 +889,7 @@
     const storyAlive = d && d.dataset.owner === "story" && Date.now() - Number(d.dataset.beat || 0) < 3000;
     if (storyAlive) return;
     d?.querySelectorAll(".spm-warn").forEach((n) => n.remove());   // notes from closed stories
+    if (d?.classList.contains("spm-bar")) { d.classList.remove("spm-bar"); d.style.right = ""; }   // back to the corner
     if (d && d.dataset.owner === "top" && getLog().length === renderedLogLen) return;
     current = { text: CFG.boardCards
       ? "click ⇥ on a card to copy it to the next sprint (double-click a card's points to edit them), or open a story and click Copy Story."
@@ -1289,19 +1300,71 @@
   const INSTANCE = Math.random().toString(36).slice(2);   // this page's script run
   const getDismissed = () => { try { return JSON.parse(localStorage.getItem(KEY_DISMISS)) || {}; } catch { return {}; } };
   const isDismissed = (num, f) => !!getDismissed()[`${num}:${f}`];
-  const dismissField = (num, f) => {
+  const dismissField = (nums, f) => {
     const d = getDismissed();
-    d[`${num}:${f}`] = Date.now();
+    for (const num of nums) d[`${num}:${f}`] = Date.now();
     const keys = Object.keys(d).sort((a, b) => d[b] - d[a]).slice(0, 300);   // keep the newest 300
     localStorage.setItem(KEY_DISMISS, JSON.stringify(Object.fromEntries(keys.map((k) => [k, d[k]]))));
     checkRequired();
   };
   const apiValues = {};   // sys_id -> values of required fields that aren't on this form view
+  // Both popups report here (on the status box, which they share); the story ServiceNow opened
+  // shows one note for the two, so a field empty on both is mentioned once.
+  const reportMissing = (num, missing) => {
+    const ref = isRefFrame();
+    const d = ref ? H().getElementById("sn-spm-dock") : dock();
+    if (!d) return;
+    if (ref) { d.dataset.missingRef = JSON.stringify({ num, missing, at: Date.now() }); return; }
+    let other = null;
+    try { other = JSON.parse(d.dataset.missingRef || "null"); } catch {}
+    if (!other || other.num === num || Date.now() - other.at > 3000) other = null;   // second popup hidden or closed
+    showMissing(num, missing, other);
+  };
+  const showMissing = (num, missing, other) => {
+    const doc = H();
+    const wf = getWf();
+    const both = other ? missing.filter((m) => other.missing.some((o) => o.f === m.f)) : [];
+    const only = (list) => list.filter((m) => !both.some((b) => b.f === m.f));
+    const role = (n) => (n === wf.orig ? "original" : "copy");
+    const groups = [
+      { lead: "Missing on both stories: ", nums: other ? [num, other.num] : [], list: both },
+      { lead: other ? `Missing on the ${role(num)}, ${num}: ` : `${num} is missing `, nums: [num], list: only(missing) },
+      { lead: other ? `Missing on the ${role(other.num)}, ${other.num}: ` : "", nums: other ? [other.num] : [], list: other ? only(other.missing) : [] }
+    ].filter((g) => g.list.length);
+    const note = doc.getElementById("sn-spm-missing");
+    if (!groups.length) { note?.remove(); return; }
+    // While the copy is open, the original's empty fields are filled from it (fillFromCopy)
+    const follows = both.length && wf.step === "COPY_OPEN" && !wf.origDone && both.every((m) => m.onForm && CFG.syncToOriginal.includes(m.f));
+    const hint = follows ? "Fill it in on the copy and the original follows. This never blocks saving."
+      : "Fill in before saving, or mark as not needed. This never blocks saving.";
+    const text = JSON.stringify([groups, hint]);
+    if (note && note.dataset.text === text && note.dataset.inst === INSTANCE) return;
+    const n = dockBox("sn-spm-missing", true);
+    n.dataset.text = text;
+    n.dataset.inst = INSTANCE;
+    n.replaceChildren();
+    for (const g of groups) {
+      const line = mk(doc, "div");
+      line.appendChild(mk(doc, "span", `⚠ ${g.lead}`));
+      for (const m of g.list) {
+        const chip = mk(doc, "span", "", "display:inline-flex;align-items:center;gap:4px;margin:2px 6px 2px 0;" +
+          "padding:1px 4px 1px 8px;border:1px solid #e3b4b4;border-radius:10px;background:#fff");
+        chip.appendChild(mk(doc, "b", m.label));
+        const x = smallButton("✕ not needed", () => dismissField(g.nums, m.f), doc);
+        x.style.cssText = "border:0;background:none;padding:0 4px;color:#7f1d1d;font-size:11px;cursor:pointer";
+        x.title = `${m.label} isn't needed on ${g.nums.join(" and ")}: stop flagging it`;
+        chip.appendChild(x);
+        line.appendChild(chip);
+      }
+      n.appendChild(line);
+    }
+    n.appendChild(mk(doc, "div", hint, "font-size:13px;margin-top:2px"));
+  };
   const checkRequired = () => {
     ensureStyles();   // red outlines need the stylesheet in this form's own document
     const g = gf();
     const num = storyNumber();
-    const missing = [];   // { f, label }
+    const missing = [];   // { f, label, onForm }
     const offForm = [];
     for (const f of CFG.requiredFields) {
       let ctl = null, label = f;
@@ -1310,7 +1373,7 @@
       if (ctl) {
         const empty = !String(g.getValue(f) || "").trim() && !isDismissed(num, f);
         ctl.classList.toggle("sn-spm-missing", empty);
-        if (empty) missing.push({ f, label });
+        if (empty) missing.push({ f, label, onForm: true });
       } else {
         offForm.push(f);
       }
@@ -1331,28 +1394,7 @@
         }
       }
     }
-    const noteId = isRefFrame() ? "sn-spm-missing-ref" : "sn-spm-missing-main";
-    const note = H().getElementById(noteId);
-    if (!missing.length) { note?.remove(); return; }
-    const text = `${num}:${missing.map((m) => m.f).join(",")}`;
-    if (note && note.dataset.text === text && note.dataset.inst === INSTANCE) return;
-    const n = dockBox(noteId, true);
-    const doc = H();
-    n.dataset.text = text;
-    n.dataset.inst = INSTANCE;
-    n.replaceChildren(mk(doc, "span", `⚠ ${num} is missing `));
-    for (const m of missing) {
-      const chip = mk(doc, "span", "", "display:inline-flex;align-items:center;gap:4px;margin:2px 6px 2px 0;" +
-        `padding:1px 4px 1px 8px;border:1px solid #e3b4b4;border-radius:10px;background:#fff`);
-      chip.appendChild(mk(doc, "b", m.label));
-      const x = smallButton("✕ not needed", () => dismissField(num, m.f), doc);
-      x.style.cssText = "border:0;background:none;padding:0 4px;color:#7f1d1d;font-size:11px;cursor:pointer";
-      x.title = `${m.label} isn't needed on ${num}: stop flagging it`;
-      chip.appendChild(x);
-      n.appendChild(chip);
-    }
-    n.appendChild(mk(doc, "div", "Fill these in before saving, or mark them not needed. This never blocks saving.",
-      "font-size:13px;margin-top:2px"));
+    reportMissing(num, missing);
   };
 
   // A "Copy Story" button in the form header, next to Update (the real one is in a menu)
@@ -1418,6 +1460,7 @@
     const pd = pop.ownerDocument;
     const pw = pd.defaultView;
     if (pop.dataset.snSpmCss === undefined) {
+      if (window.frameElement) unfit(window.frameElement);   // measure the popup at its own size
       const r = pop.getBoundingClientRect();
       pop.dataset.snSpmCss = pop.style.cssText;
       pop.dataset.snSpmRect = JSON.stringify({ top: r.top, width: r.width, height: r.height });
@@ -1446,8 +1489,66 @@
     return { pd, layer, x: mainSide === "left" ? rightX : leftX, top: r0.top, w, h: r0.height,
       z: layer ? 1 : Math.max(zMax, 1050) + 1 };
   };
+  // ---- Keep the status box off the stories -------------------------------------------
+  // While a story popup is open the status box is a bar along the bottom of the page, and the
+  // popups end above it (and above the corner buttons): the form scrolls inside its frame, so
+  // every field and button stays reachable. Without this the box covered the copy's fields.
+  const BAR_GAP = 8, MIN_FORM = 200;
+  const unfit = (frame) => {
+    if (frame.dataset.snSpmFit === undefined) return;
+    frame.style.cssText = frame.dataset.snSpmFit;
+    for (const k of ["snSpmFit", "snSpmFitBase", "snSpmFitSet"]) delete frame.dataset[k];
+  };
+  const clearOfPopup = () => {
+    if (!isOn() || !isStoryFrame()) return;
+    const pop = popupNode();
+    if (!pop || !(pop.matches(".modal-dialog, [role=dialog], #sn-spm-solo-popup") || pop.dataset.snSpmCss !== undefined)) return;
+    const doc = H(), d = doc.getElementById("sn-spm-dock"), frame = window.frameElement;
+    if (!d) return;
+    d.classList.add("spm-bar");
+    const corner = doc.getElementById("sn-spm-controls")?.getBoundingClientRect();
+    const shown = corner && corner.width;
+    d.style.right = `${shown ? Math.round(doc.defaultView.innerWidth - corner.left + BAR_GAP) : 12}px`;
+
+    // The bar's top edge, in the coordinates of the document that holds the popup
+    const pw = pop.ownerDocument.defaultView;
+    let limit = Math.min(d.getBoundingClientRect().top, shown ? corner.top : Infinity) - BAR_GAP;
+    for (let w = pw; w !== w.top && w.frameElement; w = w.parent) limit -= w.frameElement.getBoundingClientRect().top;
+    const popTop = pop.getBoundingClientRect().top;
+    if (pop.id === "sn-spm-solo-popup") {   // our own popup: its form fills what's left
+      pop.style.maxHeight = `${Math.max(MIN_FORM, Math.floor(limit - popTop))}px`;
+      return;
+    }
+    // ServiceNow's popup is as tall as the form's frame, so the frame is what gets shorter.
+    // Measured again when the window or ServiceNow changes the frame's size.
+    const ours = frame.dataset.snSpmFit !== undefined;
+    if (ours && frame.dataset.snSpmFitSet !== `${frame.style.height}@${pw.innerHeight}`) {
+      const px = frame.style.getPropertyPriority("height") ? "" : frame.style.height;   // set by ServiceNow meanwhile
+      unfit(frame);
+      if (px) frame.style.height = px;
+    }
+    if (frame.dataset.snSpmFit === undefined) {
+      const fr = frame.getBoundingClientRect();
+      const below = Math.max(0, Math.min(80, pop.getBoundingClientRect().bottom - fr.bottom));   // popup's own edge under the form
+      frame.dataset.snSpmFit = frame.style.cssText;
+      frame.dataset.snSpmFitBase = JSON.stringify({ h: fr.height, below });
+    }
+    const base = JSON.parse(frame.dataset.snSpmFitBase);
+    const top = frame.getBoundingClientRect().top;
+    const h = Math.round(Math.max(Math.min(MIN_FORM, base.h), Math.min(base.h, limit - top - base.below)));
+    if (frame.style.height !== `${h}px`) frame.style.setProperty("height", `${h}px`, "important");
+    frame.dataset.snSpmFitSet = `${frame.style.height}@${pw.innerHeight}`;
+    if (pop.dataset.snSpmCss === undefined) return;
+    // Side by side: both popups have a height of their own
+    const ph = `${Math.round(Math.min(JSON.parse(pop.dataset.snSpmRect).height, top - popTop + h + base.below))}px`;
+    if (pop.style.height !== ph) pop.style.setProperty("height", ph, "important");
+    const rp = pop.ownerDocument.getElementById("sn-spm-ref-popup");
+    if (rp && rp.style.height !== ph) rp.style.height = ph;
+  };
+
   const restorePopups = (doc) => {
     try {
+      doc.querySelectorAll("[data-sn-spm-fit]").forEach(unfit);
       for (const n of doc.querySelectorAll("[data-sn-spm-css]")) {
         n.style.cssText = n.dataset.snSpmCss;
         delete n.dataset.snSpmCss;
@@ -1577,6 +1678,7 @@
       `z-index:${place.z};display:flex;flex-direction:column;gap:8px;background:#fff;border-radius:4px;` +
       "box-shadow:0 5px 15px rgba(0,0,0,.45);overflow:hidden";
     rp.dataset.beat = String(Date.now());
+    safely("statusBar", clearOfPopup);
   };
 
   // ---- Condensed view ------------------------------------------------------------

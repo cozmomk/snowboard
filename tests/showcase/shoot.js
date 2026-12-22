@@ -243,7 +243,7 @@ const pictures = {
     } finally { await h.close(); }
   },
   async rollover(on, file) {
-    const h = await open(on, { width: 1312, height: on ? 1180 : 940 });
+    const h = await open(on, { width: 1312, height: on ? 1020 : 940 });
     try {
       if (on) {
         await h.board().addStyleTag({ content: "#classic_iframe { height:810px !important; }" });   // a taller screen: the whole form in view
@@ -263,7 +263,7 @@ const pictures = {
       await h.page.addStyleTag({ content: FONTS });   // the status box is in the top page
       await h.page.evaluate(() => document.fonts.ready);
       await h.wait(500);
-      await h.page.screenshot({ path: file, clip: { x: 0, y: 78, width: 1312, height: on ? 1102 : 610 } });
+      await h.page.screenshot({ path: file, clip: { x: 0, y: 78, width: 1312, height: on ? 942 : 610 } });
     } finally { await h.close(); }
   },
   // the planning queue has no "before": only the script has it

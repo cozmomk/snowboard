@@ -160,7 +160,7 @@ module.exports = async (check) => {
     await h.page.keyboard.press("Escape");
     await h.page.click("#sn-spm-plan-btn");
     await h.until(async () => /1 of/.test(await text()), 6000, "reopened");
-    while ((await title()) !== "Also worked on") { await B().click("#sn-spm-plan .spm-pl-foot button:nth-of-type(2)"); await h.page.waitForTimeout(150); }
+    while ((await title()) !== "Also worked on") { await B().click("#sn-spm-plan .spm-pl-foot button:has-text('Skip')"); await h.page.waitForTimeout(150); }
     check("closing the window doesn't lose where it was", /✓ Complete/.test(await text(".spm-pl-ghost")), await text());
     h.db.patchDenied = false;
     await submit(/All \d planned|\d planned, \d skipped/, "summary");

@@ -372,6 +372,8 @@ function attach(page, db, log) {
       const table = p.split("/").pop(); (log.searches = log.searches || []).push({ table, q: u.searchParams.get("sysparm_query") || "", fields: u.searchParams.get("sysparm_fields") });
       // db.likeBlocked: "contains" conditions match nothing (query ACLs), keyword search still works
       if (db.likeBlocked && /LIKE/.test(u.searchParams.get("sysparm_query") || "")) return json([]);
+      const cls = (/sys_class_name(!?=)cmdb_application_product_model/.exec(u.searchParams.get("sysparm_query") || "") || [])[1];
+      if (db.models && cls) return json(db.models[cls === "=" ? 0 : 1]);
       return json(table === "cmdb_model" ? [{ sys_id: "M1", name: "Facilities app" }] : [{ sys_id: "PH1", number: "PRJTASK0001", short_description: "Executing" }]);
     }
     // Enhancements and epics: number, short description, whole number or keyword (whole words only)

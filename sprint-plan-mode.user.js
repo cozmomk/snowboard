@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.68.0
+// @version      3.69.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.68.0";
+  const VERSION = "3.69.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -3287,6 +3287,13 @@
   // condition on a field a table doesn't have can be ignored by the instance and match everything.
   // where: an extra condition
   const refSearch = (table, q, where) => {
+    // Products share their table with the software inventory, whose many same-named entries would fill
+    // the list: applications first, the rest only in the places left
+    if (table === "cmdb_model" && !where) {
+      const app = "cmdb_application_product_model";
+      return refSearch(table, q, `sys_class_name=${app}`).then((apps) => apps.length >= 8 ? apps :
+        refSearch(table, q, `sys_class_name!=${app}`).then((rest) => [...apps, ...rest.filter((x) => !apps.some((y) => y.value === x.value))].slice(0, 8), (err) => { if (apps.length) return apps; throw err; }));
+    }
     const t = q.replace(/[\^=]/g, " ").trim();
     const named = /^(sys_user|sys_user_group)$/.test(table);
     const probe = named ? Promise.resolve(["name"]) : searchFields[table] ? Promise.resolve(searchFields[table]) :
@@ -3380,8 +3387,8 @@
     const first = pick(mine, 6, "Recent selections");
     return [...first, ...pick(theirs.filter((id) => !first.some((x) => x.value === id)), 8, `Used by ${groupName || "the team"}`)];
   };
-  const shortList = (info, field, table) => {
-    const f = (uvData[info.id] || {}).f || {}, id = uvVal(f.assignment_group), group = /^\w+$/.test(id) ? id : "";
+  const shortList = (info, field, table, rec) => {
+    const f = rec || (uvData[info.id] || {}).f || {}, id = uvVal(f.assignment_group), group = /^\w+$/.test(id) ? id : "";
     const key = [field, group, field === CFG.sprintField ? info.sprint : ""].join("|"), old = shortLists[key];
     if (old && Date.now() - old.at < 3e5) return old.list;
     const list = loadShortList(info, field, table, group, uvDisp(f.assignment_group));
@@ -5864,8 +5871,10 @@
       #sn-spm-plan .spm-pl-f .spm-input{display:block;font-size:13px;padding:4px 6px;min-height:29px}
       .spm-pl-f input[type=number]{appearance:textfield;-moz-appearance:textfield}.spm-pl-f input[type=number]::-webkit-inner-spin-button{display:none}
       .spm-pl-k{font-size:13px;color:${C.muted}}
-      .spm-pl-ref{position:relative}.spm-pl-opts{position:absolute;left:0;right:0;top:100%;z-index:2;background:#fff;border:1px solid ${C.border};border-radius:4px;box-shadow:0 6px 18px rgba(3,45,66,.2);max-height:200px;overflow-y:auto}
+      .spm-pl-opts{position:fixed;box-sizing:border-box;z-index:4;background:#fff;border:1px solid ${C.border};border-radius:4px;box-shadow:0 6px 18px rgba(3,45,66,.2);color:${C.text};overflow-y:auto}
       .spm-pl-opts:empty{display:none}.spm-pl-opts div{padding:4px 8px;cursor:pointer;font-size:13px}.spm-pl-opts div.spm-on,.spm-pl-opts div[role=option]:hover{background:#e8f1fb}
+      .spm-pl-opts .spm-pl-opthead{padding:6px 8px 2px;font-size:11px;font-weight:600;color:${C.muted};cursor:default}.spm-pl-opts .spm-pl-optclear{border-top:1px solid ${C.line}}.spm-pl-opts .spm-pl-optnote{color:${C.muted};cursor:default}
+      #sn-spm-plan button.spm-pl-undo{float:right;padding:0;border:0;background:none;color:${C.original};font-size:11px;line-height:inherit;cursor:pointer;text-decoration:underline}#sn-spm-plan button[hidden]{display:none}
       .spm-pl-note{display:block;margin:6px 0 0;font-size:11px;font-weight:400;color:${C.muted}}#sn-spm-plan .spm-pl-note textarea{display:block;min-height:48px;font-size:13px}
       .spm-pl-slot{flex:1 1 0;min-width:0;position:relative;display:flex}.spm-pl-slot > .spm-pl-card{background:#fff;border-color:${C.border};transition:transform .2s ease,box-shadow .2s ease}
       .spm-pl-next{border:1px dashed ${C.border}}.spm-pl-next > .spm-pl-k{margin-top:8px}
@@ -6269,35 +6278,85 @@
     s.addEventListener("change", () => onChange(s.value));
     return s;
   };
-  // Search as you type; the pick is only kept in the draft. An emptied box clears the field.
-  const planRef = (f, label, link, onPick) => {
-    const name = link.name;
+  // A click opens the story view's short list, typing searches everything; the pick is only kept in the
+  // draft. A box left empty gets its value back: removing it is a line of its own in the list.
+  const planRef = (num, f, label, link, value, onPick) => {
     const box = px("div", "spm-pl-ref"), input = px("input", "spm-input"), list = px("div", "spm-pl-opts");
-    input.type = "text"; input.value = name; input.placeholder = f === "assigned_to" || f === "product" ? "Search…" : f === "theme" ? "Number or name…" : "Number or description…";
-    hoverTip(input, () => { if (shown && link.lines.length) showListTip(input, shown, link.lines); }); input.autocomplete = "off";
+    input.type = "text"; input.placeholder = f === "assigned_to" || f === "product" ? "Search…" : f === "theme" ? "Number or name…" : "Number or description…";
+    input.value = link.name; input.autocomplete = "off";
     input.setAttribute("aria-label", label); input.setAttribute("role", "combobox"); input.setAttribute("aria-expanded", "false"); list.setAttribute("role", "listbox");
-    let shown = name, opts = [], at = -1, timer = 0, seq = 0;
-    const draw = () => {
-      list.replaceChildren(...opts.map((o, i) => { const r = px("div", i === at ? "spm-on" : "", o.label); r.setAttribute("role", "option"); r.setAttribute("aria-selected", String(i === at));
-        r.addEventListener("mousedown", (e) => { e.preventDefault(); pick(o); }); return r; }));
-      input.setAttribute("aria-expanded", String(opts.length > 0));
+    // busy: what's typed isn't answered yet, so Enter picks nothing that isn't on screen
+    let open = false, busy = false, opts = [], at = -1, timer = 0, seq = 0, short = null;
+    hoverTip(input, () => { if (!open && link.name && link.lines.length) showListTip(input, link.name, link.lines); });
+    // Over the window's edges (its body scrolls and would cut it off): below the box, or above when there's more room
+    const place = () => {
+      if (!input.isConnected) { shut(); return; }
+      const r = input.getBoundingClientRect(), v = input.closest(".spm-pl-body").getBoundingClientRect(), below = innerHeight - r.bottom - 8, above = r.top - 8;
+      if (r.bottom < v.top || r.top > v.bottom) { shut(); return; }
+      const up = below < 200 && above > below;
+      Object.assign(list.style, { left: `${r.left}px`, width: `${r.width}px`, top: up ? "auto" : `${r.bottom}px`, bottom: up ? `${innerHeight - r.top}px` : "auto", maxHeight: `${Math.min(240, up ? above : below)}px` });
     };
-    const shut = () => { clearTimeout(timer); seq++; opts = []; at = -1; draw(); };
-    const pick = (o) => { shown = o.name || o.label; link = { lines: o.number ? [`Number: ${o.number}`] : [] }; input.value = shown; onPick(o.value, { name: shown, lines: link.lines }); shut(); };
+    const moved = (e) => { if (e.target !== list) place(); };
+    const draw = (note) => {
+      hideNoteTip();
+      list.replaceChildren(...opts.flatMap((o, i) => {
+        const row = px("div", [i === at && "spm-on", i && !o.value && "spm-pl-optclear"].filter(Boolean).join(" "), o.label); row.setAttribute("role", "option"); row.setAttribute("aria-selected", String(i === at));
+        row.addEventListener("click", () => pick(o));
+        if (o.number && o.name !== o.number) { row.addEventListener("mouseenter", () => showListTip(row, o.name, [`Number: ${o.number}`])); row.addEventListener("mouseleave", () => hideNoteTip(row)); }
+        return o.head && !(i && opts[i - 1].head === o.head) ? [px("div", "spm-pl-opthead", o.head), row] : [row];
+      }), ...(note ? [px("div", "spm-pl-optnote", note)] : []));
+      input.setAttribute("aria-expanded", "true");
+      place();
+      const on = list.querySelector(".spm-on");
+      if (on) { if (on.offsetTop < list.scrollTop) list.scrollTop = on.offsetTop; else if (on.offsetTop + on.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = on.offsetTop + on.offsetHeight - list.clientHeight; }
+    };
+    const shut = () => {
+      clearTimeout(timer); seq++; open = busy = false; opts = []; at = -1;
+      hideNoteTip(); list.replaceChildren(); input.setAttribute("aria-expanded", "false");
+      removeEventListener("scroll", moved, true); removeEventListener("resize", place);
+    };
+    const pick = (o) => { link = { name: o.value ? o.name || o.label : "", lines: o.number ? [`Number: ${o.number}`] : [] }; input.value = link.name; onPick(o.value, link); shut(); };
+    const near = (q) => (short || []).filter((o) => `${o.label} ${o.number}`.toLowerCase().includes(q.toLowerCase()));
+    const drawShort = (q) => {
+      busy = !short; at = -1;
+      const cur = value();
+      opts = short ? [...near(q).filter((o) => o.value !== cur), ...(cur && !q ? [{ value: "", label: `Clear ${label.split(",")[0].toLowerCase()}` }] : [])] : [];
+      draw(!short ? "Loading…" : !opts.length ? "Type to search" : "");
+    };
+    const show = () => {
+      if (open) return;
+      open = true;
+      addEventListener("scroll", moved, true); addEventListener("resize", place);
+      if (short) { drawShort(""); return; }
+      const my = seq;
+      drawShort("");
+      shortList(plan.info[num], f, UV_TABLES[f], plan.recs[num]).catch(() => []).then((l) => { short = l; if (open && seq === my) drawShort(""); });
+    };
+    input.addEventListener("mousedown", () => { if (document.activeElement !== input) setTimeout(() => input.select()); });   // so typing replaces the name
+    input.addEventListener("click", show);
     input.addEventListener("input", () => {
-      clearTimeout(timer);
+      show(); clearTimeout(timer);
       const my = ++seq, q = input.value.trim();
-      if (q.length < 2) { opts = []; draw(); return; }
-      timer = setTimeout(() => refSearch(UV_TABLES[f], q, "").then((r) => { if (my !== seq) return; opts = r; at = r.length ? 0 : -1; draw(); if (!r.length) list.append(px("div", "", "No matches")); },
-        (err) => { if (my === seq) list.replaceChildren(px("div", "", `Can't search here (${err.message})`)); }), 250);
+      if (q.length < 2) { drawShort(q); if (!short) shortList(plan.info[num], f, UV_TABLES[f], plan.recs[num]).catch(() => []).then((l) => { short = l; if (open && seq === my) drawShort(q); }); return; }
+      busy = true; at = -1; opts = near(q);
+      draw("Searching…");
+      timer = setTimeout(() => refSearch(UV_TABLES[f], q, "").then((r) => {
+        if (my !== seq) return;
+        const first = near(q).map((o) => r.find((x) => x.value === o.value) || { ...o, head: "" });   // the short list's matches first
+        busy = false; opts = [...first, ...r.filter((o) => !first.some((x) => x.value === o.value))]; at = opts.length ? 0 : -1;
+        draw(opts.length ? "" : "No matches");
+      }, (err) => { if (my === seq) { busy = false; opts = []; draw(`Can't search here (${err.message})`); } }), 250);
     });
     input.addEventListener("keydown", (e) => {
-      if (!opts.length) return;
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); at = Math.max(0, Math.min(opts.length - 1, at + (e.key === "ArrowDown" ? 1 : -1))); draw(); }
-      else if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); if (opts[at]) pick(opts[at]); }
-      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); input.value = shown; shut(); }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        if (!open) show(); else if (!busy && opts.length) { at = Math.max(0, Math.min(opts.length - 1, at + (e.key === "ArrowDown" ? 1 : -1))); draw(); }
+      } else if (!open) return;
+      else if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); if (!busy && opts[at]) pick(opts[at]); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); input.value = link.name; shut(); }
     });
-    input.addEventListener("blur", () => { if (!input.value.trim() && shown) pick({ value: "", label: "" }); else input.value = shown; shut(); });
+    input.addEventListener("blur", () => { input.value = link.name; shut(); });
+    list.addEventListener("mousedown", (e) => e.preventDefault());   // the box keeps the cursor
     box.append(input, list);
     return box;
   };
@@ -6316,10 +6375,26 @@
     if (d.mode === "split") planRoot()?.querySelector(".spm-pl-card .spm-pl-chip")?.replaceWith(planCardChip(d));
     const say = planRoot() && planRoot().querySelector(".spm-pl-say"); if (say) say.textContent = planOutcome(d, rec);
   };
+  // Whether anything differs from how the story's step opened
+  const planEdited = (num) => {
+    const d = plan.drafts[num], rec = plan.recs[num];
+    if (!d || !rec || d.noted || d.made || d.before) return false;   // (a half-finished save is finished, not undone)
+    delete plan.drafts[num];
+    const fresh = planDraft(num);
+    plan.drafts[num] = d;
+    planPoints(fresh, rec);
+    const all = (x) => JSON.stringify([x.title, x.mode, x.note, x.copyNote, x.shared, x.copy, x.orig]);
+    return all(d) !== all(fresh);
+  };
+  const planEdit = (d) => {
+    d.dirty = true;
+    const all = planRoot().querySelector(".spm-pl-undoall"); if (all) all.hidden = !planEdited(planCurrent());
+    planRoot().querySelectorAll(".spm-pl-undo,.spm-pl-enh").forEach((u) => u.dispatchEvent(new Event("spm-check")));
+  };
   const planControl = (num, d, f, label, who) => {
     const rec = plan.recs[num], into = who === "both" ? d.shared : d[who], kind = PLAN_KINDS[f] || "ref";
     const name = who === "both" ? label : `${label}, ${who === "copy" ? "work completed" : "this story"}`;
-    const set = (v) => { into[f] = v; d.dirty = true; };
+    const set = (v) => { into[f] = v; planEdit(d); };
     if (kind === "choice") {
       const ch = Array.isArray(uvChoices[f]) ? uvChoices[f] : [];
       return planSelect(name, ch.length ? ch : [{ value: uvVal(rec[f]), label: uvDisp(rec[f]) }], into[f], (v) => { set(v); planDraw(); });
@@ -6331,7 +6406,7 @@
     }
     if (kind === "ref") {
       const known = d.names[`${who}.${f}`] || (uvVal(rec[f]) && UV_LINKS[f] ? uvLink(rec, f) : { name: uvDisp(rec[f]), lines: [] });
-      return planRef(f, name, known, (v, link) => { d.names[`${who}.${f}`] = link; set(v); });
+      return planRef(num, f, name, known, () => into[f], (v, link) => { d.names[`${who}.${f}`] = link; set(v); });
     }
     const input = px(kind === "number" ? "input" : "textarea", "spm-input");
     if (kind === "number") { input.type = "number"; input.step = "any"; input.min = "0"; input.dataset.points = who; }
@@ -6362,9 +6437,11 @@
     const d = planDraft(num);
     const meta = px("div", "spm-pl-meta");
     meta.append(planLink(num, info.id), px("span", "", uvDisp(rec.assigned_to) || "Unassigned"));
-    if (info.enhancementText) meta.append(px("span", "", info.enhancementText));
+    const enh = () => (d.names["both.enhancement"] || { name: info.enhancementText || "" }).name;
+    const enhLine = px("span", "spm-pl-enh", enh()); enhLine.addEventListener("spm-check", () => { enhLine.textContent = enh(); });
+    meta.append(enhLine);
     const split = d.mode === "split", title = px("input", "spm-input spm-pl-title"); title.value = d.title; title.setAttribute("aria-label", "Title");
-    title.addEventListener("input", () => { d.title = title.value; d.dirty = true; });
+    title.addEventListener("input", () => { d.title = title.value; planEdit(d); });
     const top = px("div"); top.append(title, meta);
     const mode = px("div", "spm-pl-mode"); mode.setAttribute("role", "radiogroup"); mode.setAttribute("aria-labelledby", "sn-spm-plan-q");
     const ask = px("div"), q = px("div", "spm-pl-q", "What happened to this story?"); q.id = "sn-spm-plan-q"; ask.append(q, mode);
@@ -6382,14 +6459,26 @@
     if (!d.made && copiedAt(num)) body.append(px("div", "spm-pl-msg", `Work on ${num} was already recorded at ${hhmm(copiedAt(num))}. Pick Delivered part only if there's more to record.`));
     const field = (f, label, who) => {
       const box = px("div", "spm-pl-f" + (f === "story_points" ? " spm-pts" : /text|html/.test(PLAN_KINDS[f] || "") || f === "assigned_to" ? " spm-wide" : ""));
-      box.append(px("span", "", label), planControl(num, d, f, label, who));
+      const name = px("span", "", label), kind = PLAN_KINDS[f] || "ref";
+      box.append(name, planControl(num, d, f, label, who));
+      if (!/ref|text|html/.test(kind)) return box;
+      // a field that isn't part of the answer above: one changed by mistake can be put back by itself
+      const into = who === "both" ? d.shared : d[who], was = () => who === "both" ? d.base[f] : uvVal(rec[f]);
+      const undo = px("button", "spm-pl-undo", "Undo"); undo.type = "button"; undo.setAttribute("aria-label", `Undo ${label}`); undo.hidden = into[f] === was();
+      undo.addEventListener("spm-check", () => { undo.hidden = into[f] === was(); });
+      undo.addEventListener("click", () => {
+        into[f] = was(); delete d.names[`${who}.${f}`];
+        const again = planControl(num, d, f, label, who); box.lastChild.replaceWith(again);
+        planEdit(d); (again.querySelector("input") || again).focus();
+      });
+      name.after(undo);
       return box;
     };
     // finished or cancelled already says the state and the sprint
     const closes = d.mode === "done" || d.mode === "cancel";
     const notes = (key, text, saved) => {
       const l = px("label", "spm-pl-note", text), t = px("textarea", "spm-input"); t.rows = 2; t.value = d[key]; t.dataset.note = key; t.setAttribute("aria-label", text); t.disabled = !!saved;
-      t.addEventListener("input", () => { d[key] = t.value; d.dirty = true; });
+      t.addEventListener("input", () => { d[key] = t.value; planEdit(d); });
       l.append(t);
       return l;
     };
@@ -6473,13 +6562,15 @@
       back.disabled = plan.busy || !plan.queue.slice(0, plan.at).some((n) => !(plan.results[n] || {}).done);
       skip.disabled = plan.busy; skip.title = "Leave this story as it is";
       go.disabled = plan.busy || plan.loading || !plan.recs[num];
-      foot.append(back, skip, go);
+      const undo = smallButton("Undo changes", () => { delete plan.drafts[num]; plan.msg = ""; planDraw(true); });
+      undo.classList.add("spm-pl-undoall"); undo.title = "Put this story back as it was. Nothing has been saved yet"; undo.hidden = !planEdited(num); undo.disabled = plan.busy;
+      foot.append(undo, back, skip, go);
     } else if (!plan.loading) {
       if (plan.queue.some((n) => !(plan.results[n] || {}).done)) foot.append(smallButton("Go through the skipped ones", () => { plan.at = -1; planGo(1); }));
       const end = smallButton("Done", planClose); end.classList.add("spm-pl-go"); foot.append(end);
     }
     box.append(head, ...(plan.fields ? [planFieldSwitches()] : []), body, foot);
-    if (plan.busy) body.querySelectorAll("input,select,textarea").forEach((n) => { n.disabled = true; });
+    if (plan.busy) body.querySelectorAll("input,select,textarea,.spm-pl-undo").forEach((n) => { n.disabled = true; });
     const act = document.activeElement, had = root.contains(act);
     const label = had && act.getAttribute("aria-label"), key = had && act.closest("[data-key]") && act.closest("[data-key]").dataset.key;
     root.replaceChildren(box);

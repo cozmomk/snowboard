@@ -38,6 +38,8 @@ module.exports = async (check) => {
     check("last note: past 14 days the ring is empty, dashed and amber", c1.note.mid === "15d" && c1.note.segs === "" && c1.note.dashed && c1.note.tone === "warn", c1.note);
     check("last note: red when it tags you", c2.note.segs === "crit:100" && /Ann Lee tagged you/.test(c2.note.label), c2.note);
     check("a finished story isn't nudged", c3.note.mid === "45d" && !c3.note.dashed && c3.note.tone === "", c3.note);
+    const icons = await b.evaluate((c) => [...document.querySelectorAll(`${c} .spm-cx`)].map((x) => `${x.dataset.k}:${x.querySelectorAll(".spm-cx-icon, .spm-cx-mid svg").length}`).join(" "), one);
+    check("each circle has one icon", icons === "alert:1 project:1 check:1 note:1 points:1", icons);
     check("under the title: the description on one line, then the Enhancement", c1.desc === "Match the ledgers every night." && c1.enh === "Reliance reconciliation" && c2.desc === null, c1);
 
     await b.hover(`${one} .spm-cx[data-k='alert']`);

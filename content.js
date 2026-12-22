@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.75.0";
+  const VERSION = "3.76.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -414,6 +414,8 @@
       .spm-cx-ring circle[data-tone="ok"]{stroke:rgb(var(--spm-ok))}.spm-cx-ring circle[data-tone="warn"]{stroke:rgb(var(--spm-warn))}
       .spm-cx-ring circle[data-tone="crit"]{stroke:rgb(var(--spm-crit))}.spm-cx-ring circle[data-tone="plain"]{stroke:color-mix(in srgb, currentColor 60%, transparent)}
       .spm-cx[data-tone="warn"] .spm-cx-ring circle:first-child{stroke:rgb(var(--spm-warn))}
+      .spm-cx-icon{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:currentColor;stroke:currentColor;stroke-width:2;stroke-linejoin:round;opacity:.14}
+      .spm-cx[data-tone="crit"] .spm-cx-icon{color:rgb(var(--spm-crit))}.spm-cx[data-tone="warn"] .spm-cx-icon{color:rgb(var(--spm-warn));opacity:.24}
       .spm-cx-mid{position:relative;display:inline-flex}.spm-cx[data-k="points"] .spm-cx-mid{min-width:24px;min-height:24px;align-items:center;justify-content:center}
       .spm-cx[data-tone="crit"] .spm-cx-mid{color:color-mix(in srgb, rgb(var(--spm-crit)) 80%, currentColor);font-weight:700}
       .spm-cx[data-tone="warn"] .spm-cx-mid{color:color-mix(in srgb, rgb(var(--spm-warn)) 30%, currentColor)}.spm-cx[data-tone="ok"] .spm-cx-mid{color:rgb(var(--spm-ok))}
@@ -5034,6 +5036,21 @@
     svg.append(path);
     return svg;
   };
+  // What each circle is about, as a faint shape behind its number (36 x 36, like the ring): a warning
+  // sign, a clipboard, a speech bubble and a weight. The project's folder is its middle, so none here
+  const CX_ICONS = {
+    alert: "M18 8.5L27.5 25.5H8.5Z",
+    check: "M10 10H14V8H22V10H26V27H10Z",
+    note: "M9 10.5H27V23.5H18L13.5 27.5V23.5H9Z",
+    points: "M12 14.5H24L27 26.5H9ZM18 8A3.6 3.6 0 0 0 15 13.6H16.9A2 2 0 1 1 19.1 13.6H21A3.6 3.6 0 0 0 18 8Z"
+  };
+  const cxIcon = (k) => {
+    const svg = document.createElementNS(NS_SVG, "svg"), path = document.createElementNS(NS_SVG, "path");
+    svg.setAttribute("class", "spm-cx-icon"); svg.setAttribute("viewBox", "0 0 36 36"); svg.setAttribute("aria-hidden", "true");
+    path.setAttribute("d", CX_ICONS[k]);
+    svg.append(path);
+    return svg;
+  };
   const circleRow = (card, leaf, num) => {
     const row = mk(document, "span");
     row.className = "spm-cx-row";
@@ -5042,7 +5059,7 @@
       cell.className = "spm-cx"; cell.dataset.k = k; cell.hidden = true;
       svg.setAttribute("class", "spm-cx-ring"); svg.setAttribute("viewBox", "0 0 36 36"); svg.setAttribute("aria-hidden", "true");
       mid.className = "spm-cx-mid";
-      cell.append(svg, mid);
+      cell.append(...(CX_ICONS[k] ? [cxIcon(k)] : []), svg, mid);
       stopCardEvents(cell);
       if (k === "points") {   // as the points elsewhere: a double-click edits them
         mid.classList.add("spm-pts"); mid.dataset.noBar = "1";
@@ -6839,7 +6856,7 @@
       drawShort("");
       shortList(plan.info[num], f, UV_TABLES[f], plan.recs[num]).catch(() => []).then((l) => { short = l; if (open && seq === my) drawShort(""); });
     };
-    input.addEventListener("mousedown", () => { if (document.activeElement !== input) setTimeout(() => input.select()); });   // so typing replaces the name
+    input.addEventListener("mousedown", () => { if (document.activeElement !== input) input.addEventListener("click", () => input.select(), { once: true }); });   // so typing replaces the name; not on a timer, which could catch the first letter typed
     input.addEventListener("click", show);
     input.addEventListener("input", () => {
       show(); clearTimeout(timer);

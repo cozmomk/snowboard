@@ -89,6 +89,14 @@ module.exports = async (check) => {
     await h2.until(() => b.evaluate((s) => /0 of 1/.test(document.querySelector(`${s} .spm-cv-ck`)?.textContent || "") && /First item/.test(document.querySelector(".spm-uv-cklist")?.textContent || ""), STRIP), 8000, "picked up").catch(() => {});
     check("a checklist started in the board's panel shows in the strip and the side column, without a reload", await b.evaluate((s) => /0 of 1/.test(document.querySelector(`${s} .spm-cv-ck`)?.textContent || "") &&
       /First item/.test(document.querySelector(".spm-uv-cklist")?.textContent || ""), STRIP));
+    await h2.wait(5500);   // read again while the board's panel is open
+    await b.click(".spm-uv-cklist input");
+    const done = () => b.evaluate((s) => [document.querySelector(`${s} .spm-cv-ck`)?.textContent, document.querySelector(".spm-uv-panels [data-grp='checklist'] .spm-uv-count")?.textContent,
+      document.querySelector(".spm-uv-cklist input")?.checked, document.activeElement?.matches(".spm-uv-cklist input")].join("|"), STRIP);
+    await h2.until(async () => await done() === "1 of 1|1 of 1|true|true", 4000, "ticked").catch(() => {});
+    check("ticking it then shows as done in the strip and the side column, and the checkbox keeps the focus", await done() === "1 of 1|1 of 1|true|true", await done());
+    await h2.wait(5500);
+    check("…and still does after the next read", await done() === "1 of 1|1 of 1|true|true", await done());
   } finally { await h2.close(); }
 
   // Story details off: the strip still works, through the board's own panel

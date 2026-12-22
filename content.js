@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.63.2";
+  const VERSION = "3.63.3";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -2646,7 +2646,9 @@
           // a box just ticked in the drawer keeps its new state until the read catches up
           for (const id of chunk) {
             const mine = checkEdited[id] && Date.now() - checkEdited[id] < 5 * 60 * 1000 ? checkInfo[id] : null;
-            checkInfo[id] = mine && got[id] && mine.length === got[id].length ? mine : got[id] || [];
+            // an item already on screen stays the same object, so a tick on its checkbox reaches what is shown
+            const was = new Map((checkInfo[id] || []).map((i) => [i.id, i]));
+            checkInfo[id] = mine && got[id] && mine.length === got[id].length ? mine : (got[id] || []).map((i) => i.id && was.has(i.id) ? Object.assign(was.get(i.id), i) : i);
           }
         })), Promise.resolve())
       .catch((err) => {
@@ -3486,7 +3488,9 @@
     const key = [items.map((i) => `${i.id}:${i.done ? 1 : 0}:${i.name}`).join(","), checkLists[info.id] || "", settings().checklists, labels.map((l) => l.name).join(","),
       nativeLabels(modal).map((l) => `${l.name}${l.active ? 1 : 0}`).join(","),
       Array.isArray(att) ? att.map((a) => a.id).join(",") : att && (att.error || "loading"), native].join("|");
-    if (box.dataset.key === key || box.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
+    const at = box.contains(document.activeElement) && document.activeElement.tagName === "INPUT" ? document.activeElement : null;
+    if (box.dataset.key === key || at && at.type !== "checkbox") return;   // never redraw under typing
+    const ticked = at && at.dataset.item;
     box.dataset.key = key;
     const grp = (title, count, ...body) => { const g = mk(document, "div"); g.className = "spm-uv-grp";
       const h = mk(document, "div"); h.className = "spm-uv-gh"; h.append(mk(document, "span", title), ...(count !== "" ? [Object.assign(mk(document, "span", String(count)), { className: "spm-uv-count" })] : []));
@@ -3498,12 +3502,14 @@
       const list = mk(document, "div"); list.className = "spm-uv-cklist";
       for (const it of items) {
         const row = mk(document, "label"); row.className = "spm-sk-ckrow" + (it.done ? " spm-sk-ckdone" : "");
-        const b = mk(document, "input"); b.type = "checkbox"; b.checked = it.done; b.disabled = !it.id;
+        const b = mk(document, "input"); b.type = "checkbox"; b.checked = it.done; b.disabled = !it.id; b.dataset.item = it.id;
         b.addEventListener("change", () => {
-          const want = b.checked; it.done = want; checkEdited[info.id] = Date.now(); row.classList.toggle("spm-sk-ckdone", want); b.disabled = true;
+          const want = b.checked; it.done = want; checkEdited[info.id] = Date.now(); row.classList.toggle("spm-sk-ckdone", want);
+          const had = document.activeElement === b; b.disabled = true;   // disabling drops the focus
           setCheckItem(it.id, want).then(() => logEvent(`${num} checklist item ${want ? "checked" : "unchecked"} in the card view`))
             .catch((err) => { it.done = !want; b.checked = !want; row.classList.toggle("spm-sk-ckdone", !want); list.append(Object.assign(mk(document, "div", `Not saved (${err.message}).`), { className: "spm-uv-msg" })); })
-            .finally(() => { b.disabled = false; box.dataset.key = ""; const c = card && card.querySelector(".spm-sk-check"); if (c) c.dataset.key = ""; });
+            .finally(() => { b.disabled = false; box.dataset.key = "";
+              if (had && document.activeElement === document.body) box.querySelector(`input[data-item="${it.id}"]`)?.focus(); const c = card && card.querySelector(".spm-sk-check"); if (c) c.dataset.key = ""; });
         });
         row.append(b, mk(document, "span", it.name || "Item"));
         list.append(row);
@@ -3518,7 +3524,7 @@
           const name = inp.value.trim(), order = Math.max(0, ...items.map((i) => i.order || 0)) + 100;
           inp.disabled = true;
           addCheckItem(checkLists[info.id], name, order).then((sysId) => {
-            items.push({ id: sysId, name, done: false, order }); checkInfo[info.id] = items; checkEdited[info.id] = Date.now();
+            checkInfo[info.id] = [...(checkInfo[info.id] || []).filter((i) => i.id !== sysId), { id: sysId, name, done: false, order }]; checkEdited[info.id] = Date.now();
             logEvent(`${num} checklist item added in the card view`);
             inp.value = ""; inp.disabled = false; box.dataset.key = ""; drawPanels(side, modal, num, info);
             box.querySelector(".spm-uv-ckadd input")?.focus();
@@ -3582,6 +3588,7 @@
       if (modal.querySelector(`#${view}-view`)) more.append(link(text, () => { nativeView(modal, view); redraw(); }));
     parts.push(more);
     box.replaceChildren(...parts);
+    if (ticked) box.querySelector(`input[data-item="${ticked}"]`)?.focus();
   };
   const drawCriteria = (box, num, info) => {
     const data = uvData[info.id];

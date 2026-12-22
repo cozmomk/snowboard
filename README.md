@@ -4,7 +4,7 @@ A browser userscript (also packaged as an unpacked Chrome extension) that helps 
 
 > **IT and security reviewers:** start with [IT-REVIEW.md](IT-REVIEW.md). It's a review written from the point of view of an IT reviewer who is sceptical of userscripts and AI-written code, and it ends with the findings to address. A short summary of what the script touches is under [What it touches](#what-it-touches) below.
 
-Current version: **3.63.2**
+Current version: **3.63.3**
 
 ---
 
@@ -151,7 +151,7 @@ Tampermonkey checks the same link for updates, typically about once a day. To ge
 
 ### Check it's running
 
-Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.63.2 loaded in …`.
+Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.63.3 loaded in …`.
 
 ---
 
@@ -230,7 +230,7 @@ Further options are in the `CFG` block at the top of `content.js`, or of the ins
 
 ## What it touches
 
-Verified against the v3.63.2 code; line numbers refer to `content.js`.
+Verified against the v3.63.3 code; line numbers refer to `content.js`.
 
 **Where it runs:** pages on `https://*.service-now.com/*` and `https://*.servicenowservices.com/*`, in all frames. It runs inside the page (`@grant none`, `"world": "MAIN"`) so it can use ServiceNow's own `g_form` API. It does nothing outside those addresses.
 
@@ -238,8 +238,8 @@ Verified against the v3.63.2 code; line numbers refer to `content.js`.
 
 | Table | Read | Written |
 | --- | --- | --- |
-| `rm_story` | number, points, state, theme, product, enhancement (and its short description), project, sprint, assignee, and the created and updated dates, for the cards and stories on screen. **Quiet / Metric rail:** each card's `work_notes` display value, to show its latest note (re-read only when a newer note appears). **Card view, Story details, when a story is opened:** the story's fields, and for each record it links to (sprint, release, enhancement, epic, project, project phase, theme, product, demand, defect, original task) the `short_description` and `description`, with `number`, `state`, `assigned_to`, `project_manager`, `start_date` or `end_date` where shown on hover (dot-walked). **Card view, Related tab, when opened:** that story's `enhancement` and `epic`, with their `number`, `short_description`, `state`, `assigned_to`, `sys_created_on` and `sys_class_name` (dot-walked), then up to 10 other stories under either (`number`, `short_description`, `state`, `assigned_to`, `sys_created_on`), newest first, once per story until the page reloads. **On hover only** (Quiet / Metric rail): one story's `description`, for the title tooltip; and, through the story's Project field, that project's phase, state, status, project manager, start dates and planned end date (`project.phase`, `project.state`, `project.status` or `project.overall_health`, `project.project_manager`, `project.work_start`, `project.start_date`, `project.end_date`, `project.sys_created_on`), for the folder's tooltip, read once per project. The card query also asks for `project.sys_class_name`, to link to the project | `story_points` (board badge edit, line 2231); `work_notes` (the fallback notes box, line 1643; and, **Quiet / Metric rail**, a note you write on a card and Save, line 2790); **card view, Story details:** the one field you edit and save (state, story_points, sprint, release, blocked, blocked_reason, assigned_to, assignment_group, enhancement, epic, project, project_phase, theme, product, demand, defect or acceptance_criteria), with one PATCH |
-| `rm_sprint` | name, start and end dates, assignment group (to find the next sprint, line 1282; the current and next sprints of the story's team when you click Sprint in the key facts strip, line 5431); on single-sprint boards, the board's current sprint record (once per sprint, refreshed every 5 minutes) for its capacity field | — |
+| `rm_story` | number, points, state, theme, product, enhancement (and its short description), project, sprint, assignee, and the created and updated dates, for the cards and stories on screen. **Quiet / Metric rail:** each card's `work_notes` display value, to show its latest note (re-read only when a newer note appears). **Card view, Story details, when a story is opened:** the story's fields, and for each record it links to (sprint, release, enhancement, epic, project, project phase, theme, product, demand, defect, original task) the `short_description` and `description`, with `number`, `state`, `assigned_to`, `project_manager`, `start_date` or `end_date` where shown on hover (dot-walked). **Card view, Related tab, when opened:** that story's `enhancement` and `epic`, with their `number`, `short_description`, `state`, `assigned_to`, `sys_created_on` and `sys_class_name` (dot-walked), then up to 10 other stories under either (`number`, `short_description`, `state`, `assigned_to`, `sys_created_on`), newest first, once per story until the page reloads. **On hover only** (Quiet / Metric rail): one story's `description`, for the title tooltip; and, through the story's Project field, that project's phase, state, status, project manager, start dates and planned end date (`project.phase`, `project.state`, `project.status` or `project.overall_health`, `project.project_manager`, `project.work_start`, `project.start_date`, `project.end_date`, `project.sys_created_on`), for the folder's tooltip, read once per project. The card query also asks for `project.sys_class_name`, to link to the project | `story_points` (board badge edit, line 2231); `work_notes` (the fallback notes box, line 1643; and, **Quiet / Metric rail**, a note you write on a card and Save, line 2792); **card view, Story details:** the one field you edit and save (state, story_points, sprint, release, blocked, blocked_reason, assigned_to, assignment_group, enhancement, epic, project, project_phase, theme, product, demand, defect or acceptance_criteria), with one PATCH |
+| `rm_sprint` | name, start and end dates, assignment group (to find the next sprint, line 1282; the current and next sprints of the story's team when you click Sprint in the key facts strip, line 5438); on single-sprint boards, the board's current sprint record (once per sprint, refreshed every 5 minutes) for its capacity field | — |
 | `rm_enhancement` | number, short description | — |
 | `pm_project` (through the story's `project` field) | number, short description | — |
 | `sys_journal_field` (**with Card style Quiet or Metric rail; with other styles, only for a story you open in the story view**) | For the stories on the board (or the one opened): the **number** of work notes and the **date** of the newest, through the Aggregate API (`/api/now/stats/`); if that's refused, `element_id` and `sys_created_on` through the Table API. The refresh never asks for the notes' text (line 2413). **On hover only:** hovering (or focusing) a card's work-note pill reads that one story's **newest** work note (`value`, `sys_created_on`, `sys_created_by`, one row) to show it in a tooltip. It's kept in memory until the page is reloaded and shown as plain text. If that returns nothing (some roles can count journal entries but not read them), it reads the story's own `work_notes` field (display value) and shows its newest entry. If both are refused, the tooltip says so | — |
@@ -250,7 +250,7 @@ Verified against the v3.63.2 code; line numbers refer to `content.js`.
 | `sys_audit` (**only with Card style Quiet or Metric rail**) | For the stories on the board: when their **state** last changed (`documentkey`, `sys_created_on`; state changes only), for the time in this step | — |
 | `sys_history_set`, `sys_history_line` (**only with Card style Quiet or Metric rail, and only if `sys_audit` can't be read**) | The record history the form's activity stream shows: each story's history set (`sys_id`, `id`), then its **state** lines (`set`, `update_time`; state only). A story with no history kept yet shows its age. If neither can be read, every card shows the story's age and ⚙ notes it | — |
 
-**The planning queue** (since v3.54.0) reads each queued story's whole record, and the names of its linked records, when its step loads, and again on Submit to see if anyone changed it; and, from `rm_sprint`, the board's sprints and the group's next 12. **Only Submit writes** (line 5527): one `POST` to `rm_story` for the completed copy, only when Partly done is picked (line 5514; the story's description, acceptance criteria, sprint, points, people, release, planning and classification fields and any custom `u_` fields, with your changes, the closed state and your comment), then one `PATCH` to the story itself with only the fields that changed and your comment. The copy is a new record made this way, not ServiceNow's Copy Story action, which saves a copy as soon as it's clicked.
+**The planning queue** (since v3.54.0) reads each queued story's whole record, and the names of its linked records, when its step loads, and again on Submit to see if anyone changed it; and, from `rm_sprint`, the board's sprints and the group's next 12. **Only Submit writes** (line 5534): one `POST` to `rm_story` for the completed copy, only when Partly done is picked (line 5521; the story's description, acceptance criteria, sprint, points, people, release, planning and classification fields and any custom `u_` fields, with your changes, the closed state and your comment), then one `PATCH` to the story itself with only the fields that changed and your comment. The copy is a new record made this way, not ServiceNow's Copy Story action, which saves a copy as soon as it's clicked.
 
 **Form changes** (State, Sprint, Points, and the Theme/Product/Enhancement/Project fills) are made with `g_form.setValue` and stay **unsaved** until you click ServiceNow's **Save** or **Update**. The script adds nothing to Work notes; ServiceNow's own history records each change and who saved it. Copy Story and Delete are ServiceNow's own actions, triggered by your click (or by ⇥, which you click).
 
@@ -266,9 +266,9 @@ Verified against the v3.63.2 code; line numbers refer to `content.js`.
 
 ## Safeguards
 
-- **No automatic Copy Story by default** (`autoClickCopy: false`). When enabled, it auto-clicks at most once per minute (line 5006).
+- **No automatic Copy Story by default** (`autoClickCopy: false`). When enabled, it auto-clicks at most once per minute (line 5013).
 - **12-hour copy guard:** a story copied in the last 12 hours asks before being copied again (line 35, `copyGuardMs`).
-- **One copy per ⇥ click.** The hand-off between the board and the form expires after 20 seconds (line 4929).
+- **One copy per ⇥ click.** The hand-off between the board and the form expires after 20 seconds (line 4936).
 - **Older versions switched off:** if an older copy of the script (v1.0–v2.2, which could loop) is also installed, it's disabled and a red warning asks you to remove it (line 75).
 - **Never overwrites** a non-empty field on the original when filling from the copy.
 - **Turning the mode off** removes everything it added to forms and popups. Board badges, icons and totals stay; apart from the points edit, they're read-only.
@@ -341,6 +341,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.63.3 | Fix: a checklist item ticked in the story view could still read as not done, in the key facts strip and beside the item, after the checklist had been read again |
 | 3.63.2 | Fixes in the story view: a checklist started in the board's panel shows without a reload; ticking a checklist item no longer clears the red "You were tagged" dot; a long link in the description wraps instead of being cut off; no outline around a tab after a mouse click |
 | 3.63.1 | Fix: the condensed story form hid a field that ServiceNow requires before it saves (such as Acceptance criteria on a Complete story); it is now shown |
 | 3.63.0 | Planning queue, after a design review: the question is shown above the answers, **Not worked on** is now **No progress**, the line under them has the points and follows as you type, Finished and Cancelled show only the points, the update box keeps its label (Cancelled asks why), **Fields** is a pop-over, and the last story says **Submit and finish**. Fix: planning a story again without reloading the page kept its last update in the box |

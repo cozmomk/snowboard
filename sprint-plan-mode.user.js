@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.54.0
+// @version      3.55.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.54.0";
+  const VERSION = "3.55.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -235,7 +235,7 @@
     { section: "cards", key: "wrapNote", label: "Wrap the note", hint: "Quiet and Metric rail: show the latest work note on up to three lines, instead of one", def: false },
     { section: "cards", key: "enhTitle", label: "Enhancement on cards", hint: "Its short description under the card title", def: true },
     { section: "view", key: "cvOn", label: "Restyle the card view", hint: "Off: the board's own card view, as ServiceNow shows it (also from the All fields / Board card switch in the card view's top bar)", def: true },
-    { section: "view", key: "cvFacts", label: "Key facts strip", hint: "Under the card view's header: state and time in this step, points and share of the sprint, assignee, sprint, checklist and project", def: true },
+    { section: "view", key: "cvFacts", label: "Key facts strip", hint: "Under the card view's header: state and time in this step, points and share of the sprint, assignee, sprint (click to change it), checklist (click to go to it) and project", def: true },
     { section: "view", key: "cvDetails", label: "Story details in the card view", hint: "Every field from the card view and the story form in one place: Status, People, Planning, Classification and Acceptance criteria, each editable in place (one save per field)", def: true },
     { section: "view", key: "cvSplit", label: "Work notes apart from field changes", hint: "The card view's activity shows work notes; field changes are one click away (Notes / Field changes)", def: true },
     { section: "cards", key: "checklists", label: "Checklists", hint: "Quiet and Metric rail: the checklist bar and its drawer, and the add-checklist icon. Off for teams that don't use checklists (nothing is read from checklists then)", def: true },
@@ -473,6 +473,14 @@
       .spm-cv-fv .spm-sk-step{font-size:11px;font-weight:600;line-height:18px;padding:0 7px;border-radius:9px;background:color-mix(in srgb, currentColor 8%, transparent)}
       .spm-cv-fv .spm-sk-step.spm-sk-due{background:color-mix(in srgb, rgb(var(--spm-warn)) 22%, transparent);color:color-mix(in srgb, rgb(var(--spm-warn)) 42%, currentColor)}
       .spm-cv-fv .spm-sk-status{font-size:11px;line-height:18px;padding:0 7px;border-radius:9px;text-transform:none;letter-spacing:0;font-weight:600}
+      .spm-cv-fact:has(.spm-uv-editor){overflow:visible}.spm-cv-fv > .spm-uv-cell{overflow:visible}
+      .spm-cv-facts .spm-cv-fv .spm-uv-val{width:auto;min-height:24px;margin:-2px -6px}.spm-cv-fv .spm-uv-editor{width:240px;margin:-4px 0}
+      .spm-cv-ck,.spm-cv-addck{border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;border-radius:4px;padding:2px 6px;margin:-2px -6px}
+      .spm-cv-fv > .spm-cv-ck,.spm-cv-fv > .spm-cv-addck{overflow:visible}
+      .spm-cv-addck{display:inline-flex;align-items:center;min-width:28px;min-height:24px;color:color-mix(in srgb, currentColor 60%, transparent)}
+      .spm-cv-ck:hover,.spm-cv-addck:hover{background:color-mix(in srgb, currentColor 6%, transparent)}.spm-cv-addck:hover,.spm-cv-addck:focus-visible{color:rgb(var(--spm-info))}
+      .spm-cv-ck:focus-visible,.spm-cv-addck:focus-visible{outline:2px solid #278efc}
+      .spm-uv-grp:focus{outline:none}.spm-uv-grp.spm-uv-here{border-color:var(--spm-cv-accent, rgb(var(--spm-info)));box-shadow:0 0 0 3px color-mix(in srgb, var(--spm-cv-accent, rgb(var(--spm-info))) 18%, transparent)}
       .spm-cv-bar{height:4px;border-radius:2px;background:color-mix(in srgb, currentColor 12%, transparent);overflow:hidden;margin-top:5px;width:72px}
       .spm-cv-bar > i{display:block;height:100%;background:${C.copy}}
       .spm-cv-proj{cursor:pointer;color:rgb(var(--spm-info))}.spm-cv-proj:hover{text-decoration:underline}
@@ -2976,10 +2984,10 @@
   const fetchDetails = (id) => {
     if (!/^\w+$/.test(id)) return;
     uvData[id] = { ...(uvData[id] || {}), loading: true };
-    api(`/api/now/table/${CFG.table}/${id}?sysparm_fields=${[...UV_FIELDS, ...UV_LINK_FIELDS].join(",")}&sysparm_display_value=all&sysparm_exclude_reference_link=true`)
+    if (!uvRefs) uvRefs = { ...UV_TABLES };   // from the live form (no dictionary read: a refused one leaves error messages on the next page)
+    return api(`/api/now/table/${CFG.table}/${id}?sysparm_fields=${[...UV_FIELDS, ...UV_LINK_FIELDS].join(",")}&sysparm_display_value=all&sysparm_exclude_reference_link=true`)
       .then((r) => { uvData[id] = { f: r || {} }; })
       .catch((err) => { uvData[id] = { error: err.message }; });
-    if (!uvRefs) uvRefs = { ...UV_TABLES };   // from the live form (no dictionary read: a refused one leaves error messages on the next page)
   };
   const fetchChoices = (field) => {
     if (uvChoices[field]) return;
@@ -3050,10 +3058,22 @@
       sysparm_clear_stack: "true", sysparm_view: "sys_ref_list", sysparm_query: where || "" });
     W.open(`/${table}_list.do?${q}`, "spm_lookup", "width=900,height=600,resizable=yes,scrollbars=yes");
   };
+  // The sprints a story can move to: its team's current sprint and the next ones, soonest first (the
+  // planning queue's list, from one sprint length ago, so the one running now is in it)
+  const nextSprints = async (info) => {
+    const cur = /^\w+$/.test(info.sprint || "") ? await api(`/api/now/table/rm_sprint/${info.sprint}?sysparm_fields=start_date,end_date,assignment_group&sysparm_exclude_reference_link=true`) : null;
+    const group = (cur && uvVal(cur.assignment_group)) || uvVal(((uvData[info.id] || {}).f || {}).assignment_group);
+    if (!/^\w+$/.test(group || "")) return [];   // no team known: the search instead
+    const long = cur && cur.start_date && cur.end_date ? parseUtc(cur.end_date) - parseUtc(cur.start_date) : 0;
+    const from = new Date(Date.now() - (long > 0 ? long : 14 * 864e5)).toISOString().slice(0, 19).replace("T", " ");
+    return (await planLoadNext({ startRaw: from, group })).filter((s) => /^\w+$/.test(s.id || "") && s.id !== info.sprint);
+  };
   const saveField = (num, info, field, value) => apiPatch(info.id, { [field]: value }).then(() => {
     logEvent(`${num} ${field} changed in the card view`);
     if (field === CFG.pointsField) info.points = String(value);
-    fetchDetails(info.id);
+    const read = fetchDetails(info.id);
+    // the story may have left the board (its sprint changed), so nothing else would update the strip
+    if (field === CFG.sprintField && read) read.then(() => { const f = (uvData[info.id] || {}).f, now = cardInfo[num] || info; if (f && f.sprint) { now.sprint = uvVal(f.sprint); now.sprintLabel = uvDisp(f.sprint); } });
     cardFetchAt = 0;   // the cards pick the change up on the next pass
   });
   // One field's editor, in place of its value. kind: number | line | text | html | choice | ref
@@ -3102,6 +3122,26 @@
       input.addEventListener("change", () => commit(input.value));
       input.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } });
       input.addEventListener("blur", () => setTimeout(() => { if (ed.isConnected && !ed.classList.contains("spm-uv-busy")) close(); }, 150));
+      ed.append(input);
+    } else if (kind === "sprint") {
+      // The story's sprint and the next ones; any other through the search
+      input = mk(document, "select");
+      input.setAttribute("aria-label", label);
+      const opt = (value, text) => { const o = mk(document, "option", text); o.value = value; return o; };
+      const now = opt(cur.v, cur.d || "No sprint"), other = opt("__search", "Search all sprints…"), wait = opt("", "Loading the next sprints…");
+      const search = () => { close(); openEditor(cell, num, info, field, label, "ref", cur); };
+      wait.disabled = true;
+      input.append(now, wait, other);
+      input.value = cur.v;
+      nextSprints(info).then((list) => {
+        if (!ed.isConnected) return;
+        if (!list.length) { search(); return; }
+        wait.replaceWith(...list.map((s) => opt(s.id, s.name || s.id)));
+        try { input.showPicker(); } catch {}   // open the list right away where the browser allows it
+      }).catch(() => { if (ed.isConnected) search(); });
+      input.addEventListener("change", () => (input.value === "__search" ? search() : commit(input.value)));
+      input.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } });
+      input.addEventListener("blur", () => setTimeout(() => { if (ed.isConnected && document.activeElement !== input && !ed.classList.contains("spm-uv-busy")) close(); }, 150));
       ed.append(input);
     } else if (kind === "ref") {
       const table = (uvRefs && uvRefs[field]) || UV_TABLES[field];
@@ -3300,7 +3340,9 @@
         });
         add.append(inp);
       } else add.append(link(items.length ? "Add items in the board's panel" : "+ Start a checklist", () => { wantChecklist = { num, at: Date.now(), add: true }; nativeView(modal, "checklist"); }));
-      parts.push(grp("Checklist", items.length ? `${items.filter((i) => i.done).length} of ${items.length}` : "", list, add));
+      const cg = grp("Checklist", items.length ? `${items.filter((i) => i.done).length} of ${items.length}` : "", list, add);
+      cg.dataset.grp = "checklist"; cg.tabIndex = -1;
+      parts.push(cg);
     }
     // Labels: every board label with a switch, working the board's own labels panel (loaded out of
     // sight): a switch here flips the board's own switch, which saves it the board's way. Creating
@@ -3379,6 +3421,17 @@
     wantChecklist = { num, at: Date.now(), add: !!add };
     log("opening the card view's checklist for", num);
     (card.querySelector(".sn-card-component_headline") || card).click();
+  };
+  // From the key facts strip: the side panel moves to its Checklist (outlined for a moment), or with
+  // Story details off, or no checklist yet (add), the board's own Checklist tab
+  const goToChecklist = (modal, num, add) => {
+    hideNoteTip();
+    const box = modal.querySelector(".sn-aside-wrapper"), g = !add && modal.querySelector(".spm-uv-panels [data-grp='checklist']");
+    if (!g || !box) { wantChecklist = { num, at: Date.now(), add: !!add }; cardView(); return; }
+    box.scrollTo({ top: box.scrollTop + g.getBoundingClientRect().top - box.getBoundingClientRect().top - 12, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    g.focus({ preventScroll: true });
+    g.classList.add("spm-uv-here");
+    setTimeout(() => g.classList.remove("spm-uv-here"), 1600);
   };
   let cvStream = "notes";   // which part of the activity shows: notes | changes | related (this page only)
   // Related stories: the story's enhancement and epic, then up to CFG.relatedLimit other stories
@@ -3617,11 +3670,14 @@
       if (facts.previousElementSibling !== header) header.after(facts);
       const st = stepFacts(info);
       const pv = parseFloat(info.points), share = Number.isFinite(pv) && pv > 0 ? Math.round((pv / capacity()) * 100) : null;
+      const ckOn = settings().checklists !== false;
+      if (ckOn && !(info.id in checkInfo)) fetchChecklists([info.id]);
       const items = checkInfo[info.id] || [], ckDone = items.filter((i) => i.done).length;
+      const ckKey = info.id in checkInfo ? items.map((i) => `${i.done ? 1 : 0}${i.name}`).join("\u0001") : "?";
       const proj = settings().projectOnCards ? (info.projectText || "").trim() : "";
       const nk = noteInfo[info.id] ? `${noteInfo[info.id].count}/${noteInfo[info.id].last}/${(noteTexts[info.id] || {}).by || ""}` : "";
-      const key = [settings().cvDetails, info.stateLabel, st.text, st.due, info.points, share, info.assigneeName, info.sprintLabel, items.length, ckDone, proj, settings().checklists, nk, info.created].join("|");
-      if (facts.dataset.key !== key) {
+      const key = [settings().cvDetails, info.stateLabel, st.text, st.due, info.points, share, info.assigneeName, info.sprint, info.sprintLabel, ckKey, proj, settings().checklists, nk, info.created].join("|");
+      if (facts.dataset.key !== key && !facts.querySelector(".spm-uv-editor")) {   // never redraw under an open editor
         facts.dataset.key = key;
         const fact = (label, ...value) => { const f = mk(document, "div"); f.className = "spm-cv-fact";
           const v = mk(document, "div"); v.className = "spm-cv-fv"; v.append(...value);
@@ -3649,11 +3705,29 @@
         }
         const withDetails = settings().cvDetails !== false;   // the details column shows the assignee and project
         if (!withDetails) parts.push(fact("Assigned to", mk(document, "span", info.assigneeName || "—")));
-        if (info.sprintLabel) parts.push(fact("Sprint", mk(document, "span", info.sprintLabel)));
-        if (settings().checklists !== false && items.length) {
-          const f = fact("Checklist", mk(document, "span", `${ckDone} of ${items.length}`));
+        const cell = mk(document, "div"); cell.className = "spm-uv-cell";
+        const sv = mk(document, "button"); sv.type = "button"; sv.className = "spm-uv-val"; sv.setAttribute("aria-label", `Sprint: ${info.sprintLabel || "empty"}. Edit`);
+        sv.append(Object.assign(mk(document, "span", info.sprintLabel || "Add"), { className: info.sprintLabel ? "" : "spm-uv-empty" }), Object.assign(mk(document, "span", "✎"), { className: "spm-uv-pen" }));
+        sv.addEventListener("click", (e) => { e.preventDefault(); hideNoteTip(); openEditor(cell, num, info, CFG.sprintField, "Sprint", "sprint", { v: info.sprint || "", d: info.sprintLabel || "" }); });
+        hoverTip(sv, () => { const f = (uvData[info.id] || {}).f, l = f && uvVal(f.sprint) === info.sprint && info.sprint ? uvLink(f, "sprint") : null;   // as the side column's
+          if (l) showListTip(sv, l.name, l.lines); });
+        cell.append(sv);
+        parts.push(fact("Sprint", cell));
+        // Checklist: progress, its items on hover, a click goes to it; none yet: the cards' add icon
+        if (ckOn && items.length) {
+          const tip = checklistTip(items, ckDone, items.length);
+          const go = mk(document, "button"); go.type = "button"; go.className = "spm-cv-ck"; go.setAttribute("aria-label", `${tip.head}. Go to the checklist`);
           const bar = mk(document, "div"); bar.className = "spm-cv-bar"; bar.append(mk(document, "i", "", `width:${Math.round((100 * ckDone) / items.length)}%`));
-          f.append(bar); parts.push(f);
+          go.append(mk(document, "span", `${ckDone} of ${items.length}`), bar);
+          hoverTip(go, () => showListTip(go, tip.head, tip.lines));
+          go.addEventListener("click", (e) => { e.preventDefault(); goToChecklist(modal, num, false); });
+          parts.push(fact("Checklist", go));
+        } else if (ckOn && info.id in checkInfo) {
+          const add = mk(document, "button"); add.type = "button"; add.className = "spm-cv-addck"; add.setAttribute("aria-label", "Add a checklist");
+          add.append(checklistPlusIcon());
+          hoverTip(add, () => showListTip(add, "Add a checklist", ["Opens the board's checklist panel"]));
+          add.addEventListener("click", (e) => { e.preventDefault(); goToChecklist(modal, num, true); });
+          parts.push(fact("Checklist", add));
         }
         const ni = noteInfo[info.id], nt = noteTexts[info.id], nd = ni && ni.count ? daysSince(ni.last) : null;
         if (ni) {
@@ -3759,6 +3833,9 @@
   // (the cards below move down; nothing is laid over the board). Each item has a checkbox: one click
   // saves that item (optimistic, put back if the save fails). Adding, renaming, removing and
   // reordering stay on the story form, one click away.
+  // The checklist's tooltip, on the cards and in the key facts strip: how many are done, then each item
+  const checklistTip = (list, done, total) => ({ head: done === total ? `Checklist complete (${total} of ${total})` : `Checklist: ${done} of ${total} done`,
+    lines: list.map((it, i) => `${it.done ? "✓" : "☐"} ${it.name || `Item ${i + 1}`}`) });
   const checklistPlusIcon = () => {
     const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
     svg.setAttribute("width", "15"); svg.setAttribute("height", "13"); svg.setAttribute("viewBox", "0 0 17 14"); svg.setAttribute("aria-hidden", "true");
@@ -4094,8 +4171,7 @@
           prog.firstChild.firstChild.style.width = `${Math.round((100 * ckState.done) / ckState.total)}%`;
           prog.lastChild.textContent = ckState.all ? `✓ ${ckState.total}/${ckState.total}` : `${ckState.done}/${ckState.total}`;
           prog.lastChild.style.color = ckState.all ? C.copy : "";
-          prog._spmTip = { head: ckState.all ? `Checklist complete (${ckState.total} of ${ckState.total})` : `Checklist: ${ckState.done} of ${ckState.total} done`,
-            lines: ckState.list.map((it, i) => `${it.done ? "✓" : "☐"} ${it.name || `Item ${i + 1}`}`) };
+          prog._spmTip = checklistTip(ckState.list, ckState.done, ckState.total);
           prog.setAttribute("aria-label", `${prog._spmTip.head}. Opens the checklist`);
           prog.setAttribute("aria-expanded", card.querySelector(".spm-sk-ckdrawer") ? "true" : "false");
         }

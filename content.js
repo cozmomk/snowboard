@@ -497,10 +497,11 @@
       .spm-cx[data-k="blocked"] .spm-cx-mid{color:rgb(var(--spm-crit))}
       .spm-cx input{position:absolute;right:0;z-index:1}
       .spm-rail-cells{display:flex;flex-direction:column;align-items:stretch;gap:3px;max-width:100%}.spm-rail-cells[hidden]{display:none}
-      .spm-rc{width:auto;min-width:0;height:17px;border-radius:3px;padding:0 2px;gap:3px;justify-content:flex-start}.spm-rc[data-k="blocked"]{justify-content:center}
-      .spm-rc .spm-cx-icon{position:static;width:15px;height:15px;opacity:.5;flex:0 0 auto}.spm-rc[data-tone="crit"] .spm-cx-icon,.spm-rc[data-tone="warn"] .spm-cx-icon{opacity:.8}
+      .spm-rc{width:auto;min-width:0;height:17px;border-radius:3px;padding:0 1px;gap:2px;justify-content:flex-start}.spm-rc[data-k="blocked"]{justify-content:center}
+      .spm-rc .spm-cx-icon{position:static;width:13px;height:13px;opacity:.5;flex:0 0 auto}.spm-rc[data-tone="crit"] .spm-cx-icon,.spm-rc[data-tone="warn"] .spm-cx-icon{opacity:.8}
       .spm-rc[data-k="blocked"] .spm-cx-mid{width:16px;height:16px;border-radius:50%;align-items:center;justify-content:center;background:rgb(var(--spm-crit));color:#fff}
       .spm-rc[data-k="blocked"] svg{width:10px;height:8px}
+      .spm-rail.spm-rail-low{padding-top:22px;box-sizing:border-box}
       .spm-rail.spm-rail-under{padding-top:32px;box-sizing:border-box}
       @media (prefers-reduced-motion:reduce){.spm-cx-ring circle{transition:none}}
       .spm-sk-composer{margin:.3em 0 0;display:flex;flex-direction:column;gap:.3em;font-size:13px}
@@ -5888,6 +5889,7 @@
     // on the card, the card is made tall enough, and it starts under ⇥ while that is there
     const tags = rmiss ? rmiss.children.length : 0, roll = isOn() && settings().rollover && (small.length > 0 || shown("note") !== "text");
     rail.classList.toggle("spm-rail-under", roll);
+    rail.classList.toggle("spm-rail-low", !roll && !!rp && tags > 0 && isOn() && settings().rollover);   // a little lower, clear of ⇥
     const height = small.length || roll ? `${12 + (roll ? 30 : 0) + (rp ? 44 : 0) + Math.ceil(tags / 3) * 20 + (cells ? cells.querySelectorAll(".spm-cx:not([hidden])").length * 20 : 0)}px` : "";
     if (card.style.getPropertyValue("--spm-rail-h") !== height) height ? card.style.setProperty("--spm-rail-h", height) : card.style.removeProperty("--spm-rail-h");
   };

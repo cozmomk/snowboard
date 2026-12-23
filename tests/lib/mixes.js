@@ -23,13 +23,14 @@ const pairs = () => {
 
 const db = () => {
   const d = seedDb(), long = "Match the ledgers every night so that finance can close the books on the first day";
-  Object.assign(d.STRY0000001, { lane: "B", sd: "Reconcile the ledgers automatically before the month closes", state: "2", stepDays: 120, desc: long, pts: "13", blocked: "Waiting for the vendor to answer the last question", checklist: [10, 12], items: [],
+  Object.assign(d.STRY0000001, { lane: "B", sd: "Reconcile the ledgers automatically before the month closes", state: "2", stepDays: 600, desc: long, pts: "13", blocked: "Waiting for the vendor to answer the last question", checklist: [10, 12], items: [],
     labels: [["Urgent", "rgb(39, 142, 252)", "rgb(31, 113, 201)"], ["Ops review", "rgb(113, 226, 121)", "rgb(90, 180, 96)"], ["Needs a decision", "rgb(230, 90, 60)", "rgb(200, 70, 50)"]] });
   Object.assign(d.STRY0000002, { state: "2", stepDays: 20, desc: "" });   // little on it, two fields missing
   Object.assign(d.STRY0000003, { desc: long });
   d.boardCss = `${BOARD_CSS}
-    /* as on the live board: the footer's parts have their own top margins, and the checklist's box is there when empty */
+    /* as on the live board: the text is smaller, the footer's parts have their own top margins, and the checklist's box is there when empty */
     li.vtb-card:not(.spm-sketch) .vtb-card-component-meta-wrapper > * { margin-top:4px; }
+    li.vtb-card { font-size:13px !important; }
     li.vtb-card:not(.spm-sketch) .vtb-compact-sla-checklist { min-width:12px; min-height:12px; }`;
   return d;
 };
@@ -40,9 +41,9 @@ const patch = (src) => src.replace("const statusFields = () => ", "const statusF
 const inPage = ({ mixes, width }) => {
   document.querySelectorAll("li.vtb-lane, li.v-lane-header-item").forEach((l) => l.style.setProperty("width", `${width}px`, "important"));
   const PARTS = [".sn-card-component_headline", ".vtb-card-assignees-meta .avatar", ".open-record-button", ".sn-card-component-time", ".vtb-checklist-compact", ".spm-sk-num", ".spm-sk-info", ".spm-sk-status", ".spm-sk-step", ".spm-sk-tab", ".spm-sk-top .spm-sk-tabs",
-    ".spm-card-sub", ".spm-sk-noterow", ".spm-card-tools .spm-pts", ".spm-ck-text", ".spm-miss > *", ".spm-sk-foot > .spm-sk-pts", ".spm-sk-prog", ".spm-sk-misstag", ".spm-sk-projicon", ".spm-cx", ".spm-rail-pts", ".spm-rail-bar", ".spm-rail-miss > span", ".spm-roll"].join(",");
+    ".spm-card-sub", ".spm-sk-noterow > *", ".spm-card-tools .spm-pts", ".spm-ck-text", ".spm-miss > *", ".spm-sk-foot > .spm-sk-pts", ".spm-sk-prog", ".spm-sk-misstag", ".spm-sk-projicon", ".spm-cx", ".spm-rail-pts", ".spm-rail-bar", ".spm-rail-miss > span", ".spm-roll"].join(",");
   // these shorten with "…" by design (⇥ and ⓘ only have a larger click area); everything else has to be shown whole
-  const SHORTENS = ".spm-sk-info, .spm-roll, .sn-card-component_headline, .spm-card-sub, .spm-sk-tab, .spm-sk-noterow, .spm-sk-tabs";
+  const SHORTENS = ".spm-sk-info, .spm-roll, .sn-card-component_headline, .spm-card-sub, .spm-sk-tab, .spm-sk-noterow > *, .spm-sk-tabs";
   const FOOT = ".spm-card-tools > *, .spm-sk-foot > *, .vtb-card-assignees-meta .avatar";
   const bad = [];
   for (const saved of mixes) {
@@ -59,11 +60,11 @@ const inPage = ({ mixes, width }) => {
       const seen = [...card.querySelectorAll(PARTS)].map((e) => ({ e, r: boxOf(e) })).filter(({ e, r }) => r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden" && getComputedStyle(e).opacity !== "0");
       const name = (e) => e.dataset?.k ? `${e.closest(".spm-rail") ? "rail" : "circle"} ${e.dataset.k}` : (e.getAttribute("class") || "").replace(/spm-ui |sn-card-component /g, "").split(" ")[0];
       for (const { e, r } of seen) {
-        const right = e.closest(".spm-rail, .spm-roll") ? c.right : railLeft;
+        const right = e.matches(".spm-rail *") ? c.right - 1.5 : e.closest(".spm-roll") ? c.right : railLeft;
         if (r.left < c.left || r.right > right + 0.5 || r.top < c.top || r.bottom > c.bottom + 0.5) say(card, `${name(e)} outside its place`);
         if (!e.matches(SHORTENS) && e.scrollWidth > e.clientWidth + 1 && e.clientWidth) say(card, `${name(e)} cut off`);
         if (e.matches(".spm-sk-tab") && r.width < 14) say(card, "a label squeezed to nothing");
-        if (e.matches(".spm-sk-noterow, .spm-card-sub") && r.width < 120) say(card, `${name(e)} squeezed to ${Math.round(r.width)}px`);
+        if (e.matches(".spm-sk-notetext, .spm-card-sub") && r.width < 90) say(card, `${name(e)} squeezed to ${Math.round(r.width)}px`);
       }
       for (let i = 0; i < seen.length; i++) for (let j = i + 1; j < seen.length; j++) {
         const a = seen[i], b = seen[j];
@@ -77,7 +78,7 @@ const inPage = ({ mixes, width }) => {
       const tooWide = foot.reduce((w, { r }) => w + r.width + 8, 0) > railLeft - c.left - 24;
       if (low.length && !(tooWide && low.every(({ e, r }) => !e.matches(".avatar") && r.top > first + 8 && Math.abs(mid(r) - mid(low[0].r)) <= 2))) say(card, `footer text not level: ${foot.map(({ e, r }) => `${name(e)} ${Math.round(mid(r) - c.top)}`)}`);
       const circles = seen.filter(({ e }) => e.matches(".spm-cx:not(.spm-rc)"));
-      if (circles.length && Math.abs(Math.max(...circles.map(({ r }) => r.right)) - (railLeft - (rail ? parseFloat(getComputedStyle(card).paddingRight) - rail.offsetWidth : parseFloat(getComputedStyle(card).paddingRight)))) > 6) say(card, "circles not at the right edge");
+      if (circles.length && Math.abs(Math.max(...circles.map(({ r }) => r.right)) - card.querySelector(".vtb-card-component-meta-wrapper").getBoundingClientRect().right) > 1.5) say(card, "circles not at the right edge");
       const title = card.querySelector(".sn-card-component_headline").getBoundingClientRect().left;
       for (const { e, r } of seen) if (e.matches(".spm-card-sub, .spm-sk-num") && Math.abs(r.left - title) > 1) say(card, `${name(e)} doesn't start under the title`);
       if (rail) {

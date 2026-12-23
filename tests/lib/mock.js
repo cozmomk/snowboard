@@ -288,7 +288,7 @@ function attach(page, db, log) {
     const req = route.request(), u = new URL(req.url()), p = decodeURIComponent(u.pathname);
     const json = (result, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(status === 200 ? { result } : { error: { message: "No Record found" } }) });
     const html = (body) => route.fulfill({ contentType: "text/html", body });
-    if (p === "/top") return html(topPage);
+    if (p === "/top" || p.startsWith("/now/nav/ui/classic/params/target/")) return html(topPage);
     if (p === "/$vtb.do") return html(boardPage(db));
     if (p.startsWith("/story/")) { const n = p.split("/").pop(); return html(storyPage(n, db[n], { css: db.formCss, fields: db.formFields, afterUpdate: db[n].copyOf ? `location.href='/story/${db[n].copyOf}'` : "closePopup()" })); }
     if (p === "/rm_story.do" && req.method() === "GET") { const n = u.searchParams.get("sys_id").replace("_id", ""); return html(storyPage(n, db[n], { css: db.formCss, fields: db.formFields })); }

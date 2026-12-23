@@ -6,6 +6,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.92.0 | By person: **sort by column**. Click Number, Title, State or Points; it only changes the view. Also fixed: a story's title could disappear after you pointed at it, which moved its state and points into the wrong columns |
 | 3.91.0 | By person: **drag a story** to another person, another sprint, or both. It saves right away, with an Undo |
 | 3.90.0 | **By person**, on the Agile board's Sprint Planning page: a switch that groups each sprint's stories by who they're assigned to, with their points against the capacity per person. It starts on ServiceNow's own list |
 | 3.89.0 | **Card styles are presets**: each fills in Pick what to add, where anything can now be off, text, a circle or in the rail, on any style. Everything has a set place on the card, whatever the mix. On Original, text moved from beside the story number to the footer, after the avatar, and the checklist can be text (the board's own "1 of 5"), a circle, in the rail or off. Many labels no longer cover the time in step. What you had set stays as it was |

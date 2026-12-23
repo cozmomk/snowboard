@@ -35,6 +35,7 @@ On the Agile board's **Sprint Planning** tab, **As a list / By person** at the t
 - **The page's search** applies here too
 - **Drag a story** onto a person to assign it to them, or onto a sprint's header to move it there with the same person. Onto a person in another sprint does both. It saves right away, and **Undo** at the bottom puts it back. If someone else changed its sprint or person meanwhile, nothing is saved
 - **Someone with no stories in the sprint** has no row to drop on: click the story's number and change Assigned to
+- **Sort by column:** once a person is open, click Number, Title, State or Points above the stories. Click again to turn it around, and a third time for ServiceNow's order. Each person's stories are sorted in every sprint, only on your screen, and the choice is remembered
 - **To reorder stories, or drag them to and from the backlog,** switch to **As a list**
 
 ## Card styles

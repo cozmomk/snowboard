@@ -54,7 +54,7 @@ None of these is specific to this script. The question is whether this script, a
 | What does it store? | `sn_spm_*` keys in local and session storage (settings, copy guard, "not needed" marks, current step, and this tab's history). Since v3.8.0 the history holds story numbers and actions only; the current step briefly holds two short descriptions for the popup labels and clears with the tab. One cookie (`sn_spm_on`, `1` or `0`); the old `sn_spm_copied` cookie is deleted on load. | lines 185–187; storage keys |
 | Load on the instance? | None while ⚙ **Script on** is off (since v3.51.0). Otherwise, every frame checks the page every 500 ms (since v3.73.0: every 2 seconds in frames with no board or story form), and the board's cards are gone over only when something changed, plus every 5 seconds; while its tab is hidden, only a change on the board leads to a read. On the board, one Table API query for the visible cards every 20 to 25 seconds, in batches of 150 (line 2410). | |
 | Secrets or instance names in the repo? | None found in this folder. | text search of the folder |
-| Who can change it? | Anyone with push access to the public GitHub repository `cozmomk/playground`. The userscript auto-updates from its `main` branch. | `@updateURL` / `@downloadURL` |
+| Who can change it? | Anyone with push access to the public GitHub repository `cozmomk/snowboard`. The userscript auto-updates from its `main` branch. | `@updateURL` / `@downloadURL` |
 
 **Not verified by me:**
 

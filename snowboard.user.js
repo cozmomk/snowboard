@@ -452,7 +452,7 @@
       li.vtb-card.spm-orig .vtb-card-component-meta-wrapper:has(> .spm-cx-row:not([hidden])) > .vtb-compact-sla-checklist{flex:0 1 auto;width:auto !important;min-width:0;padding-left:4px !important}
       li.vtb-card.spm-orig .vtb-card-component-meta-wrapper:has(> .spm-cx-row:not([hidden])) > .vtb-compact-sla-checklist:not(:has(> *)),
         li.vtb-card.spm-check-circle .vtb-compact-sla-checklist:not(:has(> :not(.vtb-checklist-compact,.ng-hide))){display:none !important}
-      li.vtb-card.spm-orig .spm-cx-row:not([hidden]) ~ .vtb-card-component_meta_last{flex-direction:row !important;align-items:baseline;order:2;flex:1 0 100%;width:auto !important;display:flex !important;justify-content:flex-end;gap:8px;float:none !important}
+      li.vtb-card.spm-orig .spm-cx-row:not([hidden]) ~ .vtb-card-component_meta_last{flex-direction:row !important;align-items:center;order:2;flex:1 0 100%;width:auto !important;display:flex !important;justify-content:flex-end;gap:8px;float:none !important}
       li.vtb-card.spm-orig .spm-cx-row ~ .vtb-card-component_meta_last > *{width:auto !important;flex:0 0 auto}
       li.vtb-card.spm-note-circle .spm-sk-noterow{display:none}
       li.vtb-card.spm-check-circle :is(.vtb-checklist-compact,.sn-card-component_checklist){display:none !important}
@@ -474,7 +474,9 @@
       .spm-cx[data-tone="crit"] .spm-cx-mid{color:color-mix(in srgb, rgb(var(--spm-crit)) 80%, currentColor);font-weight:700}
       .spm-cx[data-tone="warn"] .spm-cx-mid{color:color-mix(in srgb, rgb(var(--spm-warn)) 30%, currentColor)}.spm-cx[data-tone="ok"] .spm-cx-mid{color:rgb(var(--spm-ok))}
       .spm-cx[data-k="project"] .spm-cx-mid{color:color-mix(in srgb, currentColor 70%, transparent)}
-      .spm-card-tools .spm-miss:empty{display:none}
+      .spm-card-tools .spm-miss:empty{display:none !important}
+      li.vtb-card.spm-orig .spm-card-tools .spm-sk-step{color:inherit}
+      li.vtb-card.spm-orig:not(.spm-flat-ages) .spm-card-tools .spm-sk-step.spm-sk-due{color:color-mix(in srgb, rgb(var(--spm-warn)) 20%, currentColor)}
       .spm-cx[data-k="blocked"] .spm-cx-mid{color:rgb(var(--spm-crit))}
       .spm-cx input{position:absolute;right:0;z-index:1}
       @media (prefers-reduced-motion:reduce){.spm-cx-ring circle{transition:none}}

@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.91.0";
+  const VERSION = "3.92.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -420,6 +420,10 @@
       .spm-by-sum{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.spm-by-sum b{font-size:20px;font-weight:700}
       .spm-by-flag{font-size:13px;font-weight:600;color:#7a4300}.spm-by-flag.spm-over{color:${C.red}}
       .spm-by-story{display:grid;grid-template-columns:12px 100px minmax(200px,1fr) 150px 70px;align-items:center;gap:12px;padding:7px 16px 7px 56px;background:${SP.bg}}
+      .spm-by-head{display:grid;grid-template-columns:12px 100px minmax(200px,1fr) 150px 70px;gap:12px;min-width:800px;padding:4px 16px 4px 56px;border-top:1px solid ${SP.line}}
+      .spm-by-head button{justify-self:start;border:0;padding:2px 0;background:none;color:inherit;font:inherit;font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer}
+      .spm-by-head button:hover{text-decoration:underline}.spm-by-head button:focus-visible{outline:2px solid ${SP.link};outline-offset:2px}
+      .spm-by-untitled{font-style:italic}
       .spm-by-story[draggable=true]{cursor:grab}.spm-by-story[draggable=true]:hover{background:${SP.soft}}
       .spm-by-held,.spm-by-saving{opacity:.45}
       .spm-by-group.spm-by-drop{box-shadow:inset 0 0 0 2px ${SP.link}}.spm-by-group.spm-by-drop > *{background:color-mix(in srgb,${SP.link} 10%,${SP.bg})}
@@ -7977,6 +7981,16 @@
   let byAllOpen = false, byFlipped = new Set();   // everyone open or closed, and the ones switched since
   const byOn = () => settings().spBy === "person";
   const byIsOpen = (key) => byAllOpen !== byFlipped.has(key);
+  // Column sorting changes the view only: "points:-1" is points, highest first; none is ServiceNow's order
+  const BY_COLS = [["num", "Number"], ["title", "Title"], ["state", "State"], ["points", "Points"]];
+  const bySort = () => { const [col, dir] = String(settings().spBySort || "").split(":"); return BY_COLS.some(([c]) => c === col) ? { col, dir: dir === "-1" ? -1 : 1 } : null; };
+  const bySorted = (rows) => {
+    const by = bySort();
+    if (!by) return rows;
+    const { col, dir } = by;
+    return [...rows].sort((a, b) => (a[col] === "") - (b[col] === "") ||   // blanks last, both ways
+      dir * (col === "points" ? Number(a.points) - Number(b.points) : a[col].localeCompare(b[col], undefined, { numeric: true })));
+  };
   const byRound = (v) => Math.round(v * 100) / 100;
   const byCount = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
   const byRead = (id, sig) => {
@@ -8096,8 +8110,21 @@
     document.addEventListener("dragend", byDragEnd, true);
     document.addEventListener("pointermove", byDragEnd);   // none come during a drag, so one that never said it ended is over
   };
+  const byHead = (sprint) => {
+    const head = mk(document, "div"), now = bySort(); head.className = "spm-by-head";
+    head.append(mk(document, "span"));   // above the grips
+    for (const [col, text] of BY_COLS) {
+      const first = col === "points" ? -1 : 1, dir = now && now.col === col ? now.dir : 0;
+      const b = mk(document, "button", text); b.type = "button"; b.dataset.by = `${sprint}|sort|${col}`;
+      if (dir) { const arrow = mk(document, "span", dir > 0 ? " ▲" : " ▼"); arrow.setAttribute("aria-hidden", "true"); b.append(arrow); }
+      b.setAttribute("aria-label", `Sort by ${text.toLowerCase()}${dir ? `, now ${dir > 0 ? "ascending" : "descending"}` : ""}`);
+      b.addEventListener("click", () => { setSetting("spBySort", !dir ? `${col}:${first}` : dir === first ? `${col}:${-first}` : ""); byPerson(); });
+      head.append(b);
+    }
+    return head;
+  };
   const byDraw = (box, sprint, groups, notes) => {
-    const cap = capacity(), parts = [];
+    const cap = capacity(), parts = groups.some((g) => byIsOpen(`${sprint}|${g.who}`)) ? [byHead(sprint)] : [];
     for (const g of groups) {
       const key = `${sprint}|${g.who}`, open = byIsOpen(key), points = byRound(g.points), over = !!g.who && points > cap;
       const row = mk(document, "button"); row.type = "button"; row.className = "spm-by-who"; row.dataset.by = key;
@@ -8115,9 +8142,9 @@
       const group = mk(document, "div"); group.className = "spm-by-group"; group.dataset.who = g.who; group.dataset.name = g.name;
       group.append(row); parts.push(group);
       if (!open) continue;
-      for (const r of g.rows) {
+      for (const r of bySorted(g.rows)) {
         const line = mk(document, "div"); line.className = "spm-by-story";
-        const title = cell("spm-by-title", r.title);
+        const title = cell("spm-by-title" + (r.title ? "" : " spm-by-untitled"), r.title || "No title");
         title.addEventListener("pointerenter", () => { if (!title.title && title.scrollWidth > title.clientWidth) title.title = r.title; });   // only one that's cut short
         line.draggable = !bySaving.has(r.id);
         line.classList.toggle("spm-by-saving", !line.draggable);
@@ -8126,7 +8153,6 @@
           byDrag = { r, line, was: { sprint, sprintName: at ? at.name : "", who: r.who, name: r.name } };
           e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", r.num);
           line.classList.add("spm-by-held");
-          try { W.jQuery(title).tooltip("hide"); } catch {}   // the page's own tooltip would stay behind
         });
         const grip = cell("spm-by-grip", "≡"); grip.setAttribute("aria-hidden", "true");
         line.append(grip, byStoryLink(r), title, cell("", r.state), r.points === "" ? cell("spm-by-none", "no points") : cell("spm-by-pts", String(byRound(Number(r.points)))));
@@ -8194,10 +8220,13 @@
       let box = panel.querySelector(".spm-by");
       if (!box) {
         box = mk(document, "div"); box.className = "spm-ui spm-by"; box.setAttribute("role", "group"); box.setAttribute("aria-label", `${link.textContent.trim()}, stories by person`);
+        // The page makes its own tooltips of titles, and closing one hides what it was on (its Prototype library
+        // answers to "hide"), which moved a story's other columns over. Unheard, the browser shows the title itself
+        for (const ev of ["mouseover", "focusin"]) box.addEventListener(ev, (e) => e.stopPropagation());
         list.before(box);
       }
       panel.classList.add("spm-by-on");
-      const sig = JSON.stringify([rows, notes, capacity(), byAllOpen, [...byFlipped], [...bySaving]]);
+      const sig = JSON.stringify([rows, notes, capacity(), settings().spBySort, byAllOpen, [...byFlipped], [...bySaving]]);
       if (box.bySig === sig) continue;
       box.bySig = sig;
       byDraw(box, id, byGroups(rows), notes);

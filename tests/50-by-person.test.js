@@ -68,7 +68,33 @@ module.exports = async (check) => {
     await p.click(".spm-by-who");
     check("one person can still be closed", (await nums()) === "12,13,16,14", await nums());
     await p.click(".spm-by-all");
-    check("Close all", (await nums()) === "");
+    check("Close all: no stories, and no column headings", (await nums()) === "" && !(await seen(".spm-by-head")));
+
+    await p.click(".spm-by-all");
+    const sort = (n) => p.click(`.spm-by-head button >> nth=${n}`);
+    await sort(3);
+    const down = await nums(); await sort(3);
+    const up = await nums();
+    check("sorted by points within each person, highest first, then lowest; without points stays last", down === "10,11,12,13,16,14" && up === "11,10,12,13,16,14", [down, up]);
+    await sort(3); await sort(2);
+    check("sorted by state", (await nums()) === "11,10,13,12,16,14", await nums());
+    await sort(2);
+    check("the sort is saved, keeps the focus and says which way", await p.evaluate(() => JSON.parse(localStorage.getItem("sn_spm_settings")).spBySort === "state:-1" && document.activeElement.getAttribute("aria-label") === "Sort by state, now descending"));
+    await sort(2);
+    check("a third click brings ServiceNow's order back", (await nums()) === "10,11,12,13,16,14", await nums());
+
+    // the page's own tooltips: closing one hides the element it was on
+    await p.evaluate(() => {
+      document.addEventListener("mouseover", (e) => { const t = e.target.closest("[title]"); if (t) t.addEventListener("mouseleave", () => { t.style.display = "none"; }, { once: true }); });
+    });
+    stories[0].title = "A long title ".repeat(40); stories[1].title = "";
+    await list((s) => s.num !== "STRY0090016"); await h.until(async () => (await people()).length === 3, 4000, "a search"); await list();
+    await h.until(async () => (await people()).length === 4 && (await p.textContent(".spm-by-story >> nth=0 >> .spm-by-title")).startsWith("A long"), 4000, "the long title");
+    await p.hover(".spm-by-story >> nth=0 >> .spm-by-title"); await p.hover(".spm-by-sum >> nth=0"); await p.hover(".spm-by-story >> nth=1 >> .spm-by-title");
+    const columns = await p.evaluate(() => [...document.querySelectorAll(".spm-by-story")].slice(0, 2).map((l) => [...l.children].map((c) => Math.round(c.getBoundingClientRect().left)).join()));
+    check("pointing at a cut-short title doesn't hide it, and a story without one keeps its columns", await seen(".spm-by-title") && await seen(".spm-by-sum") && columns[0] === columns[1] &&
+      (await p.getAttribute(".spm-by-title", "title")).startsWith("A long") && (await p.textContent(".spm-by-untitled")) === "No title", columns);
+    await p.click(".spm-by-all");
 
     await list((s) => s.who === "Jordan Lee");
     await h.until(async () => (await people()).length === 1, 4000, "the search");

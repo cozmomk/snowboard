@@ -6,6 +6,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.87.0 | Summary tab: the latest comments and field changes are a **timeline**, one line with a flag for each comment and a dot for each change. The comment box has the next flag, an outline that fills in as you type |
 | 3.86.0 | Story view: **arrange the right column**. Hover a section and hold the dots at its top left corner: every section shrinks to its title, so you can drag it where you want it and let go. The ↑ ↓ keys on the dots move it too. The order is the same for every story; ⚙ > Card view > **Section order** puts the standard one back |
 | 3.85.0 | Faster, with no change to how anything looks: cards are measured together instead of one by one, reading the stories again redraws the board only when something changed, only the circles you picked are built, and the board's title is looked for only after a change |
 | 3.84.0 | **Plan the sprint** also shows on a board opened from a bookmark or link |

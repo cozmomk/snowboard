@@ -71,6 +71,8 @@ Click a card's number or its note line to open it. The switch at the top goes be
 | **Field changes** | Every change to the story | |
 | **Related** | Scrum tasks, prerequisite and dependent stories, tests, and other stories under the same enhancement or epic | |
 
+**Latest activity**, on Summary, is a timeline: a flag for a comment, a small grey dot for a field change. The outlined flag at the top is for your next comment.
+
 **Progress**, on Summary, has a tile for the enhancement, the epic, the project, the assignee's points in this sprint, and this story. A tile shows only when the story has that record.
 
 ### Editing fields

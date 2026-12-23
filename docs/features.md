@@ -109,7 +109,7 @@ Goes through the unfinished stories the board is showing, one at a time. Filter 
 
 ### ⇥ Copy one story
 
-The button is at the top right of each open card. It makes the copy and opens both stories side by side. The steps are in the [README](../README.md#one-story).
+The button is at the top right of each open card. It makes the copy and opens both stories side by side. The steps are in the [README](../README.md#do-one-story).
 
 - **Copy, left:** State is set to Complete for you. Points and Work notes are yellow, for you to fill in
 - **Original, right:** Sprint is set to the next one, and the points follow the copy's. An empty Theme, Product, Enhancement or Project is filled from the copy; a filled one is never replaced

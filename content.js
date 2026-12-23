@@ -456,6 +456,7 @@
       .spm-cx[data-tone="crit"] .spm-cx-mid{color:color-mix(in srgb, rgb(var(--spm-crit)) 80%, currentColor);font-weight:700}
       .spm-cx[data-tone="warn"] .spm-cx-mid{color:color-mix(in srgb, rgb(var(--spm-warn)) 30%, currentColor)}.spm-cx[data-tone="ok"] .spm-cx-mid{color:rgb(var(--spm-ok))}
       .spm-cx[data-k="project"] .spm-cx-mid{color:color-mix(in srgb, currentColor 70%, transparent)}
+      .spm-card-tools .spm-miss:empty{display:none}
       .spm-cx[data-k="blocked"] .spm-cx-mid{color:rgb(var(--spm-crit))}
       .spm-cx input{position:absolute;right:0;z-index:1}
       @media (prefers-reduced-motion:reduce){.spm-cx-ring circle{transition:none}}

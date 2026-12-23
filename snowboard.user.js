@@ -2,7 +2,7 @@
 // @name         ServiceNow Sprint Plan Mode
 // @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.83.0
+// @version      3.84.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -36,7 +36,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.83.0";
+  const VERSION = "3.84.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -1899,10 +1899,11 @@
   // gone, and reopens the original on its own, where ServiceNow's popup usually sits.
   const KEY_GEO = "sn_spm_popup_geo";
   let boardFrame = false, boardFrameAt = 0;   // asked several times a tick, looked up once
+  // (the page around the board has the board's address inside its own, so the whole path has to match)
   const isBoardFrame = () => {
     if (Date.now() - boardFrameAt > 400) {
       boardFrameAt = Date.now();
-      try { boardFrame = !onStoryForm() && (location.pathname.includes("vtb.do") || !!document.querySelector(".sn-vtb, .sn-vtb-body")); }
+      try { boardFrame = !onStoryForm() && (/^\/(\$|%24)?vtb\.do$/i.test(location.pathname) || !!document.querySelector(".sn-vtb, .sn-vtb-body")); }
       catch { boardFrame = false; }
     }
     return boardFrame;

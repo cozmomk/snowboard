@@ -1,0 +1,128 @@
+# Every feature
+
+[← README](../README.md)
+
+[On every board](#on-every-board) · [Card styles](#card-styles) · [The story view](#the-story-view) · [Sprint planning](#sprint-planning) · [Form edits and rules](#form-edits-and-rules)
+
+Most parts can be switched off in ⚙: see [All settings](settings.md).
+
+## On every board
+
+These show whether Sprint planning is on or off.
+
+| Feature | What it does |
+| --- | --- |
+| **Points** | Shown on each card. Double-click to edit: **Enter** saves, **Esc** cancels |
+| **Story size bar** | The story's share of one person's sprint capacity (80 points unless you change it). Amber over 10%, red over 25% |
+| **Missing fields** | Red **E**, **T** and **P** when Enhancement, Theme or Product is empty. Not on Complete, Closed or Cancelled stories. Choose the fields in ⚙ |
+| **Enhancement and Project** | The enhancement's description under the title, and the project as a line or a folder |
+| **Point totals** | For each column, swimlane, and column within a swimlane. Only visible cards count |
+| **Sprint total** | Stories, points and share of the team's capacity, beside the board's title. Amber over 90%, red over 100% |
+| **Capacity rings** | Around each person in the people filter: done (green), doing (blue), to do (grey). Over 100% wraps round in red. Counts every card, even when you filter |
+
+The sprint total and rings need a board with one sprint and no swimlanes.
+
+**Where team capacity comes from:** the sprint record's own capacity field. If it has none, the capacity per person in ⚙ times the people with stories on the board. With people selected in the filter, only their capacity counts.
+
+## Card styles
+
+### Metric rail
+
+The default for new users. It's Quiet, with the points in their own column at the right and missing fields as red letters under them. Column totals line up with the points.
+
+### Quiet
+
+- **Top line:** short number, info icon, days in the current step (amber after 14), and labels. The state shows only when the column doesn't already say it
+- **Info icon:** hover for the full title and description, click to open the story
+- **Latest work note:** its age, text and author's initials. Hover for the whole note, or click the speech bubble to write one on the card. The age turns amber after 14 days on a story in progress
+- **Checklist bar:** click to open the items and tick them on the card. With no checklist, an icon on hover starts one
+- **Project folder:** hover for status, phase, manager and dates; click to open the project
+
+Days in the current step come from the story's history. When that can't be read, the card shows the story's age instead.
+
+### Original
+
+The board's own cards, with nothing added until you pick it in ⚙ > **Pick what to add**. Each circle has a ring and something in the middle:
+
+| Extra | As text | As a circle |
+| --- | --- | --- |
+| **Points** | A badge before the story number | Ring: share of the sprint capacity. Double-click to edit |
+| **Last comment** | The latest work note and its age | Days since the last note. The ring empties over 14 days, then turns amber; red **@** when the note tags you. Click to write a note |
+| **Checklist** | — | Items done. Click to open them |
+| **Project** | Its name under the title | Ring: the project's status. Click to open it |
+| **Missing fields** | A red letter for each | A slice for each field, red when empty. Only shown when something is missing |
+| **Enhancement**, **Description** | A line under the title | — |
+
+## The story view
+
+Click a card's number or its note line to open it. The switch at the top goes between **All fields** (this view) and **Board card** (ServiceNow's own). The STRY link in the header still opens the story form.
+
+**Key facts, along the top:** state and days in this step, points, assignee, sprint, checklist and project. Double-click the points or click the sprint to change them.
+
+### Tabs
+
+| Tab | What's in it | Dot |
+| --- | --- | --- |
+| **Summary** | Description, acceptance criteria, a comment box, the latest activity and progress | Red: acceptance criteria are empty |
+| **Work notes** | The notes, with a box to add one | Red: someone tagged you and you haven't replied. Yellow: no note for 14 days. Green: up to date |
+| **Field changes** | Every change to the story | |
+| **Related** | Scrum tasks, prerequisite and dependent stories, tests, and other stories under the same enhancement or epic | |
+
+**Progress**, on Summary, has a tile for the enhancement, the epic, the project, the assignee's points in this sprint, and this story. A tile shows only when the story has that record.
+
+### Editing fields
+
+- **Side column:** Status, People, Planning, Classification and More fields, then the checklist, labels and attachments
+- **Click a value to edit it.** Enter or **Save** saves that one field, Esc cancels
+- **Linked fields** (sprint, project, assignee and so on) offer a short list first: the team's current and next sprints, its members, and what the group used lately. Type to search everything, by number or description
+- **Search in ServiceNow…**, last in each list, opens ServiceNow's own search window. If nothing opens, allow pop-ups for the site
+- **+ New enhancement…**, after a search, opens ServiceNow's new enhancement form with your text filled in. Saving there also fills in the field
+- **The board's own panel**, linked at the bottom, is where you create labels, upload files and reorder a checklist
+
+## Sprint planning
+
+Turn it on at the bottom right of the board, or with **Alt+Shift+S**. The steps it helps with, for each unfinished story:
+
+1. **Copy** the story, with ServiceNow's own Copy Story.
+2. **The copy** records the work done this sprint: actual points, notes, and State set to Complete.
+3. **The original** moves to the next sprint with the work that's left.
+
+### ▶ Plan the sprint
+
+Goes through the unfinished stories the board is showing, one at a time. Filter the board to one person to plan only theirs. It starts with the current sprint; you can pick another at the top.
+
+| Answer | On Submit |
+| --- | --- |
+| **Delivered part** | A completed copy with the points you enter stays in this sprint. The story moves on with the points remaining |
+| **No progress** | The story moves on, and nothing is recorded in this sprint |
+| **Finished** | The story is marked Complete in this sprint |
+| **Cancelled** | The story is marked Cancelled where it is |
+
+- **Nothing is created or changed before Submit.** Ctrl+Enter (⌘+Enter on a Mac) submits, **Skip** leaves a story alone, Esc closes
+- **An update** you write is saved as a work note, on both stories when partly done
+- **Fields** chooses what each step shows. **Undo** puts one field back, **Undo changes** the whole story
+- **Points remaining** start at the points completed, or at what's left with ⚙ > Plan > **Take completed points off**
+- **If someone else changed the story,** nothing is saved and the latest values load
+- **If a save stops halfway,** it says what was saved. Submitting again carries on without making a second copy
+
+### ⇥ Copy one story
+
+The button is at the top right of each open card. It makes the copy and opens both stories side by side. The steps are in the [README](../README.md#one-story).
+
+- **Copy, left:** State is set to Complete for you. Points and Work notes are yellow, for you to fill in
+- **Original, right:** Sprint is set to the next one, and the points follow the copy's. An empty Theme, Product, Enhancement or Project is filled from the copy; a filled one is never replaced
+- **Short form:** only the main fields show. **Show all fields** brings back the rest
+- **Missing fields** are outlined red. **✕ not needed** clears one for that story
+- **Bar along the bottom:** the last step done and what to do next
+- **If you update the copy first,** the original reopens for its sprint change
+- **If you delete the copy,** the original stays open on its own
+
+You can also start from an open story, with the yellow **Copy Story** button in its top bar.
+
+## Form edits and rules
+
+- **On story forms, you save.** The script fills in fields, and nothing is stored until you click ServiceNow's **Save** or **Update**
+- **On cards, in the story view and in the planning window,** your edit is saved when you confirm it
+- **Edits outside the form skip its browser-side rules** (UI policies and client scripts). The server's rules and your permissions still apply
+
+What it reads and writes, table by table: [What it touches](what-it-touches.md).

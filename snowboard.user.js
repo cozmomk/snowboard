@@ -2,7 +2,7 @@
 // @name         ServiceNow Sprint Plan Mode
 // @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.87.0
+// @version      3.88.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -36,7 +36,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.87.0";
+  const VERSION = "3.88.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -2686,6 +2686,40 @@
     }
   };
 
+  // Our parts on a card or a header, where the board starts a drag on a press (jQuery UI's sortable). A click on
+  // them stays ours, but a press that moves is handed to the board as a press on the card, so it can be dragged by
+  // them too. It isn't handed over at once: the board drags from the first pixel, and a click with a slight
+  // movement would be lost. The release always reaches the page, or the board would think the button is still down.
+  const dragFrom = 4;   // px
+  const boardPart = (node) => {
+    for (const ev of ["click", "dblclick", "pointerdown", "dragstart"]) node.addEventListener(ev, (e) => e.stopPropagation());
+    node.addEventListener("mousedown", (e) => {
+      e.stopPropagation();
+      if (e.button !== 0 || e.ctrlKey || !e.isTrusted) return;
+      e.preventDefault();   // as the board does: no text selection, no dragging of the link itself
+      const f = e.target.closest("[tabindex], a[href]");   // the focus still moves, so a field being edited is left as before
+      if (f && node.contains(f)) f.focus({ preventScroll: true }); else document.activeElement?.blur();
+      const from = node.closest("li.vtb-card") || node.parentElement;   // not the part: it may be drawn again
+      if (!from) return;
+      const end = () => { removeEventListener("mousemove", move, true); removeEventListener("mouseup", end, true); };
+      const move = (m) => {
+        if (!(m.buttons & 1)) { end(); return; }   // let go outside the window
+        if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < dragFrom) return;
+        end();
+        hideNoteTip();
+        from.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, view: window, button: 0, buttons: 1,
+          clientX: e.clientX, clientY: e.clientY, screenX: e.screenX, screenY: e.screenY }));
+        // dropped where it was: the browser may still send a click, which isn't one
+        const noClick = (c) => { c.stopPropagation(); c.preventDefault(); };
+        const clicksAgain = () => removeEventListener("click", noClick, true);
+        addEventListener("click", noClick, true);
+        addEventListener("mouseup", () => setTimeout(clicksAgain, 0), { capture: true, once: true });
+        setTimeout(() => addEventListener("mousedown", clicksAgain, { capture: true, once: true }), 0);   // the release was missed (outside the window)
+      };
+      addEventListener("mousemove", move, true); addEventListener("mouseup", end, true);
+    });
+  };
+
   const editPoints = (num, pill) => {
     const info = cardInfo[num];
     if (!info) return;
@@ -2826,7 +2860,7 @@
         tools.className = "spm-ui spm-card-tools";
         tools.dataset.num = num;
         tools.dataset.inst = INSTANCE;
-        stopCardEvents(tools);
+        boardPart(tools);
         const pill = mk(document, "span", "", "position:relative;overflow:hidden;display:inline-block;min-width:3.8em;" +
           "text-align:center;border:1px solid color-mix(in srgb, currentColor 45%, transparent);border-radius:1em;" +
           "padding:0 .6em .15em;font-size:13px;line-height:1.35;color:inherit;background:transparent;cursor:text;white-space:nowrap");
@@ -3088,7 +3122,7 @@
       el.setAttribute("role", "button");
       el.setAttribute("aria-label", `${num} description: opens the story`);
       hoverTip(el, () => showStoryTip(el, num, (headline.textContent || "").trim()));
-      stopCardEvents(el);
+      boardPart(el);
       const go = (e) => { e.preventDefault(); hideNoteTip(); openStoryView(card, leaf); };
       el.addEventListener("click", go);
       el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") go(e); });
@@ -3380,7 +3414,7 @@
       box = mk(document, "div");
       box.className = "spm-ui spm-sk-notebox";
       box.dataset.num = num;
-      stopCardEvents(box);
+      boardPart(box);
     }
     if (box.nextElementSibling !== meta) meta.before(box);
     let row = box.querySelector(".spm-sk-noterow");
@@ -3401,7 +3435,7 @@
       icon.setAttribute("role", "button");
       icon.setAttribute("aria-label", `Write a work note on ${num}`);
       row.append(chip, text, icon);
-      stopCardEvents(row);
+      boardPart(row);
       const open = (e) => { e.preventDefault(); hideNoteTip(); cvNotesFor = { num, seen: false }; openStoryView(card, leaf); };
       row.addEventListener("click", open);
       row.addEventListener("keydown", (e) => { if (e.target === row && (e.key === "Enter" || e.key === " ")) open(e); });
@@ -3543,7 +3577,7 @@
       svg.append(path);
       el.append(svg);
       hoverTip(el, () => showProjectTip(el, num));
-      stopCardEvents(el);
+      boardPart(el);
       const go = (e) => { e.preventDefault(); hideNoteTip(); openProject(num); };
       el.addEventListener("click", go);
       el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") go(e); });
@@ -5523,7 +5557,7 @@
       svg.setAttribute("class", "spm-cx-ring"); svg.setAttribute("viewBox", "0 0 36 36"); svg.setAttribute("aria-hidden", "true");
       mid.className = "spm-cx-mid";
       cell.append(...(CX_ICONS[k] ? [cxIcon(k)] : []), svg, mid);
-      stopCardEvents(cell);
+      boardPart(cell);
       if (k === "points") {   // as the points elsewhere: a double-click edits them
         mid.classList.add("spm-pts"); mid.dataset.noBar = "1";
         mid.addEventListener("dblclick", (e) => { e.preventDefault(); editPoints(num, mid); });
@@ -5694,7 +5728,7 @@
         top = mk(document, "div", "", "display:flex;align-items:center;justify-content:flex-start;gap:.5em;min-width:0;" +
           "line-height:1.25;margin:0 44px .05em 0");
         top.className = "spm-ui spm-sk-top";
-        stopCardEvents(top);
+        boardPart(top);
       }
       if (top.nextElementSibling !== head) head.before(top);
     }
@@ -5712,7 +5746,7 @@
         n.dataset.num = num;
         n.href = "#";
         n.title = `${num}: open the story`;
-        stopCardEvents(n);
+        boardPart(n);
         n.addEventListener("click", (e) => {
           e.preventDefault();
           openStoryView(card, leaf);
@@ -5737,7 +5771,7 @@
         tabs = mk(document, "div", "", "position:absolute;top:0;left:.5em;right:2.6em;display:flex;gap:.2em;overflow:hidden;" +
           "align-items:flex-start;pointer-events:auto");
         tabs.className = "spm-ui spm-sk-tabs";
-        stopCardEvents(tabs);
+        boardPart(tabs);
         (quiet && top ? top : card).appendChild(tabs);
       }
       const key = JSON.stringify([labels, more]);
@@ -5816,7 +5850,7 @@
           "padding:0 .5em;font-size:13px;color:inherit;cursor:text;white-space:nowrap");
         pill.className = "spm-pts spm-sk-pts";
         pill.dataset.noBar = "1";
-        stopCardEvents(pill);
+        boardPart(pill);
         pill.addEventListener("dblclick", (e) => { e.preventDefault(); editPoints(num, pill); });
         // Work notes: [comment bubble with the count] [age], in one pill as tall as the avatar|points pill
         const act = mk(document, "span", "", "display:none;align-items:center;align-self:stretch;gap:.35em;padding:0 .5em;font-size:13px;" +
@@ -5836,7 +5870,7 @@
         prog.className = "spm-sk-prog";
         prog.setAttribute("role", "button");
         hoverTip(prog, () => { if (!card.querySelector(".spm-sk-ckdrawer")) prog._spmTip && showListTip(prog, prog._spmTip.head, prog._spmTip.lines); });
-        stopCardEvents(prog);
+        boardPart(prog);
         const toggle = (e) => { e.preventDefault(); hideNoteTip(); toggleDrawer(card, leaf, num); };
         prog.addEventListener("click", toggle);
         prog.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") toggle(e); });
@@ -5848,7 +5882,7 @@
         addCk.setAttribute("role", "button");
         addCk.setAttribute("aria-label", "Add a checklist: opens the card");
         addCk.append(checklistPlusIcon());
-        for (const ev of ["dblclick", "dragstart"]) addCk.addEventListener(ev, (e) => e.stopPropagation());
+        boardPart(addCk);
         hoverTip(addCk, () => showListTip(addCk, "Add a checklist", ["Opens the card"]));
         // Opens the card view the way a click on the card's title does (the board's own click), then
         // its Checklist tab; the icon's own click isn't left to bubble (the board may not take clicks
@@ -5868,7 +5902,7 @@
         add.className = "spm-sk-addnote";
         add.tabIndex = 0;
         add.title = "No work notes yet: open the story to add one";
-        stopCardEvents(add);
+        boardPart(add);
         const openForm = (e) => { e.preventDefault(); const link = leaf.closest("a") || leaf; if (!openRecordLink(link)) link.click(); };
         add.addEventListener("click", openForm);
         add.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") openForm(e); });
@@ -5993,7 +6027,7 @@
         const rp = mk(document, "span", "", "display:inline-flex;cursor:text;color:inherit;line-height:1");
         rp.className = "spm-pts spm-rail-pts";
         rp.dataset.noBar = "1";
-        stopCardEvents(rp);
+        boardPart(rp);
         rp.addEventListener("dblclick", (e) => { e.preventDefault(); editPoints(num, rp); });
         const bar = mk(document, "span", "", "position:relative;display:block;width:1.9em;height:.26em;border-radius:.13em;overflow:hidden;" +
           "background:color-mix(in srgb, currentColor 14%, transparent)");
@@ -6222,7 +6256,7 @@
     if (!t) {
       t = mk(document, "span");
       t.className = "spm-ui spm-total spm-total-lane";
-      stopCardEvents(t);
+      boardPart(t);
       anchor.after(t);
     }
     styleIf(t, (metricTotals() ? boxCss(false) : pillCss()) + ";margin-left:.6em;vertical-align:middle");
@@ -6240,7 +6274,7 @@
     if (!t) {
       t = mk(document, "span");
       t.className = "spm-ui spm-total spm-total-col";
-      stopCardEvents(t);
+      boardPart(t);
       header.appendChild(t);
     }
     const hr = header.getBoundingClientRect(), cr = countEl.getBoundingClientRect();
@@ -6259,7 +6293,7 @@
       box = mk(document, "span", "", "position:absolute;top:0;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center;" +
         "gap:.18em;border-left:1px solid color-mix(in srgb, currentColor 30%, transparent);line-height:1;color:inherit;pointer-events:auto");
       box.className = "spm-ui spm-total spm-total-colbox";
-      stopCardEvents(box);
+      boardPart(box);
       box.append(Object.assign(mk(document, "span", "", "font-size:14px;font-weight:700"), { className: "spm-n" }),
         Object.assign(mk(document, "span", "", "font-size:11px;text-transform:uppercase;letter-spacing:.07em;opacity:.8"), { className: "spm-u" }),
         Object.assign(mk(document, "span", "", "position:relative;display:block;width:1.8em;height:.24em;border-radius:.12em;overflow:hidden;" +
@@ -7750,13 +7784,21 @@
     boardDirty = true;
     if (!boardKick && isBoardFrame()) boardKick = setTimeout(() => { boardKick = 0; boardPass(); }, 30);
   }
+  // While the mouse button is down nothing is drawn: the card being dragged and its gap change with every
+  // movement, and drawing then makes the drag stutter and works on the board's copy of the card too
+  let boardHeld = false;
   const boardPass = () => {
     if (!document.body || !isBoardFrame()) return;
     if (!boardWatch) {
       boardWatch = new MutationObserver((list) => { if (list.some(fromBoard)) { boardDirty = true; titleAt = undefined; } });
       for (const ev of ["click", "keydown", "change"]) document.addEventListener(ev, () => { boardDirty = true; }, true);
       document.addEventListener("visibilitychange", () => { if (!document.hidden) boardChanged(); });
+      const letGo = () => { if (boardHeld) { boardHeld = false; boardChanged(); } };
+      addEventListener("mousedown", (e) => { if (e.button === 0) boardHeld = true; }, true);
+      addEventListener("mouseup", letGo, true); addEventListener("blur", letGo);
+      for (const ev of ["mousemove", "dragend"]) addEventListener(ev, (e) => { if (ev === "dragend" || !(e.buttons & 1)) letGo(); }, true);
     }
+    if (boardHeld) return;
     const sig = [localStorage.getItem(KEY_SETTINGS), localStorage.getItem(KEY_DISMISS), isOn(), innerWidth, innerHeight].join("|");
     if (sig !== boardSig) { boardSig = sig; boardDirty = true; settingsCache = null; titleAt = undefined; }
     if (!boardDirty && (document.hidden || (!boardSettle && Date.now() - boardAt < boardPassMs))) return;

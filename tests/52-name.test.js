@@ -1,15 +1,15 @@
 // The script shows as SNOWboard (v3.78.0), while everything that existing installs rely on keeps its
-// old name: the userscript's identity (@name + @namespace), its update link and the saved settings.
+// old name: the userscript's identity (@name + @namespace), and the saved settings. Updates come from the script's own repository (v3.79.0).
 const fs = require("fs");
 const path = require("path");
 const { start } = require("./lib/harness");
 
 module.exports = async (check) => {
-  const header = fs.readFileSync(path.join(__dirname, "..", "sprint-plan-mode.user.js"), "utf8").split("==/UserScript==")[0];
+  const header = fs.readFileSync(path.join(__dirname, "..", "snowboard.user.js"), "utf8").split("==/UserScript==")[0];
   const meta = (key) => (header.match(new RegExp(`^// @${key}\\s+(.+)$`, "m")) || [])[1];
   check("userscript managers show SNOWboard", meta("name:en") === "SNOWboard", meta("name:en"));
   check("the identity of existing installs is unchanged", meta("name") === "ServiceNow Sprint Plan Mode" && meta("namespace") === "https://github.com/cozmomk/playground", [meta("name"), meta("namespace")]);
-  check("the update link is unchanged", /\/main\/servicenow-sprint-plan-mode\/sprint-plan-mode\.user\.js$/.test(meta("updateURL")) && meta("updateURL") === meta("downloadURL"), meta("updateURL"));
+  check("updates come from the snowboard repository", /\/cozmomk\/snowboard\/main\/snowboard\.user\.js$/.test(meta("updateURL")) && meta("updateURL") === meta("downloadURL"), meta("updateURL"));
 
   const h = await start();
   try {

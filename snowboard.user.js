@@ -2,7 +2,7 @@
 // @name         ServiceNow Sprint Plan Mode
 // @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.78.0
+// @version      3.79.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -10,9 +10,9 @@
 // @grant        none
 // @sandbox      raw
 // @inject-into  page
-// @updateURL    https://raw.githubusercontent.com/cozmomk/playground/main/servicenow-sprint-plan-mode/sprint-plan-mode.user.js
-// @downloadURL  https://raw.githubusercontent.com/cozmomk/playground/main/servicenow-sprint-plan-mode/sprint-plan-mode.user.js
-// @homepageURL  https://github.com/cozmomk/playground/tree/main/servicenow-sprint-plan-mode
+// @updateURL    https://raw.githubusercontent.com/cozmomk/snowboard/main/snowboard.user.js
+// @downloadURL  https://raw.githubusercontent.com/cozmomk/snowboard/main/snowboard.user.js
+// @homepageURL  https://github.com/cozmomk/snowboard
 // ==/UserScript==
 // Generated from content.js: edit content.js, then rebuild this file (see README).
 
@@ -36,7 +36,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.78.0";
+  const VERSION = "3.79.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -1408,7 +1408,7 @@
     panel.append(tabs, body);
     const foot = el("div", "", `display:flex;padding:6px 12px 10px;font-size:11px;color:${C.muted}`);
     const help = el("a", "Help", `margin-left:auto;color:${C.original}`);
-    help.href = "https://github.com/cozmomk/playground/tree/main/servicenow-sprint-plan-mode#readme";
+    help.href = "https://github.com/cozmomk/snowboard#readme";
     help.target = "_blank";
     help.rel = "noopener noreferrer";
     const check = smallButton("Check this page", () => checkPage(panel));

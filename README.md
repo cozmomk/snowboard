@@ -2,11 +2,11 @@
 
 A browser userscript (also packaged as an unpacked Chrome extension) that helps with **sprint-planning rollover on ServiceNow Visual Task Boards**: closing out a story's completed work as a copy, moving the original to the next sprint, and showing points and missing fields at a glance on the board.
 
-It was called **Sprint Plan Mode** until v3.78.0. The folder, the file name and the install link still use the old name, so that existing installs keep updating.
+It was called **Sprint Plan Mode** until v3.78.0. It moved here from `cozmomk/playground` in v3.79.0; copies installed from there move over with their next update.
 
 > **IT and security reviewers:** start with [IT-REVIEW.md](IT-REVIEW.md). It's a review written from the point of view of an IT reviewer who is sceptical of userscripts and AI-written code, and it ends with the findings to address. A short summary of what the script touches is under [What it touches](#what-it-touches) below.
 
-Current version: **3.78.0**
+Current version: **3.79.0**
 
 ---
 
@@ -149,7 +149,7 @@ Use **one** of these. If both are installed, the script runs only once.
 
 1. Install a userscript manager such as [Tampermonkey](https://www.tampermonkey.net/). In recent Chrome versions you may need to allow userscripts for it; Tampermonkey's setup page explains how.
 2. Open the install link and click **Install**:
-   <https://raw.githubusercontent.com/cozmomk/playground/main/servicenow-sprint-plan-mode/sprint-plan-mode.user.js>
+   <https://raw.githubusercontent.com/cozmomk/snowboard/main/snowboard.user.js>
 3. Reload any open ServiceNow tab.
 
 Tampermonkey checks the same link for updates, typically about once a day. To get a new version straight away, open the link again and click **Update**. Organisations that don't want automatic updates from this repository should see the recommendations in [IT-REVIEW.md](IT-REVIEW.md).
@@ -162,7 +162,7 @@ Tampermonkey checks the same link for updates, typically about once a day. To ge
 
 ### Check it's running
 
-Press **F12**, open **Console**, and look for `[SNOWboard] v3.78.0 loaded in …`.
+Press **F12**, open **Console**, and look for `[SNOWboard] v3.79.0 loaded in …`.
 
 ---
 
@@ -304,12 +304,12 @@ Verified against the v3.71.0 code; line numbers refer to `content.js`.
 
 ## Development
 
-- `content.js` is the source; `sprint-plan-mode.user.js` is the same code with a Tampermonkey header.
+- `content.js` is the source; `snowboard.user.js` is the same code with a Tampermonkey header.
 - **Never change `@name` or `@namespace`** in the userscript header: userscript managers use them to recognise the script, and a new `@name` can install as a second copy beside the old one. The name people see, SNOWboard, is in `@name:en`. The `sn_spm_…` storage keys keep their names too, since they hold people's settings.
 - After changing `content.js`, rebuild the userscript and bump `@version` in it and `version` in `manifest.json`:
 
   ```bash
-  { sed '/^\/\/ Generated from content.js/q' sprint-plan-mode.user.js; echo; cat content.js; } > tmp.user.js && mv tmp.user.js sprint-plan-mode.user.js
+  { sed '/^\/\/ Generated from content.js/q' snowboard.user.js; echo; cat content.js; } > tmp.user.js && mv tmp.user.js snowboard.user.js
   ```
 
 - **Tests:** `tests/` holds an automated suite that runs the script in headless Chromium against mock ServiceNow pages. The mocks reproduce the board, popup and form structure captured from a live instance: the frames, the `div.modal` layer, `li.vtb-card`, the number link's handlers, and the footer's styles. No real instance or account is used. Run it before each release:
@@ -383,6 +383,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.79.0 | SNOWboard has its own repository. Installs from the old link move over by themselves with this update; settings are kept |
 | 3.78.0 | New name: **SNOWboard**, in the userscript manager, the ⚙ panel and console messages. The mode button now says **Sprint planning: ON / OFF**, since it switches only the planning steps. Settings, the install link and the script's identity in Tampermonkey are unchanged |
 | 3.77.0 | Three card styles again: **Original** (was Board + badges) starts as the plain board card, and you pick each extra in ⚙, as text or as a circle: points, last comment, checklist, project, missing fields, enhancement, description. Circles is no longer a style of its own; cards that had it, or badges, keep their look |
 | 3.76.0 | Circles: a faint icon behind each number says what the circle is: a weight for points, a speech bubble for the last note, a clipboard for the checklist and a warning sign for missing fields |

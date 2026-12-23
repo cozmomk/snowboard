@@ -17,13 +17,13 @@ const read = (b, n) => b.evaluate((n) => {
     if (x.hidden) continue;
     const rings = [...x.querySelectorAll("circle")];
     out[x.dataset.k] = { mid: (x.querySelector(".spm-n") || x.querySelector(".spm-cx-mid")).textContent, label: x.getAttribute("aria-label") || "", tone: x.dataset.tone,
-      dashed: rings[0].style.strokeDasharray !== "none", segs: rings.slice(1).map((r) => `${r.dataset.tone}:${Math.round(parseFloat(r.style.strokeDasharray))}`).join(" ") };
+      dashed: rings[0].style.strokeDasharray !== "none", segs: rings.slice(1).map((r) => `${r.dataset.tone || r.style.stroke}:${Math.round(parseFloat(r.style.strokeDasharray))}`).join(" ") };
   }
   const line = (s) => { const e = c.querySelector(s); return e && e.offsetParent ? e.textContent : null; };
-  return { ...out, desc: line(".spm-desc-sub"), enh: line(".spm-enh-sub"), stop: line(".spm-blocked-sub"), chip: line(".spm-card-tools .spm-sk-step") };
+  return { ...out, desc: line(".spm-desc-sub"), enh: line(".spm-enh-sub"), stop: line(".spm-blocked-sub"), chip: line(".spm-card-tools .spm-sk-step"), dots: line(".sn-card-component_labels"), names: line(".spm-lab-line") && [...c.querySelectorAll(".spm-lab-line > *")].map((e) => e.textContent).join("|") };
 }, n);
 
-const pick = (as) => Object.fromEntries(["points", "note", "step", "check", "project", "alert", "blocked"].map((k) => [`og_${k}`, as]));
+const pick = (as) => Object.fromEntries(["points", "note", "step", "check", "labels", "project", "alert", "blocked"].map((k) => [`og_${k}`, as]));
 module.exports = async (check) => {
   const h = await start({ seed: seed(), settings: { cardStyle: "none", ...pick("circle"), og_desc: "text", og_enh: "text" } });
   try {
@@ -44,8 +44,10 @@ module.exports = async (check) => {
     check("time in step: the ring fills over 14 days, then full and amber; no ring once finished", c1.step.mid === "7d" && c1.step.segs === "plain:50" && c1.step.tone === "" &&
       c2.step.mid === "20d" && c2.step.segs === "warn:100" && c2.step.tone === "warn" && /Work in progress for 20 days/.test(c2.step.label) && c3.step.segs === "", [c1.step, c2.step, c3.step]);
     check("blocked: only on a blocked story that isn't finished, with the reason", c2.blocked && c2.blocked.segs === "crit:100" && /Blocked: Waiting for the vendor/.test(c2.blocked.label) && !c1.blocked && !c3.blocked, [c1.blocked, c2.blocked, c3.blocked]);
+    check("labels: how many, a slice in each one's colour, the board's dots away; none without labels", c3.labels && c3.labels.mid === "2" && c3.labels.segs === "rgb(39, 142, 252):46 rgb(113, 226, 121):46" &&
+      /Urgent, Ops review/.test(c3.labels.label) && c3.dots === null && !c1.labels, [c3.labels, c3.dots, c1.labels]);
     const icons = await b.evaluate((c) => [...document.querySelectorAll(`${c} .spm-cx`)].map((x) => `${x.dataset.k}:${x.querySelectorAll(".spm-cx-icon, .spm-cx-mid svg").length}`).join(" "), one);
-    check("each circle has one icon", icons === "blocked:0 alert:1 project:1 check:1 step:1 note:1 points:1", icons);
+    check("each circle has one icon", icons === "blocked:0 alert:1 labels:1 project:1 check:1 step:1 note:1 points:1", icons);
     check("under the title: the description on one line, then the Enhancement", c1.desc === "Match the ledgers every night." && c1.enh === "Reliance reconciliation" && c2.desc === null, c1);
 
     await b.hover(`${one} .spm-cx[data-k='alert']`);
@@ -88,7 +90,7 @@ module.exports = async (check) => {
     await h.page.click("#sn-spm-gear");
     const keys = () => h.page.evaluate(() => [...document.querySelectorAll("#sn-spm-settings [data-key]")].map((e) => e.dataset.key));
     const orig = await keys();
-    check("⚙ under Original: a choice per extra, not the other styles' switches", ["og_points", "og_note", "og_step", "og_check", "og_project", "og_enh", "og_desc", "og_blocked", "og_alert"].every((k) => orig.includes(k)) && !["points", "enhTitle", "missing"].some((k) => orig.includes(k)), orig);
+    check("⚙ under Original: a choice per extra, not the other styles' switches", ["og_points", "og_note", "og_step", "og_check", "og_labels", "og_project", "og_enh", "og_desc", "og_blocked", "og_alert"].every((k) => orig.includes(k)) && !["points", "enhTitle", "missing"].some((k) => orig.includes(k)), orig);
     const choose = (k, as) => h.page.click(`#sn-spm-settings [data-key='${k}'] label:has-text('${as}')`);
     await choose("og_note", "Text");
     await h.until(async () => !(await read(b, "STRY0000001")).note && await b.evaluate((c) => /Ledgers match/.test(document.querySelector(`${c} .spm-sk-noterow`)?.textContent || "") && !!document.querySelector(`${c} .spm-sk-noterow`).offsetParent, one), 5000, "comment as text");
@@ -99,9 +101,13 @@ module.exports = async (check) => {
     await choose("og_step", "Text"); await choose("og_blocked", "Text");
     await h.until(async () => { const c = await read(b, "STRY0000002"); return c.chip === "20d" && c.stop === "Blocked: Waiting for the vendor" && !c.step && !c.blocked; }, 5000, "step and blocked as text");
     check("Time in step: Text is a chip before the number; Blocked: Text is a line under the title", (await read(b, "STRY0000001")).stop === null);
-    for (const k of ["points", "note", "step", "check", "project", "alert", "blocked", "enh", "desc"]) await choose(`og_${k}`, "Off");
+    await choose("og_labels", "Text");
+    await h.until(async () => { const c = await read(b, "STRY0000003"); return c.names === "Urgent|Ops review" && c.dots === null && !c.labels; }, 5000, "labels as text");
+    check("Labels: Text shows their names", (await read(b, "STRY0000001")).names === null);
+    for (const k of ["points", "note", "step", "check", "labels", "project", "alert", "blocked", "enh", "desc"]) await choose(`og_${k}`, "Off");
     const added = () => b.evaluate(() => [...document.querySelectorAll("li.vtb-card .spm-ui")].filter((e) => e.offsetParent && !e.closest(".spm-roll")).map((e) => e.className));
     await h.until(async () => !(await added()).length, 5000, "plain").catch(() => {});
+    check("Labels off: the board's own dots are back", (await read(b, "STRY0000003")).dots !== null);
     check("everything off: the board's own card, nothing added", !(await added()).length, await added());
     await h.page.click("#sn-spm-settings [data-key='cardStyle'] label:has-text('Quiet')");
     await h.until(() => b.evaluate(() => !!document.querySelector(".spm-sk-pts")?.offsetParent && !!document.querySelector(".spm-enh-sub")), 5000, "quiet");

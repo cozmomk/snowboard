@@ -2,7 +2,7 @@
 // @name         ServiceNow Sprint Plan Mode
 // @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.81.0
+// @version      3.82.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -36,7 +36,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.81.0";
+  const VERSION = "3.82.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -246,6 +246,7 @@
     { section: "cards", key: "og_note", type: "pick", label: "Last comment", def: "off", options: ["off", "text", "circle"], hint: "Text: the latest work note, with its age. Circle: days since it; the ring is full after a note and empties over 14 days. You can write one from either" },
     { section: "cards", key: "og_step", type: "pick", label: "Time in step", def: "off", options: ["off", "text", "circle"], hint: "Days since the story last changed state. The ring fills over 14 days, then turns amber (not on finished stories)" },
     { section: "cards", key: "og_check", type: "pick", label: "Checklist", def: "off", options: ["off", "circle"], hint: "Items done, in place of the board's own count. Click it to tick items" },
+    { section: "cards", key: "og_labels", type: "pick", label: "Labels", def: "off", options: ["off", "text", "circle"], hint: "The board's labels (tags), in place of its dots. Text: their names. Circle: how many, with a slice in each one's colour; hover for the names" },
     { section: "cards", key: "og_project", type: "pick", label: "Project", def: "off", options: ["off", "text", "circle"], hint: "Text: its name. Circle: the ring is its status colour; hover for the details" },
     { section: "cards", key: "og_enh", type: "pick", label: "Enhancement", def: "off", options: ["off", "text"], hint: "Its short description, under the title" },
     { section: "cards", key: "og_desc", type: "pick", label: "Description", def: "off", options: ["off", "text"], hint: "The start of the story's description, on one line under the title" },
@@ -327,7 +328,7 @@
   const shown = (k) => {
     const s = settings();
     if (!s.sketchCards) return s[`og_${k}`];
-    return ["desc", "step", "blocked"].includes(k) || s[STYLE_KEYS[k]] === false ? "off" : "text";
+    return ["desc", "step", "blocked", "labels"].includes(k) || s[STYLE_KEYS[k]] === false ? "off" : "text";
   };
   // The whole script off (⚙ > Script on): checked once, when a page loads, so switching reloads the
   // page and nothing of ours is left behind. Off: only a grey ⚙ to turn it back on; nothing is read.
@@ -512,7 +513,10 @@
       .spm-rail-miss > .spm-sk-projicon{align-self:center}
       .spm-sk-projicon{flex:0 0 auto;display:inline-flex;align-self:center;color:rgb(var(--spm-info));opacity:.8;cursor:pointer;border-radius:.2em;outline:none}
       .spm-sk-projicon:hover,.spm-sk-projicon:focus-visible{opacity:1}.spm-sk-projicon:focus-visible{outline:2px solid #278efc;outline-offset:1px}
-      li.vtb-card.spm-quiet .spm-sk-tab{background:color-mix(in srgb,var(--spm-lc) 16%,#fff) !important;color:color-mix(in srgb,var(--spm-lc) 55%,#000) !important;
+      li.vtb-card.spm-own-labels .sn-card-component_labels{display:none !important}
+      .spm-lab-line{display:flex;flex-wrap:wrap;gap:3px 4px;margin-top:4px;font-size:11px}
+      .spm-lab-line .spm-sk-tab{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:17px;margin-top:0 !important}
+      li.vtb-card:is(.spm-quiet,.spm-orig) .spm-sk-tab{background:color-mix(in srgb,var(--spm-lc) 16%,#fff) !important;color:color-mix(in srgb,var(--spm-lc) 55%,#000) !important;
         border:0 !important;border-radius:3px !important;margin-top:.3em;padding:0 4px !important}
       li.vtb-card.spm-quiet > .spm-roll{background:color-mix(in srgb,currentColor 8%,transparent) !important;opacity:.7 !important}
       li.vtb-card.spm-quiet:hover > .spm-roll,li.vtb-card.spm-quiet:focus-within > .spm-roll{opacity:1 !important;background:color-mix(in srgb,currentColor 18%,transparent) !important}
@@ -1099,7 +1103,7 @@
     sprintTotal: "Sprint total by the title", capacityRings: "Capacity rings on people",
     sideBySide: "Side-by-side copy and original", condensed: "Condensed story form" };
   const TABS = [
-    { id: "cards", title: "Cards", groups: [["Card style", ["cardStyle"]], ["Pick what to add", ["og_points", "og_note", "og_step", "og_check", "og_project", "og_enh", "og_desc", "og_blocked", "og_alert"]], ["On every card", ["points", "sizeBar", "enhTitle", "projectOnCards", "checklists", "rollover"]], ["Text", ["wrapTitle", "wrapNote", "ageColors"]], ["", ["missing"]]] },
+    { id: "cards", title: "Cards", groups: [["Card style", ["cardStyle"]], ["Pick what to add", ["og_points", "og_note", "og_step", "og_check", "og_labels", "og_project", "og_enh", "og_desc", "og_blocked", "og_alert"]], ["On every card", ["points", "sizeBar", "enhTitle", "projectOnCards", "checklists", "rollover", "wrapTitle", "wrapNote", "ageColors"]], ["", ["missing"]]] },
     { id: "totals", title: "Totals", groups: [["On the board", ["totals", "sprintTotal", "capacityRings"]], ["Capacity", ["@capacity"]]] },
     { id: "view", title: "Card view", groups: [["", ["cvOn"]], ["When you open a card", ["cvFacts", "cvDetails", "cvSplit"]]] },
     { id: "rollover", title: "Rollover", groups: [["While rolling a story over", ["sideBySide", "condensed"]]] },
@@ -5190,19 +5194,47 @@
   };
   const shortNum = (num) => num.replace(/^\D+0*/, "") || "0";
   const shareColor = (share) => (share > 25 ? "#c62828" : share > 10 ? "#e0a800" : "currentColor");
+  // The card's labels, from the board's own dots (name and colour), and what it says of any it left out ("+2")
+  const cardLabels = (card) => {
+    const box = card.querySelector(".sn-card-component_labels");
+    const labels = box ? [...box.querySelectorAll(".sn-card-component-label")].map((e) => ({
+      name: (e.getAttribute("aria-label") || e.getAttribute("data-original-title") || e.getAttribute("title") || "").trim(),
+      bg: e.style.backgroundColor || getComputedStyle(e).backgroundColor, border: e.style.borderColor || "" })) : [];
+    const more = box ? [...box.children].filter((e) => !e.classList.contains("sn-card-component-label") && e.textContent.trim())
+      .map((e) => e.textContent.trim()).join(" ") : "";
+    return { box, labels, more };
+  };
+  // Original, Labels as text: their names on a line where the board has its dots
+  const labelLine = (card) => {
+    const { box, labels, more } = shown("labels") === "text" ? cardLabels(card) : { labels: [] };
+    let line = card.querySelector(".spm-lab-line");
+    if (!labels.length) { line?.remove(); return; }
+    if (!line) { line = mk(document, "div"); line.className = "spm-ui spm-lab-line"; }
+    if (line.previousElementSibling !== box) box.after(line);
+    const key = JSON.stringify([labels, more]);
+    if (line.dataset.key === key) return;
+    line.dataset.key = key;
+    line.replaceChildren(...labels.map((l) => {
+      const t = mk(document, "span", l.name);
+      t.className = "spm-sk-tab"; t.title = l.name;
+      t.style.setProperty("--spm-lc", l.bg);
+      return t;
+    }), ...(more ? [mk(document, "span", more)] : []));
+  };
   // ---- Circles: the extras on an Original card as small rings, like a watch face's complications
   // Right-aligned in a fixed order, points last, so the same circle sits in the same place on every
   // card. A circle with nothing to say isn't there. The ring is one thing, the middle another:
   //  blocked  red, only while the story is blocked                       a no-entry bar
   //  alert    a slice per field to check, green filled in, red missing   the missing letters
+  //  labels   a slice in each label's colour                             how many
   //  project  the project's status colour                                a folder
   //  check    items done                                                 2/4
   //  step     fills over 14 days, then amber                             days in this step
   //  note     full after a work note, empty 14 days later; red: tagged   days since the last note
   //  points   the share of the sprint capacity                           the points
-  const CX_ORDER = ["blocked", "alert", "project", "check", "step", "note", "points"];
+  const CX_ORDER = ["blocked", "alert", "labels", "project", "check", "step", "note", "points"];
   const NS_SVG = "http://www.w3.org/2000/svg";
-  // segs: [{ at, len, tone }] in percent of the circle. The same circles are kept from one drawing to
+  // segs: [{ at, len, tone or color }] in percent of the circle. The same circles are kept from one drawing to
   // the next, so a change (a note written, an item ticked) is seen moving
   const drawRing = (cell, segs, dashed) => {
     const svg = cell.querySelector(".spm-cx-ring");
@@ -5215,7 +5247,8 @@
     svg.firstChild.style.strokeDasharray = dashed ? "3.25 3" : "none";
     segs.forEach((s, i) => {
       const c = svg.children[i + 1];
-      c.dataset.tone = s.tone;
+      c.dataset.tone = s.tone || "";
+      c.style.stroke = s.color || "";
       c.style.strokeDasharray = `${s.len} ${100 - s.len}`;
       c.style.strokeDashoffset = String(-s.at);
     });
@@ -5228,12 +5261,13 @@
     return svg;
   };
   // What each circle is about, as a faint shape behind its number (36 x 36, like the ring): a warning
-  // sign, a clipboard, a stopwatch, a speech bubble and a weight. A folder (project) and a no-entry bar (blocked) are
+  // sign, a clipboard, a stopwatch, a speech bubble, a weight and a tag. A folder (project) and a no-entry bar (blocked) are
   // the middle itself, so none here
   const CX_ICONS = {
     alert: "M18 8.5L27.5 25.5H8.5Z",
     check: "M10 10H14V8H22V10H26V27H10Z",
     step: "M18 11A8.8 8.8 0 1 0 18 28.6A8.8 8.8 0 1 0 18 11ZM15.5 6.5H20.5V8.5H15.5ZM17.2 8.5H18.8V11H17.2ZM25.2 10.2L27.4 12.4L26.2 13.6L24 11.4Z",
+    labels: "M9.5 11H20.5L28.5 18L20.5 25H9.5Z",
     note: "M9 10.5H27V23.5H18L13.5 27.5V23.5H9Z",
     points: "M12 14.5H24L27 26.5H9ZM18 8A3.6 3.6 0 0 0 15 13.6H16.9A2 2 0 1 1 19.1 13.6H21A3.6 3.6 0 0 0 18 8Z"
   };
@@ -5274,7 +5308,7 @@
       return cell;
     };
     const story = () => openStoryView(card, leaf);
-    const acts = { blocked: story, alert: story, step: story, project: () => openProject(num), check: () => toggleDrawer(card, leaf, num),
+    const acts = { blocked: story, alert: story, labels: story, step: story, project: () => openProject(num), check: () => toggleDrawer(card, leaf, num),
       note: () => { const box = card.querySelector(".spm-sk-notebox"); if (box) openComposer(box, num); } };
     row.append(...CX_ORDER.map((k) => make(k, acts[k])));
     return row;
@@ -5294,6 +5328,14 @@
       return { segs: asked.map((m, i) => ({ at: i * part + gap / 2, len: part - gap, tone: gone.has(m.field) ? "crit" : "ok" })), mid: letters.length <= 3 ? letters : String(missing.length), tone: "crit",
         label: `Missing ${missing.map((m) => m.label).join(", ")}. Opens the story`,
         tip: { head: `${missing.length} of ${asked.length} missing`, lines: asked.map((m) => `${gone.has(m.field) ? "✕" : "✓"} ${m.label}`) } };
+    },
+    labels: (num, info, ck, card) => {
+      const { labels, more } = shown("labels") === "circle" ? cardLabels(card) : { labels: [] };
+      if (!labels.length) return null;
+      const count = labels.length + (parseInt((/\d+/.exec(more) || [])[0], 10) || 0), gap = labels.length > 1 ? 4 : 0, part = 100 / labels.length;
+      const names = labels.map((l) => l.name).filter(Boolean);
+      return { segs: labels.map((l, i) => ({ at: i * part + gap / 2, len: part - gap, color: l.bg })), mid: String(count),
+        label: `Label${count === 1 ? "" : "s"}: ${[...names, more].filter(Boolean).join(", ")}. Opens the story`, tip: { head: count === 1 ? "Label" : `${count} labels`, lines: [...names, ...(more ? [more] : [])] } };
     },
     project: (num, info) => {
       const name = shown("project") === "circle" ? (info.projectText || "").trim() : "";
@@ -5338,7 +5380,7 @@
   };
   const fillCircles = (card, num, info, ckState) => {
     for (const cell of card.querySelectorAll(".spm-cx")) {
-      const k = cell.dataset.k, f = circleFacts[k](num, info, ckState);
+      const k = cell.dataset.k, f = circleFacts[k](num, info, ckState, card);
       if (cell.hidden !== !f) cell.hidden = !f;
       if (!f) continue;
       const mid = cell.querySelector(".spm-cx-mid");
@@ -5371,16 +5413,18 @@
   // the badge before the number are drawn with the other styles' own; here the circles and the comment
   const undress = (card) => {
     if (!card.classList.contains("spm-orig")) return;
-    card.classList.remove("spm-orig", "spm-note-circle", "spm-check-circle");
-    card.querySelectorAll(".spm-cx-row, .spm-sk-notebox, .spm-sk-ckdrawer").forEach((n) => n.remove());
+    card.classList.remove("spm-orig", "spm-note-circle", "spm-check-circle", "spm-own-labels");
+    card.querySelectorAll(".spm-lab-line, .spm-cx-row, .spm-sk-notebox, .spm-sk-ckdrawer").forEach((n) => n.remove());
   };
   const dressCard = (card, leaf, num, info) => {
     const circles = CX_ORDER.some((k) => shown(k) === "circle"), note = shown("note");
     const meta = card.matches("li.vtb-card") && card.querySelector(".vtb-card-component-meta-wrapper");
-    if (!meta || (!circles && note === "off" && shown("step") === "off")) { undress(card); return; }
+    if (!meta || (!circles && note === "off" && shown("step") === "off" && shown("labels") === "off")) { undress(card); return; }
     card.classList.add("spm-orig");
     card.classList.toggle("spm-note-circle", note === "circle");
     card.classList.toggle("spm-check-circle", shown("check") === "circle");
+    card.classList.toggle("spm-own-labels", shown("labels") !== "off");
+    labelLine(card);
     if (note === "off") card.querySelector(".spm-sk-notebox")?.remove(); else noteRow(card, leaf, num, info, meta);
     let row = card.querySelector(".spm-cx-row");
     if (row && (!circles || row.dataset.num !== num || row.dataset.inst !== INSTANCE)) { row.remove(); row = null; }
@@ -5451,12 +5495,7 @@
     // Labels as tabs hanging from the card's top edge, from the board's own label dots (their
     // colour and name). They're drawn inside the card, in room made at its top: the card's own
     // overflow is never changed, because the board relies on it to size the card (v3.14.0 broke that).
-    const labBox = card.querySelector(".sn-card-component_labels");
-    const labels = labBox ? [...labBox.querySelectorAll(".sn-card-component-label")].map((e) => ({
-      name: (e.getAttribute("aria-label") || e.getAttribute("data-original-title") || e.getAttribute("title") || "").trim(),
-      bg: e.style.backgroundColor || getComputedStyle(e).backgroundColor, border: e.style.borderColor || "" })) : [];
-    const more = labBox ? [...labBox.children].filter((e) => !e.classList.contains("sn-card-component-label") && e.textContent.trim())
-      .map((e) => e.textContent.trim()).join(" ") : "";
+    const { labels, more } = cardLabels(card);
     const allTabs = card.querySelectorAll(".spm-sk-tabs");   // on the card or on the quiet top line
     for (let k = 1; k < allTabs.length; k++) allTabs[k].remove();
     let tabs = allTabs[0] || null;

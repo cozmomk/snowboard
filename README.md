@@ -8,8 +8,6 @@ SNOWboard is a browser script for Visual Task Boards. It shows points, notes and
 
 ## What you get
 
-The pictures use made-up stories.
-
 ### The board
 
 **Without**
@@ -24,6 +22,9 @@ The pictures use made-up stories.
 - **Rings around people:** their points against their own capacity
 - **Red letters:** a required field is empty, such as **T** for Theme
 - **Amber:** no work note, or no change of step, for 14 days
+
+
+* stories shown are examples from a test site.
 
 ### A card
 

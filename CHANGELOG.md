@@ -6,6 +6,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.82.0 | **Labels** (the board's tags) is an extra for **Original** too: their names as text, or a circle with a slice in each label's colour. In ⚙, the Text options moved under On every card |
 | 3.80.0 | Two more extras for **Original**, off until picked, as text or a circle: **Time in step** (days since the story last changed state, amber after 14) and **Blocked** (only on blocked stories, with the reason) |
 | 3.79.0 | SNOWboard has its own repository. Installs from the old link move over with this update, after one confirmation in Tampermonkey; settings are kept |
 | 3.78.0 | New name: **SNOWboard**, in the userscript manager, the ⚙ panel and console messages. The mode button now says **Sprint planning: ON / OFF**, since it switches only the planning steps. Settings, the install link and the script's identity in Tampermonkey are unchanged |

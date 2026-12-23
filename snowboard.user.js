@@ -8065,8 +8065,8 @@
     if (!box) {
       box = mk(document, "div"); box.className = "spm-ui spm-by-switch";
       const seg = mk(document, "div"); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Show stories");
-      for (const [id, text, title] of [["list", "As a list", "ServiceNow's own list"], ["person", "By person", "Group each sprint's stories by who they're assigned to"]]) {
-        const b = mk(document, "button", text); b.type = "button"; b.dataset.mode = id; b.title = title;
+      for (const [id, text] of [["list", "As a list"], ["person", "By person"]]) {
+        const b = mk(document, "button", text); b.type = "button"; b.dataset.mode = id;
         b.addEventListener("click", () => { setSetting("spBy", id); byPerson(); });
         seg.append(b);
       }
@@ -8078,7 +8078,7 @@
     for (const b of box.querySelectorAll("[data-mode]")) { const on = String((b.dataset.mode === "person") === byOn()); if (b.getAttribute("aria-pressed") !== on) b.setAttribute("aria-pressed", on); }
     const all = box.querySelector(".spm-by-all"), text = byAllOpen ? "Close all" : "Open all";
     all.hidden = !byOn();
-    if (all.textContent !== text) { all.textContent = text; all.title = byAllOpen ? "Show only the people and their totals" : "Show everyone's stories"; }
+    if (all.textContent !== text) all.textContent = text;
   };
   const byToList = (panel) => { panel.classList.remove("spm-by-on"); panel.querySelector(".spm-by")?.remove(); };
   const byClear = () => { document.querySelectorAll(".spm-by-on").forEach(byToList); document.querySelectorAll(".spm-by-switch").forEach((n) => n.remove()); };

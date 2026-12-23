@@ -1,5 +1,6 @@
-// Card style Circles: a short card with rings for missing fields, project, checklist, last note and
-// points; the line under the title; writing a note from its circle fills the ring; the settings.
+// Card style Original: nothing added until it's picked; then each extra as text or as a circle (missing
+// fields, project, checklist, last comment, points), the lines under the title, writing a note from
+// its circle, the ⚙ choices, and what carries over from before v3.77.0.
 const { start } = require("./lib/harness");
 const { seedDb } = require("./lib/mock");
 
@@ -21,8 +22,9 @@ const read = (b, n) => b.evaluate((n) => {
   return { ...out, desc: line(".spm-desc-sub"), enh: line(".spm-enh-sub") };
 }, n);
 
+const pick = (as) => Object.fromEntries(["points", "note", "check", "project", "alert"].map((k) => [`og_${k}`, as]));
 module.exports = async (check) => {
-  const h = await start({ seed: seed(), settings: { cardStyle: "circles", cxSubtitle: "both" } });
+  const h = await start({ seed: seed(), settings: { cardStyle: "none", ...pick("circle"), og_desc: "text", og_enh: "text" } });
   try {
     const b = h.board();
     const one = "[id='STRY0000001_id']", two = "[id='STRY0000002_id']";
@@ -68,26 +70,49 @@ module.exports = async (check) => {
     check("double-click edits the points and the ring follows", (await read(b, "STRY0000002")).points.mid === "8");
     check("none of these opened a story", await b.evaluate(() => window.quickViews === 0 && window.formsOpened === 0));
 
-    const spare = await b.evaluate((c) => ["noterow", "prog", "pts", "projicon", "meter"].filter((k) => { const e = document.querySelector(`${c} .spm-sk-${k}`); return e && e.offsetParent; }), one);
-    check("the other styles' note line, bar, points and folder aren't there too", spare.length === 0, spare);
+    const own = await b.evaluate((c) => { const x = document.querySelector(c), on = (q) => !!x.querySelector(q)?.offsetParent;
+      return { number: on(".open-record-button"), avatar: on(".avatar"), badge: on(".spm-card-tools"), line: on(".spm-sk-noterow"), projLine: on(".spm-proj-sub"), count: on(".vtb-checklist-compact") }; }, one);
+    check("the board's own card stays; nothing is shown twice", own.number && own.avatar && !own.badge && !own.line && !own.projLine && !own.count, own);
     const n = (h.log.cardDescs || []).length;
     await h.wait(6000);
     check("descriptions aren't read over and over", (h.log.cardDescs || []).length === n, h.log.cardDescs);
 
     await h.page.click("#sn-spm-gear");
     const keys = () => h.page.evaluate(() => [...document.querySelectorAll("#sn-spm-settings [data-key]")].map((e) => e.dataset.key));
-    const inCircles = await keys();
-    check("⚙ has the Circles options, not those it doesn't use", inCircles.includes("cxSubtitle") && inCircles.includes("cxNote") && !inCircles.includes("enhTitle") && !inCircles.includes("wrapNote"), inCircles);
-    await h.page.click("#sn-spm-settings [data-key='cxSubtitle'] label:has-text('Description')");
-    await h.until(async () => { const c = await read(b, "STRY0000001"); return c.desc && !c.enh; }, 4000, "description only");
-    check("Under the title: Description leaves the Enhancement out", true);
-    await h.page.click("#sn-spm-settings [data-key='cxNote']");
-    await h.until(async () => !(await read(b, "STRY0000001")).note, 4000, "no note circle");
-    check("the last note circle can be switched off", true);
+    const orig = await keys();
+    check("⚙ under Original: a choice per extra, not the other styles' switches", ["og_points", "og_note", "og_check", "og_project", "og_enh", "og_desc", "og_alert"].every((k) => orig.includes(k)) && !["points", "enhTitle", "missing"].some((k) => orig.includes(k)), orig);
+    const choose = (k, as) => h.page.click(`#sn-spm-settings [data-key='${k}'] label:has-text('${as}')`);
+    await choose("og_note", "Text");
+    await h.until(async () => !(await read(b, "STRY0000001")).note && await b.evaluate((c) => /Ledgers match/.test(document.querySelector(`${c} .spm-sk-noterow`)?.textContent || "") && !!document.querySelector(`${c} .spm-sk-noterow`).offsetParent, one), 5000, "comment as text");
+    check("Last comment: Text shows the note's line instead of the circle", true);
+    await choose("og_points", "Text");
+    await h.until(async () => !(await read(b, "STRY0000001")).points && await b.evaluate((c) => !!document.querySelector(`${c} .spm-card-tools .spm-pts`)?.offsetParent, one), 5000, "points as text");
+    check("Points: Text shows the badge before the number instead", true);
+    for (const k of ["points", "note", "check", "project", "alert", "enh", "desc"]) await choose(`og_${k}`, "Off");
+    const added = () => b.evaluate(() => [...document.querySelectorAll("li.vtb-card .spm-ui")].filter((e) => e.offsetParent && !e.closest(".spm-roll")).map((e) => e.className));
+    await h.until(async () => !(await added()).length, 5000, "plain").catch(() => {});
+    check("everything off: the board's own card, nothing added", !(await added()).length, await added());
     await h.page.click("#sn-spm-settings [data-key='cardStyle'] label:has-text('Quiet')");
-    await h.until(() => b.evaluate(() => !document.querySelector(".spm-cx, .spm-circles, .spm-desc-sub") && !!document.querySelector(".spm-sk-pts")), 5000, "quiet");
-    const back = await keys();
-    check("back to Quiet: no circles left, and its own options again", back.includes("enhTitle") && !back.includes("cxSubtitle"), back);
+    await h.until(() => b.evaluate(() => !!document.querySelector(".spm-sk-pts")?.offsetParent && !!document.querySelector(".spm-enh-sub")), 5000, "quiet");
+    check("Quiet has its points and Enhancement whatever Original has", !(await keys()).some((k) => k.startsWith("og_")), await keys());
     check("no warnings or page errors", h.log.warnings.length === 0 && h.log.errors.length === 0, [h.log.warnings, h.log.errors]);
   } finally { await h.close(); }
+
+  // What someone sees after the update, by what they had saved
+  const saw = async (settings, change) => {
+    const x = await start({ seed: seed(), settings });
+    try {
+      const b = x.board();
+      await x.until(() => b.evaluate(() => !!document.querySelector(".spm-total-col, .spm-rail")), 8000, "board read");
+      if (change) { await x.page.click("#sn-spm-gear"); await x.page.click("#sn-spm-settings [data-key='cardStyle'] label:has-text('Original')"); }
+      await x.wait(2500);
+      return await b.evaluate(() => { const c = document.getElementById("STRY0000001_id"), on = (q) => !!c.querySelector(q)?.offsetParent;
+        return [on(".spm-card-tools .spm-pts") && "badge", on(".spm-enh-sub") && "enh", on(".spm-cx-row") && "circles", on(".spm-rail") && "rail"].filter(Boolean).join(); });
+    } finally { await x.close(); }
+  };
+  const [was, off, v375, from] = await Promise.all([saw({ rollover: true }), saw({ cardStyle: "none", points: false, enhTitle: false }), saw({ cardStyle: "circles", cxSubtitle: "desc" }), saw({ cardStyle: "metric" }, true)]);
+  check("already on the board's own cards: the badge and Enhancement stay", was === "badge,enh", was);
+  check("…and what was switched off stays off", off === "", off);
+  check("the Circles style of v3.75.0 becomes Original with circles", v375 === "circles", v375);
+  check("choosing Original from another style starts with nothing added", from === "", from);
 };

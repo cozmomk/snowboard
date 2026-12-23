@@ -270,9 +270,9 @@ const pictures = {
   // the other card style: only an "after"
   async circles(on, file) {
     if (!on) return false;
-    const h = await open(on, { width: 1312, height: 640 }, { cardStyle: "circles", cxSubtitle: "both", capacity: 20 });
+    const h = await open(on, { width: 1312, height: 640 }, { cardStyle: "none", ...Object.fromEntries(["points", "note", "check", "project", "alert"].map((k) => [`og_${k}`, "circle"])), og_desc: "text", og_enh: "text", capacity: 20 });
     try {
-      await h.until(() => h.board().evaluate((c) => !!document.querySelector(`${c} .spm-desc-sub`) && /20d/.test(document.querySelector(`${c} .spm-sk-step`)?.textContent || "") &&
+      await h.until(() => h.board().evaluate((c) => !!document.querySelector(`${c} .spm-desc-sub`) &&
         /4d/.test(document.querySelector(`${c} .spm-cx[data-k='note']`)?.textContent || "") && !!document.querySelector(".spm-ring")?.style.background, CARD), 15000, "circles");
       await h.wait(1500);
       await h.page.evaluate(() => document.querySelectorAll("#sn-spm-gear, #sn-spm-toggle-v2").forEach((e) => { e.style.visibility = "hidden"; }));

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.76.0
+// @version      3.77.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.76.0";
+  const VERSION = "3.77.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -239,10 +239,15 @@
   const SETTINGS = [
     { section: "cards", key: "cardStyle", type: "choice", label: "Card style", def: "none",
       hint: "Quiet and Metric rail: #number and labels on a top line, Enhancement and Project lines, checklist progress, work-note count and age, missing fields as text. They hide the card's description and field rows",
-      options: [["none", "The board's own cards, plus whatever is switched on below"], ["quiet", "Quiet"], ["metric", "Metric rail: points in their own column"], ["circles", "Circles: a short card with small rings for points, last note, checklist, project and missing fields"]] },
-    { section: "cards", key: "cxSubtitle", type: "choice", label: "Under the title", def: "enh",
-      hint: "Circles: one line of the story's description, its Enhancement, or both", options: [["desc", "Description"], ["enh", "Enhancement"], ["both", "Both"]] },
-    { section: "cards", key: "cxNote", label: "Last note circle", hint: "Circles: days since the last work note. The ring is full after a note and empties over 14 days; click it to write one", def: true },
+      options: [["none", "The board's own cards, plus what you pick below"], ["quiet", "Quiet"], ["metric", "Metric rail: points in their own column"]] },
+    // Original: nothing is added until it's picked, each as text or as a circle
+    { section: "cards", key: "og_points", type: "pick", label: "Points", def: "off", options: ["off", "text", "circle"], hint: "Double-click to edit. Circle: the ring is the share of the sprint capacity" },
+    { section: "cards", key: "og_note", type: "pick", label: "Last comment", def: "off", options: ["off", "text", "circle"], hint: "Text: the latest work note, with its age. Circle: days since it; the ring is full after a note and empties over 14 days. You can write one from either" },
+    { section: "cards", key: "og_check", type: "pick", label: "Checklist", def: "off", options: ["off", "circle"], hint: "Items done, in place of the board's own count. Click it to tick items" },
+    { section: "cards", key: "og_project", type: "pick", label: "Project", def: "off", options: ["off", "text", "circle"], hint: "Text: its name. Circle: the ring is its status colour; hover for the details" },
+    { section: "cards", key: "og_enh", type: "pick", label: "Enhancement", def: "off", options: ["off", "text"], hint: "Its short description, under the title" },
+    { section: "cards", key: "og_desc", type: "pick", label: "Description", def: "off", options: ["off", "text"], hint: "The start of the story's description, on one line under the title" },
+    { section: "cards", key: "og_alert", type: "pick", label: "Missing fields", def: "off", options: ["off", "text", "circle"], hint: "Only on cards where one of the fields below is empty. Text: its red letter. Circle: a green or red slice for each field" },
     { section: "cards", key: "points", label: "Points on cards", hint: "Badge with the story points; double-click to edit", def: true },
     { section: "cards", key: "sizeBar", label: "Story size bar", hint: "Under the points: share of the sprint capacity", def: true },
     { section: "cards", key: "wrapTitle", label: "Wrap long titles", hint: "Show the whole card title on as many lines as it needs, instead of cutting it short with …", def: false },
@@ -287,11 +292,20 @@
       if (saved.cardStyle === undefined && saved.sketchCards !== undefined) {
         saved.cardStyle = !saved.sketchCards ? "none" : saved.quietCards === false ? "pills" : "quiet";
       }
+      // Original's extras (v3.77.0) start off. Anyone who was already on that style keeps what they saw;
+      // the short-lived Circles style (v3.75.0) became Original with circles.
+      const circles = saved.cardStyle === "circles", on = (k, as = "text") => (saved[k] === false ? "off" : as);
+      if (circles || ((saved.cardStyle || "none") === "none" && saved.og_points === undefined)) {
+        const as = circles ? "circle" : "text", sub = saved.cxSubtitle || "enh";
+        saved = { ...saved, cardStyle: "none", og_points: on("points", as), og_project: on("projectOnCards", as), og_alert: on("missing", as),
+          og_note: circles ? on("cxNote", as) : "off", og_check: circles ? on("checklists", as) : "off",
+          og_enh: circles && sub === "desc" ? "off" : circles ? "text" : on("enhTitle"), og_desc: circles && sub !== "enh" ? "text" : "off" };
+      }
+      delete saved.cxSubtitle; delete saved.cxNote;
       settingsCache = { capacity: 80, ...Object.fromEntries(SETTINGS.map((d) => [d.key, d.def])), ...saved };
       const style = settingsCache.cardStyle;
-      settingsCache.sketchCards = style === "quiet" || style === "metric" || style === "circles" || style === "pills";
-      settingsCache.quietCards = style === "quiet" || style === "metric" || style === "circles";
-      settingsCache.circleCards = style === "circles";
+      settingsCache.sketchCards = style === "quiet" || style === "metric" || style === "pills";
+      settingsCache.quietCards = style === "quiet" || style === "metric";
       settingsCache.metricCards = style === "metric";
       settingsAt = Date.now();
     }
@@ -299,10 +313,18 @@
   };
   const setSetting = (key, value) => {
     settingsCache = null;   // another frame may have saved since: never write its change back
-    const { sketchCards, quietCards, metricCards, circleCards, ...kept } = settings();   // derived from cardStyle
+    const { sketchCards, quietCards, metricCards, ...kept } = settings();   // derived from cardStyle
     const next = { ...kept, [key]: value };
     localStorage.setItem(KEY_SETTINGS, JSON.stringify(next));
     settingsCache = null;   // re-derive the card style flags
+  };
+  // How a card shows one thing: "off", "text" or "circle". Original has a choice for each; the other
+  // styles have their own way of showing it, on or off
+  const STYLE_KEYS = { points: "points", project: "projectOnCards", alert: "missing", enh: "enhTitle", check: "checklists" };
+  const shown = (k) => {
+    const s = settings();
+    if (!s.sketchCards) return s[`og_${k}`];
+    return k === "desc" || s[STYLE_KEYS[k]] === false ? "off" : "text";
   };
   // The whole script off (⚙ > Script on): checked once, when a page loads, so switching reloads the
   // page and nothing of ours is left behind. Off: only a grey ⚙ to turn it back on; nothing is read.
@@ -420,8 +442,20 @@
       .spm-sk-noterow .spm-sk-noteicon:hover,.spm-sk-noterow .spm-sk-noteicon:focus-visible,.spm-sk-notebox.spm-sk-writing .spm-sk-noteicon{color:${C.original};background:color-mix(in srgb, ${C.original} 12%, transparent)}
       .spm-sk-noterow.spm-sk-due .spm-sk-chip{background:color-mix(in srgb, rgb(var(--spm-warn)) 26%, transparent);color:color-mix(in srgb, rgb(var(--spm-warn)) 45%, currentColor);opacity:1}
       .spm-sk-noterow.spm-sk-empty .spm-sk-notetext{color:color-mix(in srgb, currentColor 50%, transparent)}
-      li.vtb-card.spm-circles .spm-sk-noterow{display:none}
-      .spm-cx-row{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-left:auto}
+      /* Original with extras: the board's own card, with the comment above its footer and the circles in it: on
+         the avatar's line, at the right on every card, and the number and time on one line below */
+      li.vtb-card.spm-orig .vtb-card-component-meta-wrapper:has(> .spm-cx-row:not([hidden])){margin-top:8px !important;display:flex !important;flex-direction:row !important;flex-wrap:wrap !important;align-items:center !important;gap:4px 8px}
+      li.vtb-card.spm-orig .vtb-card-component-meta-wrapper:has(> .spm-cx-row:not([hidden])) > *{margin-top:0 !important}
+      li.vtb-card.spm-orig .vtb-card-component-meta-wrapper:has(> .spm-cx-row:not([hidden])) > .vtb-compact-sla-checklist{flex:0 1 auto;width:auto !important;min-width:0;padding-left:4px !important}
+      li.vtb-card.spm-orig .vtb-card-component-meta-wrapper:has(> .spm-cx-row:not([hidden])) > .vtb-compact-sla-checklist:not(:has(> *)),
+        li.vtb-card.spm-check-circle .vtb-compact-sla-checklist:not(:has(> :not(.vtb-checklist-compact,.ng-hide))){display:none !important}
+      li.vtb-card.spm-orig .spm-cx-row:not([hidden]) ~ .vtb-card-component_meta_last{flex-direction:row !important;align-items:baseline;order:2;flex:1 0 100%;width:auto !important;display:flex !important;justify-content:flex-end;gap:8px;float:none !important}
+      li.vtb-card.spm-orig .spm-cx-row ~ .vtb-card-component_meta_last > *{width:auto !important;flex:0 0 auto}
+      li.vtb-card.spm-note-circle .spm-sk-noterow{display:none}
+      li.vtb-card.spm-check-circle :is(.vtb-checklist-compact,.sn-card-component_checklist){display:none !important}
+      li.vtb-card.spm-orig .spm-sk-notebox{clear:both;margin-top:8px}
+      li.vtb-card.spm-note-circle .spm-sk-notebox:not(.spm-sk-writing){margin:0}
+      .spm-cx-row[hidden]{display:none}.spm-cx-row:not([hidden]){display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-left:auto;order:1}
       .spm-cx{--spm-ok:var(--now-color_alert--positive-2, 46, 125, 50);position:relative;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;
         cursor:pointer;outline:none;font-size:11px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}.spm-cx[hidden]{display:none}
       .spm-cx[data-k="points"]{cursor:text;font-size:13px}.spm-cx .spm-u{display:none}.spm-cx .spm-n{font-weight:700}
@@ -450,7 +484,7 @@
       .spm-sk-compbtn.spm-sk-compsave{background:${C.original};border-color:${C.original};color:#fff}
       .spm-sk-compbtn:disabled{opacity:.5;cursor:default}
       .spm-sk-compbtn:focus-visible{outline:2px solid #278efc;outline-offset:1px}
-      li.vtb-card.spm-sketch,.spm-cv-facts,.spm-cv-tabs,.spm-cv-relpanel,.spm-cv-sum{--spm-crit:var(--now-color_alert--critical-2, 198, 40, 40);--spm-warn:var(--now-color_alert--warning-2, 224, 168, 0);
+      li.vtb-card:is(.spm-sketch,.spm-orig),.spm-cv-facts,.spm-cv-tabs,.spm-cv-relpanel,.spm-cv-sum{--spm-crit:var(--now-color_alert--critical-2, 198, 40, 40);--spm-warn:var(--now-color_alert--warning-2, 224, 168, 0);
         --spm-info:var(--now-color_alert--info-2, 21, 101, 192)}
       .spm-sk-step{white-space:nowrap;display:inline-flex;align-items:center;gap:.25em;border-radius:.3em;padding:0 .35em;line-height:1.5;cursor:default;
         color:color-mix(in srgb, currentColor 80%, transparent)}.spm-sk-step:empty{display:none}
@@ -1053,21 +1087,24 @@
   // ---- ⚙ Settings panel ---------------------------------------------------------
   // Three tabs by where things show up (Cards, Totals, Rollover), one line per option with a
   // switch, explanations in ⓘ tooltips, dependent options inline, and problems as one banner.
-  const SHORT = { points: "Points", sizeBar: "Story size bar", cxNote: "Last note circle", enhTitle: "Enhancement line", projectOnCards: "Project line", checklists: "Checklists", cvOn: "Restyle the card view", cvFacts: "Key facts strip", cvDetails: "Story details", cvSplit: "Story tabs",
+  const SHORT = { points: "Points", sizeBar: "Story size bar", enhTitle: "Enhancement line", projectOnCards: "Project line", checklists: "Checklists", cvOn: "Restyle the card view", cvFacts: "Key facts strip", cvDetails: "Story details", cvSplit: "Story tabs",
     rollover: "⇥ Copy to next sprint", missing: "Flag when empty", wrapTitle: "Wrap long titles", wrapNote: "Wrap the note", ageColors: "Highlight overdue ages", totals: "Column and swimlane totals",
     sprintTotal: "Sprint total by the title", capacityRings: "Capacity rings on people",
     sideBySide: "Side-by-side copy and original", condensed: "Condensed story form" };
   const TABS = [
-    { id: "cards", title: "Cards", groups: [["Card style", ["cardStyle"]], ["Under the title", ["cxSubtitle"]], ["On every card", ["points", "sizeBar", "enhTitle", "projectOnCards", "cxNote", "checklists", "rollover"]], ["Text", ["wrapTitle", "wrapNote", "ageColors"]], ["", ["missing"]]] },
+    { id: "cards", title: "Cards", groups: [["Card style", ["cardStyle"]], ["Pick what to add", ["og_points", "og_note", "og_check", "og_project", "og_enh", "og_desc", "og_alert"]], ["On every card", ["points", "sizeBar", "enhTitle", "projectOnCards", "checklists", "rollover"]], ["Text", ["wrapTitle", "wrapNote", "ageColors"]], ["", ["missing"]]] },
     { id: "totals", title: "Totals", groups: [["On the board", ["totals", "sprintTotal", "capacityRings"]], ["Capacity", ["@capacity"]]] },
     { id: "view", title: "Card view", groups: [["", ["cvOn"]], ["When you open a card", ["cvFacts", "cvDetails", "cvSplit"]]] },
     { id: "rollover", title: "Rollover", groups: [["While rolling a story over", ["sideBySide", "condensed"]]] },
     { id: "plan", title: "Plan", groups: [["Fields in the planning queue", PLAN_FIELDS.map(([f]) => `plan_${f}`)], ["Partly done", ["planOneNote", "planSubtract"]]] }
   ];
-  // Options that only one kind of card style has: the others leave them out of the panel
-  const CIRCLES_ONLY = ["cxSubtitle", "cxNote"], NOT_CIRCLES = ["enhTitle", "wrapNote"];
-  const inPanel = (k) => !(settings().circleCards ? NOT_CIRCLES : CIRCLES_ONLY).includes(k);
-  const STYLE_PREVIEW = { none: [[5, 4], [11, 4]], quiet: [[4, 20], [9, 4], [15, 12]], metric: [[5, 15], [11, 15]], circles: [[4, 4], [8, 16]] };
+  // The options that do something on the cards as they are set now
+  const inPanel = (k) => {
+    if (settings().sketchCards) return !k.startsWith("og_");
+    if (["points", "enhTitle", "projectOnCards", "checklists", "missing"].includes(k)) return false;
+    return k === "sizeBar" ? shown("points") !== "off" : k === "wrapNote" ? shown("note") === "text" : k === "ageColors" ? shown("note") !== "off" : true;
+  };
+  const STYLE_PREVIEW = { none: [[5, 4], [11, 4]], quiet: [[4, 20], [9, 4], [15, 12]], metric: [[5, 15], [11, 15]] };
   const KEY_TAB = "sn_spm_settings_tab";
   const infoDot = (text, title) => {
     const i = el("span", "i", `flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:50%;` +
@@ -1086,12 +1123,34 @@
     if (d.hint) row.append(infoDot(d.hint, SHORT[d.key] || d.label));
     return row;
   };
+  const redrawTab = (focus) => {
+    document.querySelector("#sn-spm-settings .spm-tab-on")?.click();
+    document.querySelector(`#sn-spm-settings ${focus}`)?.focus();
+  };
+  // One of Original's extras: Off, Text or Circle
+  const PICKS = { off: "Off", text: "Text", circle: "Circle" };
+  const pickRow = (d) => {
+    const row = el("div", "", "display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px solid #f0f3f5");
+    row.dataset.key = d.key;
+    row.setAttribute("role", "radiogroup"); row.setAttribute("aria-label", d.label);
+    const seg = el("span", "", `display:inline-flex;border:1px solid ${C.border};border-radius:6px;overflow:hidden`);
+    for (const value of d.options) {
+      const opt = el("label", "", "padding:0 8px;line-height:20px;cursor:pointer;font-size:13px"), rb = el("input");
+      opt.className = "spm-style-opt";
+      rb.type = "radio"; rb.name = `spm-${d.key}`; rb.value = value; rb.className = "spm-visually-hidden"; rb.checked = settings()[d.key] === value;
+      opt.classList.toggle("spm-on", rb.checked);
+      rb.addEventListener("change", () => { if (rb.checked) { setSetting(d.key, value); redrawTab(`input[name="spm-${d.key}"]:checked`); } });
+      opt.append(rb, el("span", PICKS[value]));
+      seg.append(opt);
+    }
+    row.append(el("span", d.label, "flex:1"), seg, infoDot(d.hint, d.label));
+    return row;
+  };
   const styleRow = (d) => {
     const box = el("div", "", `display:flex;border:1px solid ${C.border};border-radius:6px;overflow:hidden`);
     box.dataset.key = d.key;
     box.setAttribute("role", "radiogroup");
-    box.setAttribute("aria-label", d.label);
-    const names = { none: "Board + badges", quiet: "Quiet", metric: "Metric rail", circles: "Circles" }, styles = d.key === "cardStyle";
+    const names = { none: "Original", quiet: "Quiet", metric: "Metric rail" };
     for (const [value, text] of d.options) {
       const opt = el("label", "", "flex:1 1 auto;display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 0;cursor:pointer;font-size:13px;white-space:nowrap");
       opt.className = "spm-style-opt";
@@ -1100,20 +1159,14 @@
       rb.checked = settings()[d.key] === value;
       rb.addEventListener("change", () => { 
         if (!rb.checked) return;
-        const was = settings().circleCards;
         setSetting(d.key, value);
-        box.querySelectorAll(".spm-style-opt").forEach((o) => o.classList.toggle("spm-on", o.contains(rb)));
-        if (styles && was !== settings().circleCards) {   // the panel's options depend on it: draw the tab again
-          document.querySelector("#sn-spm-settings .spm-tab-on")?.click();
-          document.querySelector(`#sn-spm-settings input[name="spm-${d.key}"]:checked`)?.focus();
-        }
+        redrawTab(`input[name="spm-${d.key}"]:checked`);   // the options below depend on it
       });
       opt.classList.toggle("spm-on", rb.checked);
       const thumb = el("span", "", `position:relative;display:block;width:46px;height:22px;border:1px solid ${C.border};border-radius:3px;background:#fff`);
       for (const [top, right] of STYLE_PREVIEW[value] || []) thumb.append(el("span", "", `position:absolute;left:4px;right:${right}px;top:${top}px;height:2px;background:#9fb3c2`));
       if (value === "metric") thumb.append(el("span", "", `position:absolute;right:0;top:0;bottom:0;width:11px;border-left:1px solid ${C.border};background:#f4f6f8`));
-      if (value === "circles") for (const left of [21, 29, 37]) thumb.append(el("span", "", `position:absolute;left:${left}px;bottom:2px;width:6px;height:6px;box-sizing:border-box;border:1.5px solid #9fb3c2;border-radius:50%`));
-      opt.append(rb, ...(styles ? [thumb] : []), el("span", names[value] || text));
+      opt.append(rb, thumb, el("span", names[value] || text));
       box.append(opt);
     }
     const wrap = el("div");
@@ -1130,8 +1183,8 @@
       absentFields.clear();
       box.replaceWith(requiredFieldsBox());
     };
-    const d = SETTINGS.find((x) => x.key === "missing");
-    box.append(switchRow(d));
+    const d = SETTINGS.find((x) => x.key === (settings().sketchCards ? "missing" : "og_alert"));
+    box.append(d.type === "pick" ? pickRow(d) : switchRow(d));
     const list = allCardFields();
     const chips = el("div", "", "display:flex;flex-wrap:wrap;gap:5px;padding:4px 0 2px 36px");
     list.forEach((m, i) => {
@@ -1338,7 +1391,7 @@
           if (k === "@capacity") { body.append(capacityGroup()); continue; }
           const d = SETTINGS.find((x) => x.key === k);
           if (!d) continue;
-          body.append(d.type === "choice" ? styleRow(d) : k === "missing" ? requiredFieldsBox() : switchRow(d));
+          body.append(d.type === "choice" ? styleRow(d) : k === "missing" || k === "og_alert" ? requiredFieldsBox() : d.type === "pick" ? pickRow(d) : switchRow(d));
         }
       }
     };
@@ -2416,7 +2469,7 @@
     assigned_to: "capacity rings and the one-person capacity", sprint: "the sprint total's capacity and the several-sprints check",
     enhancement: "the E icon", theme: "the T icon", product: "the P icon", project: "the Project line" };
   // The project's Green / Yellow / Red, for its circle: read with the cards, only when it is shown
-  const statusFields = () => (settings().circleCards && settings().projectOnCards ? ["project.status", "project.overall_health"] : []);
+  const statusFields = () => (shown("project") === "circle" ? ["project.status", "project.overall_health"] : []);
   const fetchCardInfo = (nums) => {
     if (cardFetching || !nums.length) return;
     cardFetching = true;
@@ -2636,7 +2689,8 @@
       if (tools) renderMissing(tools.querySelector(".spm-miss"), num, info);
       const pill = tools && tools.querySelector(".spm-pts");
       if (pill) {
-        pill.style.display = settings().points ? "" : "none";
+        pill.style.display = shown("points") === "text" ? "" : "none";
+        tools.style.display = shown("points") === "text" || tools.querySelector(".spm-miss").childElementCount ? "inline-flex" : "none";
         if (pill.isConnected && pill.dataset.busy !== "1") setPill(pill, info.points);
       }
       const go = rolloverButton(card, num, leaf);
@@ -2650,17 +2704,19 @@
       card.classList.toggle("spm-wrap-note", !!settings().wrapNote);
       card.classList.toggle("spm-flat-ages", settings().ageColors === false);
       enhancementSubheader(card, leaf, info);
-      if (settings().sketchCards) sketchCard(card, leaf, num, info);
-      else unsketch(card);
+      if (settings().sketchCards) { undress(card); sketchCard(card, leaf, num, info); }
+      else { unsketch(card); dressCard(card, leaf, num, info); }
     }
-    if (settings().sketchCards) {
+    const notesOn = settings().sketchCards || shown("note") !== "off", listsOn = settings().sketchCards ? settings().checklists !== false : shown("check") !== "off";
+    if (shown("desc") !== "off") fetchCardDescs(cards.map((c) => cardInfo[c.num]).filter(Boolean));
+    if (notesOn || listsOn) {
       const ids = [...new Set(cards.map((c) => (cardInfo[c.num] || {}).id).filter(Boolean))];
       const missing = ids.filter((id) => !noteInfo[id]);
-      if (missing.length) fetchNotes(missing);
-      else if (Date.now() - notesAt > 60000) fetchNotes(ids);
-      if (settings().quietCards) { fetchNoteTexts(ids); fetchStateDates(ids); }
-      if (settings().circleCards && settings().cxSubtitle !== "enh") fetchCardDescs(cards.map((c) => cardInfo[c.num]).filter(Boolean));
-      const withList = settings().checklists === false ? [] : [...new Set(cards.filter((c) => c.card.querySelector(".vtb-checklist-compact, .sn-card-component_checklist"))
+      if (notesOn && missing.length) fetchNotes(missing);
+      else if (notesOn && Date.now() - notesAt > 60000) fetchNotes(ids);
+      if (settings().quietCards || (notesOn && !settings().sketchCards)) fetchNoteTexts(ids);
+      if (settings().quietCards) fetchStateDates(ids);
+      const withList = !listsOn ? [] : [...new Set(cards.filter((c) => c.card.querySelector(".vtb-checklist-compact, .sn-card-component_checklist"))
         .map((c) => (cardInfo[c.num] || {}).id).filter(Boolean))];
       const unread = withList.filter((id) => !checkInfo[id]);
       if (unread.length) fetchChecklists(unread);
@@ -2670,16 +2726,17 @@
 
   CLEANUPS.boardCards = () => {
     document.querySelectorAll(".spm-sketch").forEach(unsketch);
+    document.querySelectorAll(".spm-orig").forEach(undress);
     document.querySelectorAll(".spm-card-tools, .spm-card-sub, .spm-roll").forEach((n) => n.remove());
     document.querySelectorAll(".spm-wrap-title, .spm-wrap-note, .spm-flat-ages").forEach((n) => n.classList.remove("spm-wrap-title", "spm-wrap-note", "spm-flat-ages"));
   };
 
   // Missing-field icons (fields marked "not needed" for this story are left out)
-  const missingList = (num, info) => (CFG.noRolloverStates.test(info.stateLabel || "") || !settings().missing ? []
+  const missingList = (num, info) => (CFG.noRolloverStates.test(info.stateLabel || "") || shown("alert") === "off" ? []
     : cardFields().filter((m) => (info.empty || []).includes(m.field) && !isDismissed(num, m.field)));
   const renderMissing = (miss, num, info) => {
     if (!miss) return;
-    const list = missingList(num, info);
+    const list = shown("alert") === "text" ? missingList(num, info) : [];
     const key = list.map((m) => m.field).join(",");
     if (miss.dataset.key === key) return;
     miss.dataset.key = key;
@@ -3290,7 +3347,7 @@
     let el = all[0] || null;
     const rail = card.classList.contains("spm-rail-on") && card.querySelector(":scope > .spm-rail .spm-rail-miss");
     const foot = card.querySelector(".spm-sk-foot");
-    const proj = quiet && !settings().circleCards && (rail || foot) && settings().projectOnCards ? (info.projectText || "").trim() : "";
+    const proj = quiet && (rail || foot) && settings().projectOnCards ? (info.projectText || "").trim() : "";
     if (!proj) { el?.remove(); return; }
     if (!el || el.dataset.inst !== INSTANCE) {
       el?.remove();
@@ -5005,7 +5062,7 @@
   const SK_NODES = ".spm-sk-num, .spm-sk-check, .spm-sk-foot, .spm-sk-meter, .spm-sk-tabs, .spm-sk-top, .spm-rail, .spm-sk-notebox, .spm-sk-noterow, .spm-sk-projicon, .spm-sk-ckdrawer";
   const unsketch = (card) => {
     if (!card.classList.contains("spm-sketch")) return;
-    card.classList.remove("spm-sketch", "spm-sk-avatar", "spm-sk-tabbed", "spm-quiet", "spm-metric", "spm-circles", "spm-rail-on");
+    card.classList.remove("spm-sketch", "spm-sk-avatar", "spm-sk-tabbed", "spm-quiet", "spm-metric", "spm-rail-on");
     card.querySelectorAll(SK_NODES).forEach((n) => n.remove());
     restoreTitleTooltip(card);
   };
@@ -5018,7 +5075,7 @@
   };
   const shortNum = (num) => num.replace(/^\D+0*/, "") || "0";
   const shareColor = (share) => (share > 25 ? "#c62828" : share > 10 ? "#e0a800" : "currentColor");
-  // ---- Circles: the card's indicators as small rings, like a watch face's complications ------
+  // ---- Circles: the extras on an Original card as small rings, like a watch face's complications
   // Right-aligned in a fixed order, points last, so the same circle sits in the same place on every
   // card. A circle with nothing to say isn't there. The ring is one thing, the middle another:
   //  alert    a slice per field to check, green filled in, red missing   the missing letters
@@ -5099,7 +5156,7 @@
   // What each circle shows for one story: { segs, mid, tone, dashed, label, tip } or null for none
   const circleFacts = {
     alert: (num, info) => {
-      const missing = missingList(num, info);
+      const missing = shown("alert") === "circle" ? missingList(num, info) : [];
       if (!missing.length) return null;
       const asked = cardFields().filter((m) => !absentFields.has(m.field) && !isDismissed(num, m.field)), gap = asked.length > 1 ? 4 : 0, part = 100 / asked.length;
       const gone = new Set(missing.map((m) => m.field)), letters = missing.map((m) => m.icon).join("");
@@ -5108,13 +5165,13 @@
         tip: { head: `${missing.length} of ${asked.length} missing`, lines: asked.map((m) => `${gone.has(m.field) ? "✕" : "✓"} ${m.label}`) } };
     },
     project: (num, info) => {
-      const name = settings().projectOnCards ? (info.projectText || "").trim() : "";
+      const name = shown("project") === "circle" ? (info.projectText || "").trim() : "";
       if (!name) return null;
       const s = info.projectStatus || "", tone = /green/i.test(s) ? "ok" : /yellow|amber/i.test(s) ? "warn" : /red/i.test(s) ? "crit" : "";
       return { segs: tone ? [{ at: 0, len: 100, tone }] : [], mid: "folder", label: `Project: ${name}${s ? `, status ${s}` : ""}` };
     },
     check: (num, info, ck) => {
-      if (!ck) return null;
+      if (!ck || shown("check") !== "circle") return null;
       const short = `${ck.done}/${ck.total}`, tip = checklistTip(ck.list, ck.done, ck.total);
       return { segs: ck.done ? [{ at: 0, len: (100 * ck.done) / ck.total, tone: "ok" }] : [], mid: ck.all ? "✓" : short.length > 4 ? `${Math.round((100 * ck.done) / ck.total)}%` : short,
         tone: ck.all ? "ok" : "", label: `${tip.head}. Opens the checklist`, tip };
@@ -5122,7 +5179,7 @@
     // Full right after a note, empty at CFG.nudgeNoteDays: writing one is what fills it again
     note: (num, info) => {
       const ni = noteInfo[info.id];
-      if (!settings().cxNote || !ni) return null;
+      if (shown("note") !== "circle" || !ni) return null;
       const days = ni.count ? daysSince(ni.last) : null, t = noteTexts[info.id], me = myName();
       const ago = days === null ? "" : days === 0 ? "today" : `${days} day${days === 1 ? "" : "s"} ago`;
       // Only the latest note is read on the board: a tag with a newer note after it shows in the story view
@@ -5136,7 +5193,7 @@
         label: `${days === null ? "No work notes yet" : `Last work note ${ago}`}. Write a work note`, tip: { head: "No work notes yet", lines: ["Click to write the first one"] } };
     },
     points: (num, info) => {
-      if (!settings().points) return null;
+      if (shown("points") !== "circle") return null;
       const p = parseFloat(info.points), share = p > 0 ? (p / capacity()) * 100 : 0;
       return { segs: share && settings().sizeBar ? [{ at: 0, len: Math.min(100, Math.max(share, 3)), tone: share > 25 ? "crit" : share > 10 ? "warn" : "plain" }] : [], dashed: !Number.isFinite(p) };
     }
@@ -5160,13 +5217,53 @@
       if (k === "project") { if (!mid.firstChild) mid.append(folderIcon()); } else if (k !== "points") mid.textContent = f.mid;
     }
   };
+  // The story's checklist: from the board's own "N of M" text (no extra request), with the items'
+  // names and which ones are done when they've been read and match the board's count; otherwise the
+  // first N are done. A box just ticked in the drawer counts at once.
+  const checklistState = (card, info) => {
+    const src = card.querySelector(".vtb-checklist-compact, .sn-card-component_checklist .checklist-text-value .checklist-text-value");
+    const m = src && /(\d+)\D+(\d+)/.exec(src.textContent), total = m ? Number(m[2]) : 0;
+    if (!total) return null;
+    const items = checkInfo[info.id], local = !!(items && checkEdited[info.id] && Date.now() - checkEdited[info.id] < 5 * 60 * 1000 && items.length === total);
+    const done = local ? items.filter((i) => i.done).length : Math.min(Number(m[1]), total);
+    const named = !!(items && items.length === total && items.filter((i) => i.done).length === done);
+    return { done, total, named, all: done === total, list: named ? items : Array.from({ length: total }, (_, i) => ({ name: "", done: i < done })) };
+  };
+  // Original: the board's own card as it is, with the extras picked in ⚙. The lines under the title and
+  // the badge before the number are drawn with the other styles' own; here the circles and the comment
+  const undress = (card) => {
+    if (!card.classList.contains("spm-orig")) return;
+    card.classList.remove("spm-orig", "spm-note-circle", "spm-check-circle");
+    card.querySelectorAll(".spm-cx-row, .spm-sk-notebox, .spm-sk-ckdrawer").forEach((n) => n.remove());
+  };
+  const dressCard = (card, leaf, num, info) => {
+    const circles = CX_ORDER.some((k) => shown(k) === "circle"), note = shown("note");
+    const meta = card.matches("li.vtb-card") && card.querySelector(".vtb-card-component-meta-wrapper");
+    if (!meta || (!circles && note === "off")) { undress(card); return; }
+    card.classList.add("spm-orig");
+    card.classList.toggle("spm-note-circle", note === "circle");
+    card.classList.toggle("spm-check-circle", shown("check") === "circle");
+    if (note === "off") card.querySelector(".spm-sk-notebox")?.remove(); else noteRow(card, leaf, num, info, meta);
+    let row = card.querySelector(".spm-cx-row");
+    if (row && (!circles || row.dataset.num !== num || row.dataset.inst !== INSTANCE)) { row.remove(); row = null; }
+    if (!circles) return;
+    if (!row) {
+      row = circleRow(card, leaf, num);
+      row.classList.add("spm-ui"); row.dataset.num = num; row.dataset.inst = INSTANCE;
+      row.style.color = cardSurface().color;
+    }
+    const av = meta.querySelector(":scope > .vtb-card-assignees-meta");
+    if (row.parentElement !== meta || row.previousElementSibling !== av) av ? av.after(row) : meta.prepend(row);
+    const ck = shown("check") === "circle" ? checklistState(card, info) : null;
+    if (ck) drawerFill(card, num, info, ck); else card.querySelector(".spm-sk-ckdrawer")?.remove();
+    fillCircles(card, num, info, ck);
+    row.hidden = !row.querySelector(".spm-cx:not([hidden])");
+  };
   const sketchCard = (card, leaf, num, info) => {
     if (!card.matches("li.vtb-card")) return;
     card.classList.add("spm-sketch");
     card.classList.toggle("spm-quiet", !!settings().quietCards);
     card.classList.toggle("spm-metric", !!settings().metricCards);
-    const circles = !!settings().circleCards;
-    card.classList.toggle("spm-circles", circles);
     if (getComputedStyle(card).position === "static") card.classList.add("spm-pos");
 
     const quiet = !!settings().quietCards;
@@ -5254,28 +5351,18 @@
     }
 
     // Checklist boxes, from the board's own "N of M" checklist text (no extra request)
-    const src = card.querySelector(".vtb-checklist-compact, .sn-card-component_checklist .checklist-text-value .checklist-text-value");
-    const m = src && /(\d+)\D+(\d+)/.exec(src.textContent);
     let ck = card.querySelector(".spm-sk-check");
     let ckState = null;   // for the quiet style's footer progress bar
     const checklistsOn = settings().checklists !== false;
     if (!checklistsOn) card.querySelector(".spm-sk-ckdrawer")?.remove();
-    if (!checklistsOn || !m || !Number(m[2])) ck?.remove();
+    ckState = checklistsOn ? checklistState(card, info) : null;
+    if (!ckState) ck?.remove();
     else {
-      const total = Number(m[2]), saved = checkInfo[info.id];
-      const local = !!(saved && checkEdited[info.id] && Date.now() - checkEdited[info.id] < 5 * 60 * 1000 && saved.length === total);
-      const done = local ? saved.filter((i) => i.done).length : Math.min(Number(m[1]), total);
+      const { done, total, list, all, named } = ckState;
       if (!ck) {
         ck = mk(document, "div", "", "display:flex;flex-wrap:wrap;gap:.25em;align-items:center;margin:.3em 0");
         ck.className = "spm-ui spm-sk-check";
       }
-      // Item names (and which ones are done) when they've been read and match the board's count;
-      // otherwise the first N boxes are ticked, as the board's "N of M" says
-      const items = checkInfo[info.id];
-      const named = !!(items && items.length === total && items.filter((i) => i.done).length === done);
-      const list = named ? items : Array.from({ length: total }, (_, i) => ({ name: "", done: i < done }));
-      const all = done === total;
-      ckState = { done, total, list, all };
       const key = `${done}/${total}|${named ? list.map((i) => (i.done ? "1" : "0") + i.name).join("\u0001") : ""}`;
       if (!quiet && ck.dataset.key !== key) {
         ck.dataset.key = key;
@@ -5304,7 +5391,7 @@
     else {
       const av = meta.querySelector(":scope > .vtb-card-assignees-meta");
       card.classList.toggle("spm-sk-avatar", !!(settings().points && av && av.querySelector(".avatar-container, .avatar")));
-      const look = circles ? "circles" : String(quiet);
+      const look = String(quiet);
       let foot = meta.querySelector(":scope > .spm-sk-foot");
       if (!foot || foot.dataset.num !== num || foot.dataset.inst !== INSTANCE || foot.dataset.look !== look) {
         foot?.remove();
@@ -5382,9 +5469,7 @@
         const none = mk(document, "span", "no notes", "display:none;opacity:.6;white-space:nowrap");
         none.className = "spm-sk-nonote";
         // the quiet styles show these elsewhere (the note line, the letters), so they aren't added there
-        // Circles has its own row for these, at the right
-        if (circles) { foot.style.color = cardSurface().color; foot.append(addCk, circleRow(card, leaf, num)); }   // the card's own text colour, not the footer's grey
-        else foot.append(pill, prog, addCk, ...(quiet ? [] : [act, add, none, miss]), missText);
+        foot.append(pill, prog, addCk, ...(quiet ? [] : [act, add, none, miss]), missText);
       }
       const want = av ? av.nextElementSibling : meta.firstElementChild;
       if (want !== foot) av ? av.after(foot) : meta.prepend(foot);
@@ -5411,7 +5496,6 @@
       const addCkEl = foot.querySelector(".spm-sk-addck");
       if (addCkEl) addCkEl.dataset.on = checklistsOn && !ckState && !(checkInfo[info.id] && checkInfo[info.id].length) ? "1" : "";
       drawerFill(card, num, info, ckState);
-      if (circles) fillCircles(card, num, info, ckState);
       if (missText) {
         const list = missingList(num, info);
         missText.dataset.on = list.length ? "1" : "";
@@ -5470,7 +5554,7 @@
     // Size meter on the left edge: the story's share of the sprint capacity
     let meter = card.querySelector(":scope > .spm-sk-meter");
     const p = parseFloat(info.points);
-    if (circles || !settings().sizeBar || !Number.isFinite(p) || p <= 0) meter?.remove();
+    if (!settings().sizeBar || !Number.isFinite(p) || p <= 0) meter?.remove();
     else {
       if (!meter) {
         meter = mk(document, "span", "", "position:absolute;left:0;top:0;bottom:0;width:.3em;overflow:hidden;pointer-events:none;" +
@@ -5613,10 +5697,9 @@
     return el;
   };
   const enhancementSubheader = (card, numberLeaf, info) => {
-    const { circleCards, cxSubtitle } = settings();
-    const enh = (circleCards ? cxSubtitle !== "desc" : settings().enhTitle) ? (info.enhancementText || "").trim() : "";
-    const desc = circleCards && cxSubtitle !== "enh" ? (cardDescs[info.id] || {}).text || "" : "";
-    const proj = settings().projectOnCards ? (info.projectText || "").trim() : "";
+    const enh = shown("enh") === "text" ? (info.enhancementText || "").trim() : "";
+    const desc = shown("desc") === "text" ? (cardDescs[info.id] || {}).text || "" : "";
+    const proj = shown("project") === "text" ? (info.projectText || "").trim() : "";
     if (!enh && !proj && !desc) { card.querySelectorAll(".spm-card-sub").forEach((n) => n.remove()); return; }
     const title = cardTitleBlock(card);
     if (!title) warnOnce("card-title", "Card title not found (aria-label / .vtb-card-component-wrapper); Enhancement and Project lines skipped");

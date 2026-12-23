@@ -138,6 +138,7 @@ async function dragging(check) {
       window.angular = { element: (e) => ({ isolateScope: () => ({ $evalAsync(fn) { fn(); }, getTableData() { load(e.querySelector("tbody")); } }), scope: () => ({ hdr: { getStoryPoints() { window.heads.push(e.textContent); } } }) }) };
       return Promise.all([...document.querySelectorAll("tbody")].map(load));
     });
+    await p.evaluate(() => document.querySelectorAll(".panel-heading").forEach((n) => { for (const ev of ["dragenter", "dragover", "drop"]) n.addEventListener(ev, (e) => e.stopPropagation()); }));
     await p.waitForSelector(".spm-by-switch");
     await p.click(".panel >> nth=0 >> .toggle-icon"); await p.click(".panel >> nth=1 >> .toggle-icon");
     await p.waitForSelector(".panel >> nth=1 >> .spm-by-who");

@@ -8083,7 +8083,8 @@
   const byMark = (el) => { if (byTarget === el) return; byTarget?.classList.remove("spm-by-drop"); byTarget = el; el?.classList.add("spm-by-drop"); };
   const byDragEnd = () => { if (!byDrag) return; byDrag.line.classList.remove("spm-by-held"); byDrag = null; byMark(null); byPerson(); };
   const byDragging = () => {
-    document.addEventListener("dragover", (e) => { if (!byDrag) return; const place = byPlace(e); byMark(place && place.el); if (place) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } });
+    // Before the page's own handlers, which can keep these to themselves
+    for (const ev of ["dragenter", "dragover"]) document.addEventListener(ev, (e) => { if (!byDrag) return; const place = byPlace(e); byMark(place && place.el); if (place) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }, true);
     document.addEventListener("drop", (e) => {
       const place = byPlace(e);
       if (!place || !e.isTrusted) return;
@@ -8091,8 +8092,8 @@
       const { r, was } = byDrag;
       byDragEnd();
       byMove(r, was, place.to);
-    });
-    document.addEventListener("dragend", byDragEnd);
+    }, true);
+    document.addEventListener("dragend", byDragEnd, true);
     document.addEventListener("pointermove", byDragEnd);   // none come during a drag, so one that never said it ended is over
   };
   const byDraw = (box, sprint, groups, notes) => {
@@ -8116,7 +8117,8 @@
       if (!open) continue;
       for (const r of g.rows) {
         const line = mk(document, "div"); line.className = "spm-by-story";
-        const title = cell("spm-by-title", r.title); title.title = r.title;
+        const title = cell("spm-by-title", r.title);
+        title.addEventListener("pointerenter", () => { if (!title.title && title.scrollWidth > title.clientWidth) title.title = r.title; });   // only one that's cut short
         line.draggable = !bySaving.has(r.id);
         line.classList.toggle("spm-by-saving", !line.draggable);
         line.addEventListener("dragstart", (e) => {
@@ -8124,6 +8126,7 @@
           byDrag = { r, line, was: { sprint, sprintName: at ? at.name : "", who: r.who, name: r.name } };
           e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", r.num);
           line.classList.add("spm-by-held");
+          try { W.jQuery(title).tooltip("hide"); } catch {}   // the page's own tooltip would stay behind
         });
         const grip = cell("spm-by-grip", "≡"); grip.setAttribute("aria-hidden", "true");
         line.append(grip, byStoryLink(r), title, cell("", r.state), r.points === "" ? cell("spm-by-none", "no points") : cell("spm-by-pts", String(byRound(Number(r.points)))));

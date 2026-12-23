@@ -1,4 +1,4 @@
-// Card style Original: nothing added until it's picked; then each extra as text or as a circle (missing
+// Card style Original: nothing added until it's picked; then each extra as text, as a circle or in the rail (missing
 // fields, project, checklist, last comment, points), the lines under the title, writing a note from
 // its circle, the ⚙ choices, and what carries over from before v3.77.0.
 const { start } = require("./lib/harness");
@@ -20,7 +20,7 @@ const read = (b, n) => b.evaluate((n) => {
       dashed: rings[0].style.strokeDasharray !== "none", segs: rings.slice(1).map((r) => `${r.dataset.tone || r.style.stroke}:${Math.round(parseFloat(r.style.strokeDasharray))}`).join(" ") };
   }
   const line = (s) => { const e = c.querySelector(s); return e && e.offsetParent ? e.textContent : null; };
-  return { ...out, desc: line(".spm-desc-sub"), enh: line(".spm-enh-sub"), stop: line(".spm-blocked-sub"), chip: line(".spm-card-tools .spm-sk-step"), dots: line(".sn-card-component_labels"), names: line(".spm-lab-line") && [...c.querySelectorAll(".spm-lab-line > *")].map((e) => e.textContent).join("|") };
+  return { ...out, desc: line(".spm-desc-sub"), enh: line(".spm-enh-sub"), stop: line(".spm-blocked-sub"), chip: line(".vtb-card-component-meta-wrapper > .spm-card-tools .spm-sk-step"), count: line(".spm-ck-text"), own: line(".vtb-checklist-compact"), dots: line(".sn-card-component_labels"), names: line(".spm-lab-line") && [...c.querySelectorAll(".spm-lab-line > *")].map((e) => e.textContent).join("|") };
 }, n);
 
 const pick = (as) => Object.fromEntries(["points", "note", "step", "check", "labels", "project", "alert", "blocked"].map((k) => [`og_${k}`, as]));
@@ -90,28 +90,48 @@ module.exports = async (check) => {
     await h.page.click("#sn-spm-gear");
     const keys = () => h.page.evaluate(() => [...document.querySelectorAll("#sn-spm-settings [data-key]")].map((e) => e.dataset.key));
     const orig = await keys();
-    check("⚙ under Original: a choice per extra, not the other styles' switches", ["og_points", "og_note", "og_step", "og_check", "og_labels", "og_project", "og_enh", "og_desc", "og_blocked", "og_alert"].every((k) => orig.includes(k)) && !["points", "enhTitle", "missing"].some((k) => orig.includes(k)), orig);
-    const choose = (k, as) => h.page.click(`#sn-spm-settings [data-key='${k}'] label:has-text('${as}')`);
+    check("⚙: a choice for each thing", ["points", "note", "step", "check", "labels", "project", "enh", "desc", "blocked", "alert"].every((k) => orig.includes(`pick_${k}`)), orig);
+    const choose = (k, as) => h.page.click(`#sn-spm-settings [data-key='pick_${k.replace("og_", "")}'] label:has-text('${as}')`);
     await choose("og_note", "Text");
     await h.until(async () => !(await read(b, "STRY0000001")).note && await b.evaluate((c) => /Ledgers match/.test(document.querySelector(`${c} .spm-sk-noterow`)?.textContent || "") && !!document.querySelector(`${c} .spm-sk-noterow`).offsetParent, one), 5000, "comment as text");
     check("Last comment: Text shows the note's line instead of the circle", true);
     await choose("og_points", "Text");
     await h.until(async () => !(await read(b, "STRY0000001")).points && await b.evaluate((c) => !!document.querySelector(`${c} .spm-card-tools .spm-pts`)?.offsetParent, one), 5000, "points as text");
-    check("Points: Text shows the badge before the number instead", true);
+    check("Points: Text shows the badge after the avatar instead", true);
     await choose("og_step", "Text"); await choose("og_blocked", "Text");
     await h.until(async () => { const c = await read(b, "STRY0000002"); return c.chip === "20d" && c.stop === "Blocked: Waiting for the vendor" && !c.step && !c.blocked; }, 5000, "step and blocked as text");
-    check("Time in step: Text is a chip before the number; Blocked: Text is a line under the title", (await read(b, "STRY0000001")).stop === null);
+    check("Time in step: Text is a chip in the footer, after the points; Blocked: Text is a line under the title", (await read(b, "STRY0000001")).stop === null);
     await choose("og_labels", "Text");
     await h.until(async () => { const c = await read(b, "STRY0000003"); return c.names === "Urgent|Ops review" && c.dots === null && !c.labels; }, 5000, "labels as text");
     check("Labels: Text shows their names", (await read(b, "STRY0000001")).names === null);
+    await choose("og_check", "Text");
+    await h.until(async () => { const c = await read(b, "STRY0000001"); return c.count === "1 of 3" && c.own === null && !c.check; }, 5000, "checklist as text");
+    await b.click(`${one} .spm-ck-text`);
+    check("Checklist: Text is the board's own words, and opens the list on the card", await b.evaluate((c) => document.querySelectorAll(`${c} .spm-sk-ckdrawer .spm-sk-ckrow`).length === 3, one));
+    await b.click(`${one} .spm-sk-ckclose`);
+    const order = await b.evaluate((c) => [...document.querySelector(`${c} .spm-card-tools`).children].map((e) => e.className.split(" ")[0]).join(), one);
+    check("the footer's text has a fixed order", order === "spm-pts,spm-ck-text,spm-sk-step", order);
+    await choose("og_check", "Rail"); await choose("og_step", "Rail");
+    await h.until(() => b.evaluate((c) => [...document.querySelectorAll(`${c} > .spm-rail .spm-rc`)].filter((e) => !e.hidden).map((e) => e.textContent).join("|") === "1/3|7d", one), 5000, "in the rail");
+    check("Rail: a column at the right on every card, each thing as an icon and a number", await b.evaluate(() => [...document.querySelectorAll("li.vtb-card:not(.ng-hide)")].every((c) => c.querySelector(":scope > .spm-rail"))));
     for (const k of ["points", "note", "step", "check", "labels", "project", "alert", "blocked", "enh", "desc"]) await choose(`og_${k}`, "Off");
     const added = () => b.evaluate(() => [...document.querySelectorAll("li.vtb-card .spm-ui")].filter((e) => e.offsetParent && !e.closest(".spm-roll")).map((e) => e.className));
     await h.until(async () => !(await added()).length, 5000, "plain").catch(() => {});
     check("Labels off: the board's own dots are back", (await read(b, "STRY0000003")).dots !== null);
+    check("Checklist off: the board's own count is away too", (await read(b, "STRY0000001")).own === null);
+    await h.page.click("#sn-spm-settings .spm-preset-reset");
+    await h.until(async () => (await read(b, "STRY0000001")).own === "1 of 3", 5000, "own count back");
+    check("Reset to Original: the board's own card, its own count included", !(await added()).length && !(await h.page.$("#sn-spm-settings .spm-preset-reset")));
     check("everything off: the board's own card, nothing added", !(await added()).length, await added());
     await h.page.click("#sn-spm-settings [data-key='cardStyle'] label:has-text('Quiet')");
     await h.until(() => b.evaluate(() => !!document.querySelector(".spm-sk-pts")?.offsetParent && !!document.querySelector(".spm-enh-sub")), 5000, "quiet");
-    check("Quiet has its points and Enhancement whatever Original has", !(await keys()).some((k) => k.startsWith("og_")), await keys());
+    check("Quiet fills in its own choices, whatever Original has", await h.page.evaluate(() => ["points", "note", "enh"].every((k) => document.querySelector(`#sn-spm-settings [data-key='pick_${k}'] input:checked`).value === "text")));
+    await choose("points", "Circle"); await choose("note", "Rail");
+    await h.until(() => b.evaluate((c) => { const x = document.querySelector(c); return x.classList.contains("spm-quiet") && !!x.querySelector(".spm-cx[data-k='points']")?.offsetParent && !!x.querySelector(".spm-rail .spm-rc[data-k='note']")?.offsetParent && !x.querySelector(".spm-sk-noterow").offsetParent; }, one), 5000, "quiet, changed");
+    check("Quiet with a circle and a rail of your own", true);
+    await h.page.click("#sn-spm-settings [data-key='cardStyle'] label:has-text('Original')");
+    await h.page.click("#sn-spm-settings [data-key='cardStyle'] label:has-text('Quiet')");
+    check("your changes to a style are there when you come back to it", await h.page.evaluate(() => document.querySelector("#sn-spm-settings [data-key='pick_points'] input:checked").value === "circle"));
     check("no warnings or page errors", h.log.warnings.length === 0 && h.log.errors.length === 0, [h.log.warnings, h.log.errors]);
   } finally { await h.close(); }
 

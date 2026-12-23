@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.88.0";
+  const VERSION = "3.89.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -221,32 +221,16 @@
   // Grouped by where each one shows up; the ⚙ panel shows a heading per section, in this order
   const SETTINGS = [
     { section: "cards", key: "cardStyle", type: "choice", label: "Card style", def: "none",
-      hint: "Quiet and Metric rail: #number and labels on a top line, Enhancement and Project lines, checklist progress, work-note count and age, missing fields as text. They hide the card's description and field rows",
-      options: [["none", "The board's own cards, plus what you pick below"], ["quiet", "Quiet"], ["metric", "Metric rail: points in their own column"]] },
-    // Original: nothing is added until it's picked, each as text or as a circle
-    { section: "cards", key: "og_points", type: "pick", label: "Points", def: "off", options: ["off", "text", "circle"], hint: "Double-click to edit. Circle: the ring is the share of the sprint capacity" },
-    { section: "cards", key: "og_note", type: "pick", label: "Last comment", def: "off", options: ["off", "text", "circle"], hint: "Text: the latest work note, with its age. Circle: days since it; the ring is full after a note and empties over 14 days. You can write one from either" },
-    { section: "cards", key: "og_step", type: "pick", label: "Time in step", def: "off", options: ["off", "text", "circle"], hint: "Days since the story last changed state. The ring fills over 14 days, then turns amber (not on finished stories)" },
-    { section: "cards", key: "og_check", type: "pick", label: "Checklist", def: "off", options: ["off", "circle"], hint: "Items done, in place of the board's own count. Click it to tick items" },
-    { section: "cards", key: "og_labels", type: "pick", label: "Labels", def: "off", options: ["off", "text", "circle"], hint: "The board's labels (tags), in place of its dots. Text: their names. Circle: how many, with a slice in each one's colour; hover for the names" },
-    { section: "cards", key: "og_project", type: "pick", label: "Project", def: "off", options: ["off", "text", "circle"], hint: "Text: its name. Circle: the ring is its status colour; hover for the details" },
-    { section: "cards", key: "og_enh", type: "pick", label: "Enhancement", def: "off", options: ["off", "text"], hint: "Its short description, under the title" },
-    { section: "cards", key: "og_desc", type: "pick", label: "Description", def: "off", options: ["off", "text"], hint: "The start of the story's description, on one line under the title" },
-    { section: "cards", key: "og_alert", type: "pick", label: "Missing fields", def: "off", options: ["off", "text", "circle"], hint: "Only on cards where one of the fields below is empty. Text: its red letter. Circle: a green or red slice for each field" },
-    { section: "cards", key: "og_blocked", type: "pick", label: "Blocked", def: "off", options: ["off", "text", "circle"], hint: "Only on stories marked Blocked that aren't finished. Text: the reason, under the title. Circle: a red no-entry sign; hover for the reason" },
-    { section: "cards", key: "points", label: "Points on cards", hint: "Badge with the story points; double-click to edit", def: true },
-    { section: "cards", key: "sizeBar", label: "Story size bar", hint: "Under the points: share of the sprint capacity", def: true },
+      hint: "Each one fills in the choices below, and you can change any of them",
+      options: [["none", "The board's own cards, plus what you pick below"], ["quiet", "Quiet: a compact card, everything as text"], ["metric", "Metric rail: Quiet, with the points in a column on the right"]] },
+    { section: "cards", key: "sizeBar", label: "Story size bar", hint: "The story's share of the sprint capacity, with its points", def: true },
     { section: "cards", key: "wrapTitle", label: "Wrap long titles", hint: "Show the whole card title on as many lines as it needs, instead of cutting it short with …", def: false },
-    { section: "cards", key: "ageColors", label: "Highlight overdue ages", hint: "Quiet and Metric rail: the note's age and the time in step turn amber when overdue; off keeps them grey", def: true },
-    { section: "cards", key: "wrapNote", label: "Wrap the note", hint: "Quiet and Metric rail: show the latest work note on up to three lines, instead of one", def: false },
-    { section: "cards", key: "enhTitle", label: "Enhancement on cards", hint: "Its short description under the card title", def: true },
+    { section: "cards", key: "ageColors", label: "Highlight overdue ages", hint: "The last comment's age and the time in step turn amber when overdue; off keeps them grey", def: true },
+    { section: "cards", key: "wrapNote", label: "Wrap the note", hint: "Show the latest work note on up to three lines, instead of one", def: false },
     { section: "view", key: "cvOn", label: "Restyle the card view", hint: "Off: the board's own card view, as ServiceNow shows it (also from the All fields / Board card switch in the card view's top bar)", def: true },
     { section: "view", key: "cvFacts", label: "Key facts strip", hint: "Under the card view's header: state and time in this step, points and share of the sprint, assignee, sprint (click to change it), checklist (click to go to it) and project", def: true },
     { section: "view", key: "cvDetails", label: "Story details in the card view", hint: "Every field from the card view and the story form in one place: Status, People, Planning, Classification and Acceptance criteria, each editable in place (one save per field)", def: true },
     { section: "view", key: "cvSplit", label: "Story tabs", hint: "Summary, Work notes, Field changes and Related, one at a time, with a dot on a tab that needs a look. Off: the description above one mixed activity list", def: true },
-    { section: "cards", key: "checklists", label: "Checklists", hint: "Quiet and Metric rail: the checklist bar and its drawer, and the add-checklist icon. Off for teams that don't use checklists (nothing is read from checklists then)", def: true },
-    { section: "cards", key: "projectOnCards", label: "Project on cards", hint: "The project's name under the Enhancement, on cards that have one", def: true },
-    { section: "cards", key: "missing", label: "Missing-field icons", hint: "A red letter on cards where one of the fields below is empty", def: true },
     { section: "cards", key: "rollover", label: "Copy to next sprint (⇥)", hint: "In the card's top-right corner on hover, while Sprint planning is on", def: true },
     { section: "lanes", key: "totals", label: "Point totals", hint: "Columns, swimlanes, and each column in a swimlane", def: true },
     { section: "lanes", key: "capacityRings", label: "Capacity rings on people", hint: "On single-sprint boards: a ring around each person's avatar in the filter bar, filled with their points (done, doing, to do) against their capacity", def: true },
@@ -262,6 +246,41 @@
     { section: "plan", key: "planOneNote", label: "Same update on both stories", hint: "When a story is partly done, your update goes on both the completed copy and this story. Off: a box for each", def: true },
     { section: "plan", key: "planSubtract", label: "Take completed points off", hint: "When a story is partly done, the points remaining start at the story's points minus the points completed. Off: they repeat the points completed. Either way you can change them", def: true });
   const planKeysList = () => [...PLAN_FIELDS.map(([f]) => `plan_${f}`), "planOneNote", "planSubtract"];
+  // What a card can show, and how: each one off, as text, as a circle or in the rail (a narrow column at
+  // the card's right). Every card style has all of them: a style is a preset that fills them in
+  const HOW = ["off", "text", "circle", "rail"];
+  const CARD_PICKS = [
+    { k: "points", label: "Points", options: HOW, hint: "Double-click to edit. Circle: the ring is the share of the sprint capacity" },
+    { k: "note", label: "Last comment", options: HOW, hint: "Text: the latest work note, with its age. Circle: days since it; the ring is full after a note and empties over 14 days. Rail: the days. You can write one from each" },
+    { k: "step", label: "Time in step", options: HOW, hint: "Days since the story last changed state. The ring fills over 14 days, then turns amber (not on finished stories)" },
+    { k: "check", label: "Checklist", options: HOW, hint: "Items done. Text on an Original card is the board's own count. Click it to tick items" },
+    { k: "labels", label: "Labels", options: HOW, hint: "The board's labels (tags). Text: their names. Circle: how many, with a slice in each one's colour. Rail: how many. Hover for the names. On an Original card, Off leaves the board's own dots" },
+    { k: "project", label: "Project", options: ["off", "icon", "text", "circle", "rail"], hint: "Icon and Rail: a folder; hover for the details. Text: its name. Circle: the ring is its status colour" },
+    { k: "enh", label: "Enhancement", options: ["off", "text"], hint: "Its short description, under the title" },
+    { k: "desc", label: "Description", options: ["off", "text"], hint: "The start of the story's description, on one line under the title" },
+    { k: "blocked", label: "Blocked", options: HOW, hint: "Only on stories marked Blocked that aren't finished. Text: the reason, under the title. Circle and Rail: a red no-entry sign; hover for the reason" },
+    { k: "alert", label: "Missing fields", options: HOW, hint: "Only on cards where one of the fields below is empty. Text and Rail: its red letter. Circle: a green or red slice for each field" }
+  ];
+  // Each style's own choices, and the name its changes are saved under. "pills" is the layout from before
+  // v3.19.0, no longer offered: it knows text and off only
+  const QUIET = { points: "text", note: "text", step: "text", check: "text", labels: "text", project: "icon", enh: "text", desc: "off", blocked: "off", alert: "text" };
+  const PRESETS = {
+    none: { save: "og_", picks: { points: "off", note: "off", step: "off", check: "text", labels: "off", project: "off", enh: "off", desc: "off", blocked: "off", alert: "off" } },
+    quiet: { save: "qt_", picks: QUIET },
+    metric: { save: "mr_", picks: { ...QUIET, points: "rail", alert: "rail", project: "rail" } },
+    pills: { save: "pl_", picks: { ...QUIET, step: "off", project: "text" } }
+  };
+  const PICKS_VERSION = 2;
+  // The choices for a style: its own, then what the switches of before v3.89.0 said, then the saved ones
+  const picksOf = (style, saved) => {
+    const { save, picks } = PRESETS[style], out = { ...picks };
+    if (style !== "none") {
+      for (const [k, was] of [["points", "points"], ["enh", "enhTitle"], ["project", "projectOnCards"], ["check", "checklists"], ["alert", "missing"]]) if (saved[was] === false) out[k] = "off";
+      if (style === "metric" && saved.points === false) Object.assign(out, { alert: out.alert === "off" ? "off" : "text", project: out.project === "off" ? "off" : "icon" });   // there was no rail then
+    }
+    for (const { k, options } of CARD_PICKS) if (options.includes(saved[save + k])) out[k] = saved[save + k];
+    return out;
+  };
   let settingsCache = null, settingsAt = 0;
   const settings = () => {
     if (!settingsCache || Date.now() - settingsAt > 400) {
@@ -281,37 +300,42 @@
       // Original's extras (v3.78.0) start off. Anyone who was already on that style keeps what they saw;
       // the short-lived Circles style (v3.75.0) became Original with circles.
       const circles = saved.cardStyle === "circles", on = (k, as = "text") => (saved[k] === false ? "off" : as);
-      if (circles || ((saved.cardStyle || "none") === "none" && saved.og_points === undefined)) {
+      if (circles || ((saved.cardStyle || "none") === "none" && saved.og_points === undefined && !saved.picksVersion)) {
         const as = circles ? "circle" : "text", sub = saved.cxSubtitle || "enh";
         saved = { ...saved, cardStyle: "none", og_points: on("points", as), og_project: on("projectOnCards", as), og_alert: on("missing", as),
           og_note: circles ? on("cxNote", as) : "off", og_check: circles ? on("checklists", as) : "off",
           og_enh: circles && sub === "desc" ? "off" : circles ? "text" : on("enhTitle"), og_desc: circles && sub !== "enh" ? "text" : "off" };
       }
       delete saved.cxSubtitle; delete saved.cxNote;
+      // Until v3.89.0 Original's checklist was "off" or "circle", and off left the board's own count there:
+      // that is "text" now, and off takes it away
+      if (saved.picksVersion !== PICKS_VERSION) {
+        if (saved.og_check !== "circle") saved.og_check = saved.checklists === false ? "off" : "text";
+        saved.picksVersion = PICKS_VERSION;
+      }
       settingsCache = { capacity: 80, ...Object.fromEntries(SETTINGS.map((d) => [d.key, d.def])), ...saved };
+      if (!PRESETS[settingsCache.cardStyle]) settingsCache.cardStyle = "none";
       const style = settingsCache.cardStyle;
+      settingsCache.picks = picksOf(style, saved);
       settingsCache.sketchCards = style === "quiet" || style === "metric" || style === "pills";
       settingsCache.quietCards = style === "quiet" || style === "metric";
-      settingsCache.metricCards = style === "metric";
       settingsAt = Date.now();
     }
     return settingsCache;
   };
   const setSetting = (key, value) => {
     settingsCache = null;   // another frame may have saved since: never write its change back
-    const { sketchCards, quietCards, metricCards, ...kept } = settings();   // derived from cardStyle
-    const next = { ...kept, [key]: value };
+    const { sketchCards, quietCards, picks, ...kept } = settings();   // derived from cardStyle
+    const next = { ...kept, ...(typeof key === "object" ? key : { [key]: value }) };
     localStorage.setItem(KEY_SETTINGS, JSON.stringify(next));
     settingsCache = null;   // re-derive the card style flags
   };
-  // How a card shows one thing: "off", "text" or "circle". Original has a choice for each; the other
-  // styles have their own way of showing it, on or off
-  const STYLE_KEYS = { points: "points", project: "projectOnCards", alert: "missing", enh: "enhTitle", check: "checklists" };
-  const shown = (k) => {
-    const s = settings();
-    if (!s.sketchCards) return s[`og_${k}`];
-    return ["desc", "step", "blocked", "labels"].includes(k) || s[STYLE_KEYS[k]] === false ? "off" : "text";
-  };
+  // How a card shows one thing: "off", "text", "icon", "circle" or "rail"
+  const shown = (k) => settings().picks[k];
+  const inCell = (k) => shown(k) === "circle" || shown(k) === "rail";
+  // The story view leaves out what's off on the cards; Original's cards start with nothing, so there only
+  // the checklist counts
+  const inStory = (k) => (settings().cardStyle === "none" && k !== "check") || shown(k) !== "off";
   // The whole script off (⚙ > Script on): checked once, when a page loads, so switching reloads the
   // page and nothing of ours is left behind. Off: only a grey ⚙ to turn it back on; nothing is read.
   const KEY_OFF = "sn_spm_off";
@@ -428,20 +452,30 @@
       .spm-sk-noterow .spm-sk-noteicon:hover,.spm-sk-noterow .spm-sk-noteicon:focus-visible,.spm-sk-notebox.spm-sk-writing .spm-sk-noteicon{color:${C.original};background:color-mix(in srgb, ${C.original} 12%, transparent)}
       .spm-sk-noterow.spm-sk-due .spm-sk-chip{background:color-mix(in srgb, rgb(var(--spm-warn)) 26%, transparent);color:color-mix(in srgb, rgb(var(--spm-warn)) 45%, currentColor);opacity:1}
       .spm-sk-noterow.spm-sk-empty .spm-sk-notetext{color:color-mix(in srgb, currentColor 50%, transparent)}
-      /* Original with extras: the board's own card, with the comment above its footer and the circles in it: on
-         the avatar's line, at the right on every card, and the number and time on one line below */
-      li.vtb-card.spm-orig .vtb-card-component-meta-wrapper:has(> .spm-cx-row:not([hidden])){margin-top:8px !important;display:flex !important;flex-direction:row !important;flex-wrap:wrap !important;align-items:center !important;gap:4px 8px}
-      li.vtb-card.spm-orig .vtb-card-component-meta-wrapper:has(> .spm-cx-row:not([hidden])) > *{margin-top:0 !important}
-      li.vtb-card.spm-orig .vtb-card-component-meta-wrapper:has(> .spm-cx-row:not([hidden])) > .vtb-compact-sla-checklist{flex:0 1 auto;width:auto !important;min-width:0;padding-left:4px !important}
-      li.vtb-card.spm-orig .vtb-card-component-meta-wrapper:has(> .spm-cx-row:not([hidden])) > .vtb-compact-sla-checklist:not(:has(> *)),
-        li.vtb-card.spm-check-circle .vtb-compact-sla-checklist:not(:has(> :not(.vtb-checklist-compact,.ng-hide))){display:none !important}
-      li.vtb-card.spm-orig .spm-cx-row:not([hidden]) ~ .vtb-card-component_meta_last{flex-direction:row !important;align-items:center;order:2;flex:1 0 100%;width:auto !important;display:flex !important;justify-content:flex-end;gap:8px;float:none !important}
-      li.vtb-card.spm-orig .spm-cx-row ~ .vtb-card-component_meta_last > *{width:auto !important;flex:0 0 auto}
-      li.vtb-card.spm-note-circle .spm-sk-noterow{display:none}
-      li.vtb-card.spm-check-circle :is(.vtb-checklist-compact,.sn-card-component_checklist){display:none !important}
+      /* Original with something in its footer: the avatar, the short text, then the circles at the right on every
+         card, and the board's number and time beside them or on one line below */
+      li.vtb-card.spm-orig.spm-own-check .vtb-card-component-meta-wrapper{margin-top:8px !important;display:flex !important;flex-direction:row !important;flex-wrap:wrap !important;align-items:center !important;gap:4px 8px}
+      li.vtb-card.spm-orig.spm-own-check .vtb-card-component-meta-wrapper > *{margin-top:0 !important}
+      li.vtb-card.spm-orig.spm-own-check .vtb-compact-sla-checklist{flex:0 1 auto;width:auto !important;min-width:0;padding-left:4px !important}
+      li.vtb-card.spm-orig.spm-own-check .vtb-compact-sla-checklist:not(:has(> :not(.vtb-checklist-compact,.ng-hide))){display:none !important}
+      li.vtb-card.spm-orig.spm-own-check .vtb-card-component_meta_last{order:2;flex:0 0 auto;width:auto !important;margin-left:auto !important;float:none !important}
+      li.vtb-card.spm-orig.spm-num-below .vtb-card-component_meta_last{flex-direction:row !important;align-items:center;flex:1 0 100%;display:flex !important;justify-content:flex-end;gap:8px}
+      li.vtb-card.spm-orig.spm-num-below .vtb-card-component_meta_last > *{width:auto !important;flex:0 0 auto}
+      li.vtb-card.spm-note-cell .spm-sk-noterow{display:none}
+      li.vtb-card.spm-own-check :is(.vtb-checklist-compact,.sn-card-component_checklist){display:none !important}
+      li.vtb-card.spm-orig .spm-card-tools{flex:0 1 auto;min-width:0;flex-wrap:wrap;gap:4px 8px;font-size:13px;line-height:19px}
+      /* more text than one line holds: it goes on beside the avatar, which stays level with the first line */
+      li.vtb-card.spm-num-below .spm-card-tools{flex:1 1 0}
+      li.vtb-card.spm-orig.spm-facts-wrap .vtb-card-component-meta-wrapper{align-items:flex-start !important}li.vtb-card.spm-facts-wrap .spm-card-tools{padding-top:2px}
+      .spm-ck-text{display:inline-flex;align-items:center;gap:4px;font-weight:600;white-space:nowrap;cursor:pointer;border-radius:3px;outline:none}.spm-ck-text:empty{display:none}
+      .spm-ck-text:hover{text-decoration:underline}.spm-ck-text:focus-visible{outline:2px solid #278efc;outline-offset:1px}
+      li.vtb-card.spm-cx-below .vtb-card-component-meta-wrapper{flex-wrap:wrap !important}
+      li.vtb-card.spm-cx-below .spm-cx-row:not([hidden]){flex:1 0 100%}
+      li.vtb-card.spm-cx-on .spm-sk-foot > .spm-sk-addck{order:1}
+      li.vtb-card.spm-cx-on .spm-sk-foot > :is(.spm-sk-misstext,.spm-sk-projicon){margin-left:0 !important}
       li.vtb-card.spm-orig .spm-sk-notebox{clear:both;margin-top:8px}
-      li.vtb-card.spm-note-circle .spm-sk-notebox:not(.spm-sk-writing){margin:0}
-      .spm-cx-row[hidden]{display:none}.spm-cx-row:not([hidden]){display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-left:auto;order:1}
+      li.vtb-card.spm-note-cell .spm-sk-notebox:not(.spm-sk-writing){margin:0}
+      .spm-cx-row[hidden]{display:none}.spm-cx-row:not([hidden]){display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-left:auto;order:1}.spm-cx-row:not([hidden]):has(> :nth-child(8)):not(:has(> [hidden])){gap:6px 3px}
       .spm-cx{--spm-ok:var(--now-color_alert--positive-2, 46, 125, 50);position:relative;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;
         cursor:pointer;outline:none;font-size:11px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}.spm-cx[hidden]{display:none}
       .spm-cx[data-k="points"]{cursor:text;font-size:13px}.spm-cx .spm-u{display:none}.spm-cx .spm-n{font-weight:700}
@@ -462,6 +496,13 @@
       li.vtb-card.spm-orig:not(.spm-flat-ages) .spm-card-tools .spm-sk-step.spm-sk-due{color:color-mix(in srgb, rgb(var(--spm-warn)) 20%, currentColor)}
       .spm-cx[data-k="blocked"] .spm-cx-mid{color:rgb(var(--spm-crit))}
       .spm-cx input{position:absolute;right:0;z-index:1}
+      .spm-rail-cells{display:flex;flex-direction:column;align-items:stretch;gap:3px;max-width:100%}.spm-rail-cells[hidden]{display:none}
+      .spm-rc{width:auto;min-width:0;height:17px;border-radius:3px;padding:0 1px;gap:2px;justify-content:flex-start}.spm-rc[data-k="blocked"]{justify-content:center}
+      .spm-rc .spm-cx-icon{position:static;width:13px;height:13px;opacity:.5;flex:0 0 auto}.spm-rc[data-tone="crit"] .spm-cx-icon,.spm-rc[data-tone="warn"] .spm-cx-icon{opacity:.8}
+      .spm-rc[data-k="blocked"] .spm-cx-mid{width:16px;height:16px;border-radius:50%;align-items:center;justify-content:center;background:rgb(var(--spm-crit));color:#fff}
+      .spm-rc[data-k="blocked"] svg{width:10px;height:8px}
+      .spm-rail.spm-rail-low{padding-top:22px;box-sizing:border-box}
+      .spm-rail.spm-rail-under{padding-top:32px;box-sizing:border-box}
       @media (prefers-reduced-motion:reduce){.spm-cx-ring circle{transition:none}}
       .spm-sk-composer{margin:.3em 0 0;display:flex;flex-direction:column;gap:.3em;font-size:13px}
       .spm-sk-composer textarea{width:100%;min-height:3.4em;resize:vertical;font:inherit;color:inherit;background:#fff;border:1px solid color-mix(in srgb, currentColor 25%, transparent);
@@ -487,10 +528,12 @@
       .spm-sk-misstag{display:inline-flex;align-items:center;justify-content:center;min-width:1.35em;height:1.35em;padding:0 .2em;border-radius:.3em;
         background:color-mix(in srgb, rgb(var(--spm-crit)) 12%, transparent);color:color-mix(in srgb, rgb(var(--spm-crit)) 80%, currentColor);font-size:11px;font-weight:700;line-height:1}
       li.vtb-card.spm-quiet .spm-sk-num{font-size:11px;opacity:.65 !important;flex:0 0 auto}
-      li.vtb-card.spm-quiet .spm-sk-tabs{position:static !important;margin-left:auto;justify-content:flex-end;min-width:0}
+      li.vtb-card.spm-quiet .spm-sk-tabs{position:static !important;margin-left:auto;justify-content:flex-end;min-width:0;flex:1 1 var(--spm-tabs-w)}
+      /* labels: they shorten first, then go on a line of their own; never over the time in step */
+      li.vtb-card.spm-quiet .spm-sk-stepbox{flex:0 0 auto}
+      li.vtb-card.spm-quiet .spm-sk-top{flex-wrap:wrap;row-gap:2px !important}
       li.vtb-card.spm-quiet .spm-sk-tab{margin-top:0 !important}
       li.vtb-card.spm-quiet .vtb-card-header-wrapper{padding-right:0}
-      li.vtb-card.spm-quiet .spm-proj-sub{display:none !important}
       .spm-sk-foot > .spm-sk-projicon{margin-left:auto}.spm-sk-foot > .spm-sk-projicon ~ .spm-sk-misstext{margin-left:.35em !important}
       .spm-rail-miss > .spm-sk-projicon{align-self:center}
       .spm-sk-projicon{flex:0 0 auto;display:inline-flex;align-self:center;color:rgb(var(--spm-info));opacity:.8;cursor:pointer;border-radius:.2em;outline:none}
@@ -518,13 +561,14 @@
       li.vtb-card:is(.spm-quiet,.spm-orig) .spm-sk-step,li.vtb-card.spm-quiet .spm-sk-noterow .spm-sk-chip{font-size:11px;font-weight:600;line-height:17px;height:17px;padding:0 6px;border-radius:9px;
         background:color-mix(in srgb, currentColor 8%, transparent);color:color-mix(in srgb, currentColor 72%, transparent);opacity:1;font-variant-numeric:tabular-nums}
       li.vtb-card:is(.spm-quiet,.spm-orig) .spm-sk-step[data-kind="age"]{background:none;padding:0;font-weight:500}
-      li.vtb-card.spm-quiet .spm-sk-step svg{width:10px;height:10px}
+      li.vtb-card:is(.spm-quiet,.spm-orig) .spm-sk-step svg{width:10px;height:10px}
       li.vtb-card:is(.spm-quiet,.spm-orig) .spm-sk-step.spm-sk-due,li.vtb-card.spm-quiet .spm-sk-noterow.spm-sk-due .spm-sk-chip{background:color-mix(in srgb, rgb(var(--spm-warn)) 22%, transparent);
         color:color-mix(in srgb, rgb(var(--spm-warn)) 42%, currentColor)}
       li.vtb-card:is(.spm-quiet,.spm-orig).spm-flat-ages .spm-sk-step.spm-sk-due,li.vtb-card.spm-quiet.spm-flat-ages .spm-sk-noterow.spm-sk-due .spm-sk-chip{
         background:color-mix(in srgb, currentColor 8%, transparent);color:color-mix(in srgb, currentColor 72%, transparent)}
       li.vtb-card.spm-quiet .sn-card-component_headline{font-size:14px !important;font-weight:600 !important;line-height:1.3 !important;letter-spacing:-.005em}
-      li.vtb-card.spm-quiet :is(.spm-enh-sub,.spm-desc-sub){font-size:13px !important;line-height:1.35 !important;margin-top:2px !important;color:color-mix(in srgb, currentColor 62%, transparent) !important}
+      li.vtb-card.spm-quiet :is(.spm-enh-sub,.spm-desc-sub,.spm-proj-sub,.spm-blocked-sub){font-size:13px !important;line-height:1.35 !important;margin-top:2px !important}
+      li.vtb-card.spm-quiet :is(.spm-enh-sub,.spm-desc-sub,.spm-proj-sub){color:color-mix(in srgb, currentColor 62%, transparent) !important}
       li.vtb-card.spm-quiet .spm-sk-noterow{font-size:13px;margin-top:7px;line-height:17px;gap:6px}
       li.vtb-card.spm-quiet .spm-sk-composer{font-size:13px}
       li.vtb-card.spm-quiet .vtb-card-component-meta-wrapper{margin-top:7px !important}
@@ -856,12 +900,10 @@
       li.vtb-card.spm-sketch .spm-sk-foot > :not(.spm-sk-misstext){flex-shrink:0 !important}
       li.vtb-card.spm-sketch .spm-sk-misstext{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
       /* Metric rail: points column on the right */
-      li.vtb-card.spm-metric{padding-right:3.9em !important}
-      li.vtb-card.spm-metric > .spm-sk-meter,li.vtb-card.spm-metric .spm-sk-foot .spm-sk-pts{display:none !important}
-      li.vtb-card.spm-metric .spm-sk-top{margin-right:0 !important}
+      li.vtb-card.spm-rail-on{padding-right:3.9em !important;min-height:var(--spm-rail-h)}
+      li.vtb-card.spm-rail-on .spm-sk-top{margin-right:0 !important}
       :is(header, li):has(> .spm-total-colbox){padding-right:var(--spm-colbox-room, 4.2em) !important}
-      li.vtb-card.spm-metric.spm-rail-on .spm-sk-misstext{display:none !important}
-      li.vtb-card.spm-metric > .spm-roll{z-index:3 !important}
+      li.vtb-card.spm-rail-on > .spm-roll{z-index:3 !important}
       .spm-rail .spm-rail-pts > span{display:flex;flex-direction:column;align-items:center;gap:.15em}
       .spm-rail .spm-rail-pts .spm-n{font-size:20px;font-weight:700;line-height:1}
       .spm-rail .spm-rail-pts .spm-u{font-size:11px;text-transform:uppercase;letter-spacing:.07em;opacity:.6}
@@ -1116,23 +1158,19 @@
   // ---- ⚙ Settings panel ---------------------------------------------------------
   // Three tabs by where things show up (Cards, Totals, Rollover), one line per option with a
   // switch, explanations in ⓘ tooltips, dependent options inline, and problems as one banner.
-  const SHORT = { points: "Points", sizeBar: "Story size bar", enhTitle: "Enhancement line", projectOnCards: "Project line", checklists: "Checklists", cvOn: "Restyle the card view", cvFacts: "Key facts strip", cvDetails: "Story details", cvSplit: "Story tabs",
-    rollover: "⇥ Copy to next sprint", missing: "Flag when empty", wrapTitle: "Wrap long titles", wrapNote: "Wrap the note", ageColors: "Highlight overdue ages", totals: "Column and swimlane totals",
+  const SHORT = { sizeBar: "Story size bar", cvOn: "Restyle the card view", cvFacts: "Key facts strip", cvDetails: "Story details", cvSplit: "Story tabs",
+    rollover: "⇥ Copy to next sprint", wrapTitle: "Wrap long titles", wrapNote: "Wrap the note", ageColors: "Highlight overdue ages", totals: "Column and swimlane totals",
     sprintTotal: "Sprint total by the title", capacityRings: "Capacity rings on people",
     sideBySide: "Side-by-side copy and original", condensed: "Condensed story form" };
   const TABS = [
-    { id: "cards", title: "Cards", groups: [["Card style", ["cardStyle"]], ["Pick what to add", ["og_points", "og_note", "og_step", "og_check", "og_labels", "og_project", "og_enh", "og_desc", "og_blocked", "og_alert"]], ["On every card", ["points", "sizeBar", "enhTitle", "projectOnCards", "checklists", "rollover", "wrapTitle", "wrapNote", "ageColors"]], ["", ["missing"]]] },
+    { id: "cards", title: "Cards", groups: [["Card style", ["cardStyle"]], ["Pick what to add", ["@picks"]], ["On every card", ["sizeBar", "rollover", "wrapTitle", "wrapNote", "ageColors"]]] },
     { id: "totals", title: "Totals", groups: [["On the board", ["totals", "sprintTotal", "capacityRings"]], ["Capacity", ["@capacity"]]] },
     { id: "view", title: "Card view", groups: [["", ["cvOn"]], ["When you open a card", ["cvFacts", "cvDetails", "@order", "cvSplit"]]] },
     { id: "rollover", title: "Rollover", groups: [["While rolling a story over", ["sideBySide", "condensed"]]] },
     { id: "plan", title: "Plan", groups: [["Fields in the planning queue", PLAN_FIELDS.map(([f]) => `plan_${f}`)], ["Partly done", ["planOneNote", "planSubtract"]]] }
   ];
   // The options that do something on the cards as they are set now
-  const inPanel = (k) => {
-    if (settings().sketchCards) return !k.startsWith("og_");
-    if (["points", "enhTitle", "projectOnCards", "checklists", "missing"].includes(k)) return false;
-    return k === "sizeBar" ? shown("points") !== "off" : k === "wrapNote" ? shown("note") === "text" : k === "ageColors" ? shown("note") !== "off" || shown("step") !== "off" : true;
-  };
+  const inPanel = (k) => k === "sizeBar" ? shown("points") !== "off" : k === "wrapNote" ? shown("note") === "text" : k === "ageColors" ? shown("note") !== "off" || shown("step") !== "off" : true;
   const STYLE_PREVIEW = { none: [[5, 4], [11, 4]], quiet: [[4, 20], [9, 4], [15, 12]], metric: [[5, 15], [11, 15]] };
   const KEY_TAB = "sn_spm_settings_tab";
   const infoDot = (text, title) => {
@@ -1144,7 +1182,7 @@
     return i;
   };
   const switchRow = (d) => {
-    const row = el("label", "", "display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid #f0f3f5;cursor:pointer");
+    const row = el("label", "", `display:flex;align-items:center;gap:8px;padding:${d.section === "cards" ? 2 : 5}px 0;border-top:1px solid #f0f3f5;cursor:pointer`);   // the Cards tab is the longest
     row.dataset.key = d.key;
     const cb = el("input"); cb.type = "checkbox"; cb.className = "spm-switch"; cb.checked = !!settings()[d.key];
     cb.addEventListener("change", () => setSetting(d.key, cb.checked));
@@ -1156,30 +1194,41 @@
     document.querySelector("#sn-spm-settings .spm-tab-on")?.click();
     document.querySelector(`#sn-spm-settings ${focus}`)?.focus();
   };
-  // One of Original's extras: Off, Text or Circle
-  const PICKS = { off: "Off", text: "Text", circle: "Circle" };
-  const pickRow = (d) => {
-    const row = el("div", "", "display:flex;align-items:center;gap:8px;padding:2px 0;border-top:1px solid #f0f3f5");
-    row.dataset.key = d.key;
-    row.setAttribute("role", "radiogroup"); row.setAttribute("aria-label", d.label);
-    const seg = el("span", "", `display:inline-flex;border:1px solid ${C.border};border-radius:6px;overflow:hidden`);
-    for (const value of d.options) {
-      const opt = el("label", "", "padding:0 8px;line-height:19px;cursor:pointer;font-size:13px"), rb = el("input");
+  // How each thing is shown, one row each, the choices under each other in columns
+  const PICKS = { off: "Off", icon: "Icon", text: "Text", circle: "Circle", rail: "Rail" };
+  const preset = () => PRESETS[settings().cardStyle];
+  const pickRow = ({ k, label, options, hint }) => {
+    const row = el("div", "", "display:flex;align-items:center;gap:6px;padding:1px 0;border-top:1px solid #f0f3f5");
+    row.dataset.key = `pick_${k}`;
+    row.setAttribute("role", "radiogroup"); row.setAttribute("aria-label", label);
+    const can = settings().cardStyle === "pills" ? options.filter((v) => v === "off" || v === "text") : options;
+    const seg = el("span", "", `display:inline-flex;border:1px solid ${C.border};border-radius:6px;overflow:hidden;margin-right:${44 * HOW.filter((v) => !can.includes(v)).length}px`);
+    for (const value of can) {
+      const opt = el("label", "", "width:44px;box-sizing:border-box;text-align:center;line-height:19px;cursor:pointer;font-size:13px"), rb = el("input");
       opt.className = "spm-style-opt";
-      rb.type = "radio"; rb.name = `spm-${d.key}`; rb.value = value; rb.className = "spm-visually-hidden"; rb.checked = settings()[d.key] === value;
+      rb.type = "radio"; rb.name = `spm-pick-${k}`; rb.value = value; rb.className = "spm-visually-hidden"; rb.checked = shown(k) === value;
       opt.classList.toggle("spm-on", rb.checked);
-      rb.addEventListener("change", () => { if (rb.checked) { setSetting(d.key, value); redrawTab(`input[name="spm-${d.key}"]:checked`); } });
+      rb.addEventListener("change", () => { if (rb.checked) { setSetting(preset().save + k, value); redrawTab(`input[name="spm-pick-${k}"]:checked`); } });
       opt.append(rb, el("span", PICKS[value]));
       seg.append(opt);
     }
-    row.append(el("span", d.label, "flex:1"), seg, infoDot(d.hint, d.label));
+    row.append(el("span", label, "flex:1;white-space:nowrap"), seg, infoDot(hint, label));
     return row;
+  };
+  const STYLE_NAMES = { none: "Original", quiet: "Quiet", metric: "Metric rail" };
+  // Beside the heading once a choice differs from the style's own: puts them all back
+  const presetReset = () => {
+    const { save, picks } = preset(), style = settings().cardStyle;
+    if (CARD_PICKS.every(({ k }) => shown(k) === picks[k])) return null;
+    const b = el("button", `Reset to ${STYLE_NAMES[style] || "standard"}`, `border:0;background:none;padding:0;color:${C.original};font:600 11px ${FONT};cursor:pointer;text-decoration:underline`);
+    b.type = "button"; b.className = "spm-preset-reset";
+    b.addEventListener("click", () => { setSetting(Object.fromEntries(CARD_PICKS.map(({ k }) => [save + k, picks[k]]))); redrawTab("[data-key='cardStyle'] input:checked"); });
+    return b;
   };
   const styleRow = (d) => {
     const box = el("div", "", `display:flex;border:1px solid ${C.border};border-radius:6px;overflow:hidden`);
     box.dataset.key = d.key;
     box.setAttribute("role", "radiogroup");
-    const names = { none: "Original", quiet: "Quiet", metric: "Metric rail" };
     for (const [value, text] of d.options) {
       const opt = el("label", "", "flex:1 1 auto;display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 0;cursor:pointer;font-size:13px;white-space:nowrap");
       opt.className = "spm-style-opt";
@@ -1195,7 +1244,7 @@
       const thumb = el("span", "", `position:relative;display:block;width:46px;height:22px;border:1px solid ${C.border};border-radius:3px;background:#fff`);
       for (const [top, right] of STYLE_PREVIEW[value] || []) thumb.append(el("span", "", `position:absolute;left:4px;right:${right}px;top:${top}px;height:2px;background:#9fb3c2`));
       if (value === "metric") thumb.append(el("span", "", `position:absolute;right:0;top:0;bottom:0;width:11px;border-left:1px solid ${C.border};background:#f4f6f8`));
-      opt.append(rb, thumb, el("span", names[value] || text));
+      opt.append(rb, thumb, el("span", STYLE_NAMES[value] || text));
       box.append(opt);
     }
     const wrap = el("div");
@@ -1204,7 +1253,7 @@
   };
   // Flag when empty: the master switch, then the fields as chips (click: on/off; ×: remove your own)
   const requiredFieldsBox = () => {
-    const box = el("div", "", "padding:4px 0 2px;border-top:1px solid #f0f3f5");
+    const box = el("div", "", "padding:0 0 2px");
     box.className = "spm-required-fields";
     const save = (list) => {
       setSetting("cardFields", list.map(({ field, label, icon, on, builtIn }) => ({ field, label, icon, on, builtIn: !!builtIn })));
@@ -1212,8 +1261,7 @@
       absentFields.clear();
       box.replaceWith(requiredFieldsBox());
     };
-    const d = SETTINGS.find((x) => x.key === (settings().sketchCards ? "missing" : "og_alert"));
-    box.append(d.type === "pick" ? pickRow(d) : switchRow(d));
+    box.append(pickRow(CARD_PICKS.find((d) => d.k === "alert")));
     const list = allCardFields();
     const chips = el("div", "", "display:flex;flex-wrap:wrap;gap:5px;padding:4px 0 2px 36px");
     list.forEach((m, i) => {
@@ -1425,13 +1473,18 @@
       for (const [title, all] of tab.groups) {
         const keys = all.filter(inPanel);
         if (!keys.length) continue;
-        if (title) body.append(el("div", title, `font-size:11px;font-weight:700;color:${C.muted};text-transform:uppercase;letter-spacing:.05em;margin:7px 0 4px`));
+        const reset = keys.includes("@picks") && presetReset();
+        if (title) {
+          const h = el("div", "", "display:flex;align-items:baseline;justify-content:space-between;margin:7px 0 4px");
+          h.append(el("span", title, `font-size:11px;font-weight:700;color:${C.muted};text-transform:uppercase;letter-spacing:.05em`), ...(reset ? [reset] : []));
+          body.append(h);
+        }
         for (const k of keys) {
           if (k === "@capacity") { body.append(capacityGroup()); continue; }
           if (k === "@order") { body.append(orderRow()); continue; }
+          if (k === "@picks") { body.append(...CARD_PICKS.map((d) => (d.k === "alert" ? requiredFieldsBox() : pickRow(d)))); continue; }
           const d = SETTINGS.find((x) => x.key === k);
-          if (!d) continue;
-          body.append(d.type === "choice" ? styleRow(d) : k === "missing" || k === "og_alert" ? requiredFieldsBox() : d.type === "pick" ? pickRow(d) : switchRow(d));
+          if (d) body.append(d.type === "choice" ? styleRow(d) : switchRow(d));
         }
       }
     };
@@ -2799,6 +2852,110 @@
   let wrapLater = [];         // { text, fill }: the wrapped notes of this pass, filled once their widths are read
   const isStill = (card) => !card.classList.contains("spm-pos") && getComputedStyle(card).position === "static";
   const holdPlace = (card) => { const look = cardLook.get(card); if (look ? look.still : isStill(card)) card.classList.add("spm-pos"); };
+  // ---- The set places on a card ------------------------------------------------------------
+  // The same for every mix of choices, so a card never looks thrown together:
+  //   above the title   #number, time in step and labels as text (Quiet and Metric rail)
+  //   under the title   the lines: blocked, description, enhancement, project, labels (Original); then the comment
+  //   footer            the avatar, then short text: points, checklist, time in step (Original), project icon, missing fields
+  //   footer, right     the circles, on a line of their own when they don't fit beside the text
+  //   last line         the board's own number and time (Original), beside the text while both fit
+  //   right column      the rail, on every card as soon as one thing is set to it
+  // Worked out once for all cards, from the choices and not from what one story has, so a circle or a
+  // number is in the same place on each card
+  const FACT_WIDTH = { points: 56, check: 72, step: 54, alert: 48, project: 24 };   // px, with the gap after it
+  const RAIL_WIDTH = 52, CIRCLE_WIDTH = 40;
+  let cardPlan = { circles: [], rail: [], facts: [], plain: true };
+  // Whether a card has anything for the rail: with nothing in it on the whole board there's no empty column
+  const railHas = ({ card, num }) => {
+    const info = cardInfo[num], rail = (k) => shown(k) === "rail";
+    return !!info && (rail("points") || rail("note") || rail("step") || (rail("blocked") && isBlocked(info)) || (rail("alert") && missingList(num, info).length > 0) ||
+      (rail("project") && !!(info.projectText || "").trim()) || (rail("labels") && !!card.querySelector(".sn-card-component-label")) || (rail("check") && !!checklistState(card, info)));
+  };
+  const planCards = (cards) => {
+    const width = cards.find((c) => c.card.clientWidth)?.card.clientWidth || 280;
+    const own = !settings().sketchCards, are = (how) => CX_ORDER.filter((k) => shown(k) === how);
+    const circles = are("circle"), rail = cards.some(railHas) ? are("rail") : [];
+    const facts = [...["points", "check", "step", "alert"].filter((k) => shown(k) === "text" && (own || k !== "step")), ...(shown("project") === "icon" ? ["project"] : [])];
+    const room = width - 24 - 32 - (rail.length ? RAIL_WIDTH : 0), text = facts.reduce((w, k) => w + FACT_WIDTH[k], 0), rings = circles.length * CIRCLE_WIDTH;
+    // Original's checklist as text is the board's own count, left where it is while nothing else is in the footer
+    const alone = own && facts.join() === "check" && !circles.length && !rail.length;
+    return { circles, rail, facts: alone ? [] : facts,
+      ownCheck: own && !alone,   // the board's count goes: it's drawn in its place here, or not wanted
+      below: circles.length > 0 && (facts.length > 0 || !own) && text + rings > room,
+      wraps: own && text > room,
+      numberBelow: own && !alone && (circles.length > 0 || text + 84 > room),
+      plain: own && alone && ["note", "labels"].every((k) => shown(k) === "off") };
+  };
+  // Original: the short text in the footer, after the avatar. Where the footer isn't found, before the number
+  const factsRow = (card, leaf, num, info) => {
+    const li = card.matches("li.vtb-card"), meta = li && card.querySelector(".vtb-card-component-meta-wrapper");
+    const all = card.querySelectorAll(".spm-card-tools"), facts = cardPlan.facts;
+    if ((settings().sketchCards && li) || !facts.length) { all.forEach((n) => n.remove()); return; }   // (the sketch layout has its own footer)
+    let tools = all[0] || null;
+    for (let k = 1; k < all.length; k++) all[k].remove();
+    if (!tools || tools.dataset.num !== num || tools.dataset.inst !== INSTANCE || tools.dataset.facts !== facts.join()) {
+      tools?.remove();
+      tools = mk(document, "span", "", `display:inline-flex;align-items:center;vertical-align:middle;${meta ? "" : "gap:.3em;margin-right:.45em"}`);
+      tools.className = "spm-ui spm-card-tools";
+      tools.dataset.num = num;
+      tools.dataset.inst = INSTANCE;
+      tools.dataset.facts = facts.join();
+      boardPart(tools);
+      const make = {
+        points: () => {
+          const pill = mk(document, "span", "", "position:relative;overflow:hidden;display:inline-block;min-width:3.8em;" +
+            "text-align:center;border:1px solid color-mix(in srgb, currentColor 45%, transparent);border-radius:1em;" +
+            "padding:0 .6em .15em;font-size:13px;line-height:1.35;color:inherit;background:transparent;cursor:text;white-space:nowrap");
+          pill.className = "spm-pts";
+          pill.title = "Story points: double-click to edit";
+          pill.addEventListener("dblclick", (e) => { e.preventDefault(); editPoints(num, pill); });
+          return pill;
+        },
+        check: () => checkText(card, leaf, num),
+        step: () => {
+          const step = mk(document, "span");
+          step.className = "spm-sk-step";
+          hoverTip(step, () => step._spmTip && showListTip(step, step._spmTip.head, step._spmTip.lines));
+          return step;
+        },
+        alert: () => Object.assign(mk(document, "span", "", "display:inline-flex;gap:.15em"), { className: "spm-miss" })
+      };
+      tools.append(...facts.filter((k) => make[k]).map((k) => make[k]()));
+    }
+    if (meta) {
+      const av = meta.querySelector(":scope > .vtb-card-assignees-meta");
+      if (tools.parentElement !== meta || tools.previousElementSibling !== av) av ? av.after(tools) : meta.prepend(tools);
+    } else if (tools.nextElementSibling !== leaf) leaf.before(tools);
+    const pill = tools.querySelector(".spm-pts"), step = tools.querySelector(".spm-sk-step"), check = tools.querySelector(".spm-ck-text");
+    if (pill && pill.dataset.busy !== "1") setPill(pill, info.points);
+    if (step) fillStep(step, stepFacts(info));
+    if (check) fillCheckText(card, check, checklistState(card, info));
+    renderMissing(tools.querySelector(".spm-miss"), num, info);
+    if (facts.includes("project")) projIcon(card, info, num);
+    tools.style.display = [...tools.children].some((n) => n.childNodes.length || n.matches("input")) ? "inline-flex" : "none";
+  };
+  // The checklist as the board writes it, "1 of 5" after a ticked box; a click opens it on the card
+  const checkText = (card, leaf, num) => {
+    const el = mk(document, "span");
+    el.className = "spm-ck-text";
+    el.setAttribute("role", "button");
+    hoverTip(el, () => { if (!card.querySelector(".spm-sk-ckdrawer")) el._spmTip && showListTip(el, el._spmTip.head, el._spmTip.lines); });
+    const toggle = (e) => { e.preventDefault(); hideNoteTip(); toggleDrawer(card, leaf, num); };
+    el.addEventListener("click", toggle);
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") toggle(e); });
+    return el;
+  };
+  const fillCheckText = (card, el, ck) => {
+    const key = ck ? `${ck.done}|${ck.total}|${ck.list.map((i) => (i.done ? "1" : "0") + i.name).join("\u0001")}` : "";
+    if (el.dataset.key !== key) {
+      el.dataset.key = key;
+      el.replaceChildren(...(ck ? [checkedIcon(), mk(document, "span", `${ck.done} of ${ck.total}`)] : []));
+      el._spmTip = ck ? checklistTip(ck.list, ck.done, ck.total) : null;
+      if (ck) el.setAttribute("aria-label", `${el._spmTip.head}. Opens the checklist`); else el.removeAttribute("aria-label");
+    }
+    const open = String(!!card.querySelector(".spm-sk-ckdrawer"));
+    if (el.getAttribute("aria-expanded") !== open) el.setAttribute("aria-expanded", open);
+  };
   const boardCards = () => {
     if (!CFG.boardCards || !document.body || !isBoardFrame()) return;
     ensureStyles();
@@ -2821,6 +2978,7 @@
     else if (Date.now() - cardFetchAt > 20000 && cards.length) fetchCardInfo([...new Set(cards.map((c) => c.num))]);
     passColumns = null;
     cardMiddles = new Map(settings().quietCards ? cards.map((c) => [c.card, middleOf(c.card)]) : []);
+    cardPlan = planCards(cards);
     // What is measured is read for all cards before anything is drawn: a read after each card's changes
     // makes the browser work the page out again for every card
     const lines = ["enh", "desc", "project", "blocked"].some((k) => shown(k) === "text");
@@ -2829,43 +2987,7 @@
     for (const { num, leaf, card } of cards) {
       const info = cardInfo[num];
       if (!info) continue;
-      // The badge always sits right before the number. Look for it there (not by searching the
-      // card), and remove any extra copies next to the number.
-      const siblings = leaf.parentElement ? [...leaf.parentElement.children].filter((n) => n.classList.contains("spm-card-tools")) : [];
-      let tools = leaf.previousElementSibling && leaf.previousElementSibling.classList.contains("spm-card-tools")
-        ? leaf.previousElementSibling : null;
-      for (const extra of siblings) if (extra !== tools) extra.remove();
-      if (settings().sketchCards && card.matches("li.vtb-card")) { tools?.remove(); tools = null; }   // the number's row is hidden there
-      else if (!tools || tools.dataset.num !== num || tools.dataset.inst !== INSTANCE) {
-        tools?.remove();
-        tools = mk(document, "span", "", "display:inline-flex;align-items:center;gap:.3em;margin-right:.45em;vertical-align:middle");
-        tools.className = "spm-ui spm-card-tools";
-        tools.dataset.num = num;
-        tools.dataset.inst = INSTANCE;
-        boardPart(tools);
-        const pill = mk(document, "span", "", "position:relative;overflow:hidden;display:inline-block;min-width:3.8em;" +
-          "text-align:center;border:1px solid color-mix(in srgb, currentColor 45%, transparent);border-radius:1em;" +
-          "padding:0 .6em .15em;font-size:13px;line-height:1.35;color:inherit;background:transparent;cursor:text;white-space:nowrap");
-        pill.className = "spm-pts";
-        pill.title = "Story points: double-click to edit";
-        pill.addEventListener("dblclick", (e) => { e.preventDefault(); editPoints(num, pill); });
-        const miss = mk(document, "span", "", "display:inline-flex;gap:.15em");
-        miss.className = "spm-miss";
-        const step = mk(document, "span");
-        step.className = "spm-sk-step";
-        hoverTip(step, () => step._spmTip && showListTip(step, step._spmTip.head, step._spmTip.lines));
-        tools.append(miss, step, pill);
-        leaf.before(tools);
-      }
-      if (tools) renderMissing(tools.querySelector(".spm-miss"), num, info);
-      const pill = tools && tools.querySelector(".spm-pts");
-      if (pill) {
-        pill.style.display = shown("points") === "text" ? "" : "none";
-        const step = tools.querySelector(".spm-sk-step");
-        fillStep(step, shown("step") === "text" ? stepFacts(info) : NO_STEP);
-        tools.style.display = shown("points") === "text" || step.firstChild || tools.querySelector(".spm-miss").childElementCount ? "inline-flex" : "none";
-        if (pill.isConnected && pill.dataset.busy !== "1") setPill(pill, info.points);
-      }
+      factsRow(card, leaf, num, info);
       const go = rolloverButton(card, num, leaf);
       if (go) {   // only while the mode is on, and not on finished stories
         const show = isOn() && settings().rollover && !CFG.noRolloverStates.test(info.stateLabel || "") && !isCopyCard(card);
@@ -2887,16 +3009,16 @@
     });
     wrapLater.forEach(({ fill }, i) => fill(caps[i]));
     wrapLater = [];
-    const notesOn = settings().sketchCards || shown("note") !== "off", listsOn = settings().sketchCards ? settings().checklists !== false : shown("check") !== "off";
-    if (settings().quietCards || shown("step") !== "off") fetchStateDates([...new Set(cards.map((c) => (cardInfo[c.num] || {}).id).filter(Boolean))]);
+    const notesOn = shown("note") !== "off", listsOn = shown("check") !== "off" && !cardPlan.plain;
+    if (shown("step") !== "off") fetchStateDates([...new Set(cards.map((c) => (cardInfo[c.num] || {}).id).filter(Boolean))]);
     if (shown("desc") !== "off") fetchCardDescs(cards.map((c) => cardInfo[c.num]).filter(Boolean));
     if (notesOn || listsOn) {
       const ids = [...new Set(cards.map((c) => (cardInfo[c.num] || {}).id).filter(Boolean))];
       const missing = ids.filter((id) => !noteInfo[id]);
       if (notesOn && missing.length) fetchNotes(missing);
       else if (notesOn && Date.now() - notesAt > 60000) fetchNotes(ids);
-      if (settings().quietCards || (notesOn && !settings().sketchCards)) fetchNoteTexts(ids);
-            const withList = !listsOn ? [] : [...new Set(cards.filter((c) => c.card.querySelector(".vtb-checklist-compact, .sn-card-component_checklist"))
+      if (settings().quietCards || !settings().sketchCards) fetchNoteTexts(ids);
+      const withList = !listsOn ? [] : [...new Set(cards.filter((c) => c.card.querySelector(".vtb-checklist-compact, .sn-card-component_checklist"))
         .map((c) => (cardInfo[c.num] || {}).id).filter(Boolean))];
       const unread = withList.filter((id) => !checkInfo[id]);
       if (unread.length) fetchChecklists(unread);
@@ -2916,7 +3038,7 @@
     : cardFields().filter((m) => (info.empty || []).includes(m.field) && !isDismissed(num, m.field)));
   const renderMissing = (miss, num, info) => {
     if (!miss) return;
-    const list = shown("alert") === "text" ? missingList(num, info) : [];
+    const list = missingList(num, info);
     const key = list.map((m) => m.field).join(",");
     if (miss.dataset.key === key) return;
     miss.dataset.key = key;
@@ -3539,13 +3661,13 @@
     const table = /^\w+$/.test(info.projectTable || "") ? info.projectTable : "pm_project";
     W.open(`/nav_to.do?uri=${encodeURIComponent(`${table}.do?sys_id=${info.projectId}`)}`, "_blank", "noopener");
   };
-  const projIcon = (card, info, quiet, num) => {
+  const projIcon = (card, info, num) => {
     const all = card.querySelectorAll(".spm-sk-projicon");
     for (let k = 1; k < all.length; k++) all[k].remove();
     let el = all[0] || null;
-    const rail = card.classList.contains("spm-rail-on") && card.querySelector(":scope > .spm-rail .spm-rail-miss");
-    const foot = card.querySelector(".spm-sk-foot");
-    const proj = quiet && (rail || foot) && settings().projectOnCards ? (info.projectText || "").trim() : "";
+    const rail = shown("project") === "rail" && card.querySelector(":scope > .spm-rail .spm-rail-miss");
+    const foot = shown("project") === "icon" && card.querySelector(".spm-sk-foot, .spm-card-tools");
+    const proj = rail || foot ? (info.projectText || "").trim() : "";
     if (!proj) { el?.remove(); return; }
     if (!el || el.dataset.inst !== INSTANCE) {
       el?.remove();
@@ -3566,7 +3688,7 @@
     }
     if (rail) { if (el.parentElement !== rail || el.nextElementSibling) rail.append(el); }
     else {
-      const before = foot.querySelector(":scope > .spm-sk-misstext");
+      const before = foot.querySelector(":scope > :is(.spm-sk-misstext, .spm-miss)");
       if (el.parentElement !== foot || el.nextElementSibling !== before) before ? before.before(el) : foot.append(el);
     }
     const number = info.project && info.project !== proj ? info.project : "";
@@ -3657,7 +3779,7 @@
     const [statusEl, stepEl] = box.children;
     if (statusEl.textContent !== (showState ? state : "")) statusEl.textContent = showState ? state : "";
     statusEl.style.display = showState ? "" : "none";
-    fillStep(stepEl, stepFacts(info));
+    fillStep(stepEl, shown("step") === "text" ? stepFacts(info) : NO_STEP);
   };
 
   // ---- The board's card view (its "default view", opened by a card click) ---------------------
@@ -4412,14 +4534,14 @@
     if (!box) { box = mk(document, "div"); box.className = "spm-ui spm-uv-panels"; box.dataset.num = num; stopCardEvents(box);
       for (const ev of ["keydown", "keyup", "keypress"]) box.addEventListener(ev, (e) => e.stopPropagation()); }
     if (box.previousElementSibling !== side) side.after(box);
-    if (!(info.id in checkInfo) && settings().checklists !== false) fetchChecklists([info.id]);
+    if (!(info.id in checkInfo) && inStory("check")) fetchChecklists([info.id]);
     fetchAttachments(info.id);
     const items = checkInfo[info.id] || [], att = attInfo[info.id];
     const card = [...document.querySelectorAll("li.vtb-card")].find((c) => (c.querySelector("a.sn-card-component-detail, a.open-record-button") || {}).textContent?.trim() === num);
     const labels = card ? [...card.querySelectorAll(".sn-card-component_labels .sn-card-component-label")].map((e) => ({
       name: (e.getAttribute("aria-label") || e.getAttribute("data-original-title") || e.getAttribute("title") || "").trim(), bg: e.style.backgroundColor || getComputedStyle(e).backgroundColor })).filter((l) => l.name) : [];
     const native = modal.classList.contains("spm-uv-native");
-    const key = [items.map((i) => `${i.id}:${i.done ? 1 : 0}${checkSaving.has(i.id) ? "s" : ""}:${i.name}`).join(","), checkLists[info.id] || "", settings().checklists, labels.map((l) => l.name).join(","),
+    const key = [items.map((i) => `${i.id}:${i.done ? 1 : 0}${checkSaving.has(i.id) ? "s" : ""}:${i.name}`).join(","), checkLists[info.id] || "", inStory("check"), labels.map((l) => l.name).join(","),
       nativeLabels(modal).map((l) => `${l.name}${l.active ? 1 : 0}`).join(","),
       Array.isArray(att) ? att.map((a) => a.id).join(",") : att && (att.error || "loading"), native].join("|");
     const at = box.contains(document.activeElement) && document.activeElement.tagName === "INPUT" ? document.activeElement : null;
@@ -4433,7 +4555,7 @@
     const link = (text, fn) => { const a = mk(document, "button", text); a.type = "button"; a.className = "spm-uv-link"; a.addEventListener("click", (e) => { e.preventDefault(); fn(); }); return a; };
     const parts = [];
     // Checklist
-    if (settings().checklists !== false) {
+    if (inStory("check")) {
       const list = mk(document, "div"); list.className = "spm-uv-cklist";
       for (const it of items) {
         const row = mk(document, "label"); row.className = "spm-sk-ckrow" + (it.done ? " spm-sk-ckdone" : "");
@@ -4532,7 +4654,7 @@
     const more = mk(document, "div"); more.className = "spm-uv-native-bar";
     more.append(mk(document, "span", native ? "The board's panel is open below." : "In the board's panel:"));
     const redraw = () => { box.dataset.key = ""; drawPanels(side, modal, num, info); };   // at once, so the links match what's shown
-    if (native) more.append(link("Back to details", () => { modal.classList.remove("spm-uv-native"); if (settings().checklists !== false) fetchChecklists([info.id]); redraw(); }));
+    if (native) more.append(link("Back to details", () => { modal.classList.remove("spm-uv-native"); if (inStory("check")) fetchChecklists([info.id]); redraw(); }));
     else for (const [view, text] of [["assignees", "People"], ["labels", "Edit labels"], ["attachments", "Attachments"], ["checklist", "Reorder checklist"]])
       if (modal.querySelector(`#${view}-view`)) more.append(link(text, () => { nativeView(modal, view); redraw(); }));
     parts.push(more);
@@ -5128,15 +5250,15 @@
       if (facts.previousElementSibling !== header) header.after(facts);
       const st = stepFacts(info);
       const pv = parseFloat(info.points), share = Number.isFinite(pv) && pv > 0 ? Math.round((pv / capacity()) * 100) : null;
-      const ckOn = settings().checklists !== false;
+      const ckOn = inStory("check");
       if (ckOn && !(info.id in checkInfo)) fetchChecklists([info.id]);
       // the board's own checklist panel is open: what is started or changed there shows here too
       else if (ckOn && Date.now() - checksAt > 4000 && modal.querySelector(".aside-checklist")?.getClientRects().length) fetchChecklists([info.id]);
       const items = checkInfo[info.id] || [], ckDone = items.filter((i) => i.done).length;
       const ckKey = info.id in checkInfo ? items.map((i) => `${i.done ? 1 : 0}${i.name}`).join("\u0001") : "?";
-      const proj = settings().projectOnCards ? (info.projectText || "").trim() : "";
+      const proj = inStory("project") ? (info.projectText || "").trim() : "";
       const nk = noteInfo[info.id] ? `${noteInfo[info.id].count}/${noteInfo[info.id].last}/${(noteTexts[info.id] || {}).by || ""}` : "";
-      const key = [settings().cvDetails, info.stateLabel, st.text, st.due, info.points, share, info.assigneeName, info.sprint, info.sprintLabel, ckKey, proj, settings().checklists, nk, info.created].join("|");
+      const key = [settings().cvDetails, info.stateLabel, st.text, st.due, info.points, share, info.assigneeName, info.sprint, info.sprintLabel, ckKey, proj, ckOn, nk, info.created].join("|");
       if (facts.dataset.key !== key && !facts.querySelector(".spm-uv-editor")) {   // never redraw under an open editor
         facts.dataset.key = key;
         const fact = (label, ...value) => { const f = mk(document, "div"); f.className = "spm-cv-fact";
@@ -5152,7 +5274,7 @@
           if (st.tip) { hoverTip(stepEl, () => showListTip(stepEl, st.tip.head, st.tip.lines)); stepEl.setAttribute("aria-label", `${st.tip.head}, ${st.tip.lines.join(", ")}`); }
         }
         parts.push(fact("State", stateEl, ...(st.text ? [stepEl] : [])));
-        if (settings().points) {
+        if (inStory("points")) {
           const pts = mk(document, "span"); pts.className = "spm-cv-pts"; pts.dataset.noBar = "1"; pts.tabIndex = 0;
           pts.setAttribute("aria-label", `Points: ${info.points || "none"}. Double-click or press Enter to edit`);
           setPill(pts, info.points);
@@ -5302,7 +5424,7 @@
     const relCount = rel && (rel.rows || rel.none) ? String((rel.total || 0) + listCount) : "";
     // The board's other styles don't count the notes, and a note just posted isn't counted yet: read this story's
     const before = Number(tabs.dataset.notes), same = tabs.dataset.num === num;
-    if (info && (!noteInfo[info.id] ? !settings().sketchCards : same && tabs.dataset.loaded && notes > before)) fetchNotes([info.id]);
+    if (info && (!noteInfo[info.id] ? !settings().sketchCards || shown("note") === "off" : same && tabs.dataset.loaded && notes > before)) fetchNotes([info.id]);
     Object.assign(tabs.dataset, { num, notes: String(notes), loaded: entries.length ? "1" : "" });
     const dots = { story: storyDot(info), notes: notesDot(info, noteEntries) };
     const key = `${tab}|${notes}|${changes}|${relCount}|${!!desc}|${JSON.stringify(dots)}`;
@@ -5342,7 +5464,18 @@
     }
     return svg;
   };
-  const CK_OPENER = ".spm-sk-prog, .spm-cx[data-k='check']";   // the checklist bar, or its circle
+  // The board's own ticked box
+  const checkedIcon = () => {
+    const svg = document.createElementNS(NS_SVG, "svg");
+    svg.setAttribute("width", "12"); svg.setAttribute("height", "12"); svg.setAttribute("viewBox", "0 0 14 14"); svg.setAttribute("aria-hidden", "true");
+    for (const d of ["M12.5 6.5v6h-11v-11h8", "M4 6.5l2.5 2.5 6-7"]) {
+      const p = document.createElementNS(NS_SVG, "path"); p.setAttribute("d", d);
+      for (const [k, v] of [["fill", "none"], ["stroke", "currentColor"], ["stroke-width", "1.5"], ["stroke-linecap", "round"], ["stroke-linejoin", "round"]]) p.setAttribute(k, v);
+      svg.append(p);
+    }
+    return svg;
+  };
+  const CK_OPENER = ".spm-sk-prog, .spm-ck-text, .spm-cx[data-k='check']";   // the checklist bar, its text, or its circle
   const toggleDrawer = (card, leaf, num) => {
     const open = card.querySelector(".spm-sk-ckdrawer");
     if (open) { open.remove(); const opener = card.querySelector(CK_OPENER); opener?.setAttribute("aria-expanded", "false"); opener?.focus(); return; }
@@ -5424,11 +5557,12 @@
   // points as one pill, work-note count, days since the last work note, E/T/P on the right ·
   // the story's share of the sprint capacity as a meter on the card's left edge · ⇥ as a corner.
   // The board's own parts are hidden with a stylesheet, never moved, so Angular keeps working.
-  const SK_NODES = ".spm-sk-num, .spm-sk-check, .spm-sk-foot, .spm-sk-meter, .spm-sk-tabs, .spm-sk-top, .spm-rail, .spm-sk-notebox, .spm-sk-noterow, .spm-sk-projicon, .spm-sk-ckdrawer";
+  const SK_NODES = ".spm-sk-num, .spm-sk-check, .spm-sk-foot, .spm-sk-meter, .spm-sk-tabs, .spm-sk-top, .spm-sk-noterow";
   const unsketch = (card) => {
     if (!card.classList.contains("spm-sketch")) return;
-    card.classList.remove("spm-sketch", "spm-sk-avatar", "spm-sk-tabbed", "spm-quiet", "spm-metric", "spm-rail-on");
-    card.querySelectorAll(SK_NODES).forEach((n) => n.remove());
+    card.classList.remove("spm-sketch", "spm-sk-avatar", "spm-sk-tabbed", "spm-quiet", ...CARD_MARKS);
+    card.style.removeProperty("--spm-rail-h");
+    card.querySelectorAll(`${SK_NODES}, ${CARD_PARTS}`).forEach((n) => n.remove());
     restoreTitleTooltip(card);
   };
   // Dark or white text, whichever reads better on a label's colour
@@ -5484,6 +5618,7 @@
   // the next, so a change (a note written, an item ticked) is seen moving
   const drawRing = (cell, segs, dashed) => {
     const svg = cell.querySelector(".spm-cx-ring");
+    if (!svg) return;   // in the rail there's no ring
     while (svg.childElementCount > segs.length + 1) svg.lastChild.remove();
     while (svg.childElementCount < segs.length + 1) {
       const c = document.createElementNS(NS_SVG, "circle");
@@ -5530,39 +5665,39 @@
     return svg;
   };
   const CX_MIDDLES = { project: folderIcon, blocked: barIcon };
-  const circleRow = (card, leaf, num, picked) => {   // picked: only the circles chosen in ⚙ are built
-    const row = mk(document, "span");
-    row.className = "spm-cx-row";
-    const make = (k, act) => {
-      const cell = mk(document, "span"), svg = document.createElementNS(NS_SVG, "svg"), mid = mk(document, "span");
-      cell.className = "spm-cx"; cell.dataset.k = k; cell.hidden = true;
+  // One circle, or the same thing as a small icon and number in the rail
+  const makeCell = (card, leaf, num, k, inRail) => {
+    const cell = mk(document, "span"), mid = mk(document, "span");
+    cell.className = inRail ? "spm-cx spm-rc" : "spm-cx"; cell.dataset.k = k; cell.hidden = true;
+    mid.className = "spm-cx-mid";
+    if (CX_ICONS[k]) cell.append(cxIcon(k));
+    if (!inRail) {
+      const svg = document.createElementNS(NS_SVG, "svg");
       svg.setAttribute("class", "spm-cx-ring"); svg.setAttribute("viewBox", "0 0 36 36"); svg.setAttribute("aria-hidden", "true");
-      mid.className = "spm-cx-mid";
-      cell.append(...(CX_ICONS[k] ? [cxIcon(k)] : []), svg, mid);
-      boardPart(cell);
-      if (k === "points") {   // as the points elsewhere: a double-click edits them
-        mid.classList.add("spm-pts"); mid.dataset.noBar = "1";
-        mid.addEventListener("dblclick", (e) => { e.preventDefault(); editPoints(num, mid); });
-        return cell;
-      }
-      cell.setAttribute("role", k === "project" ? "link" : "button");
-      hoverTip(cell, () => (k === "project" ? showProjectTip(cell, num) : k === "note" && cell.dataset.read === "1" ? showNoteTip(cell, num)
-        : cell._spmTip && showListTip(cell, cell._spmTip.head, cell._spmTip.lines)));
-      const go = (e) => { e.preventDefault(); hideNoteTip(); act(); };
-      cell.addEventListener("click", go);
-      cell.addEventListener("keydown", (e) => { if (e.target === cell && (e.key === "Enter" || e.key === " ")) go(e); });
+      cell.append(svg);
+    }
+    cell.append(mid);
+    boardPart(cell);
+    if (k === "points") {   // as the points elsewhere: a double-click edits them
+      mid.classList.add("spm-pts"); mid.dataset.noBar = "1";
+      mid.addEventListener("dblclick", (e) => { e.preventDefault(); editPoints(num, mid); });
       return cell;
-    };
+    }
     const story = () => openStoryView(card, leaf);
-    const acts = { blocked: story, alert: story, labels: story, step: story, project: () => openProject(num), check: () => toggleDrawer(card, leaf, num),
-      note: () => { const box = card.querySelector(".spm-sk-notebox"); if (box) openComposer(box, num); } };
-    row.append(...picked.map((k) => make(k, acts[k])));
-    return row;
+    const act = { project: () => openProject(num), check: () => toggleDrawer(card, leaf, num),
+      note: () => { const box = card.querySelector(".spm-sk-notebox"); if (box) openComposer(box, num); } }[k] || story;
+    cell.setAttribute("role", k === "project" ? "link" : "button");
+    hoverTip(cell, () => (k === "project" ? showProjectTip(cell, num) : k === "note" && cell.dataset.read === "1" ? showNoteTip(cell, num)
+      : cell._spmTip && showListTip(cell, cell._spmTip.head, cell._spmTip.lines)));
+    const go = (e) => { e.preventDefault(); hideNoteTip(); act(); };
+    cell.addEventListener("click", go);
+    cell.addEventListener("keydown", (e) => { if (e.target === cell && (e.key === "Enter" || e.key === " ")) go(e); });
+    return cell;
   };
   // What each circle shows for one story: { segs, mid, tone, dashed, label, tip } or null for none
   const circleFacts = {
     blocked: (num, info) => {
-      if (shown("blocked") !== "circle" || !isBlocked(info)) return null;
+      if (!inCell("blocked") || !isBlocked(info)) return null;
       const why = info.blockedReason || "No reason given";
       return { segs: [{ at: 0, len: 100, tone: "crit" }], tone: "crit", label: `Blocked: ${why}. Opens the story`, tip: { head: "Blocked", lines: [why] } };
     },
@@ -5576,7 +5711,7 @@
         tip: { head: `${missing.length} of ${asked.length} missing`, lines: asked.map((m) => `${gone.has(m.field) ? "✕" : "✓"} ${m.label}`) } };
     },
     labels: (num, info, ck, card) => {
-      const { labels, more } = shown("labels") === "circle" ? cardLabels(card) : { labels: [] };
+      const { labels, more } = inCell("labels") ? cardLabels(card) : { labels: [] };
       if (!labels.length) return null;
       const count = labels.length + (parseInt((/\d+/.exec(more) || [])[0], 10) || 0), gap = labels.length > 1 ? 4 : 0, part = 100 / labels.length;
       const names = labels.map((l) => l.name).filter(Boolean);
@@ -5590,14 +5725,14 @@
       return { segs: tone ? [{ at: 0, len: 100, tone }] : [], label: `Project: ${name}${s ? `, status ${s}` : ""}` };
     },
     check: (num, info, ck) => {
-      if (!ck || shown("check") !== "circle") return null;
+      if (!ck || !inCell("check")) return null;
       const short = `${ck.done}/${ck.total}`, tip = checklistTip(ck.list, ck.done, ck.total);
       return { segs: ck.done ? [{ at: 0, len: (100 * ck.done) / ck.total, tone: "ok" }] : [], mid: ck.all ? "✓" : short.length > 4 ? `${Math.round((100 * ck.done) / ck.total)}%` : short,
         tone: ck.all ? "ok" : "", label: `${tip.head}. Opens the checklist`, tip };
     },
     // Fills up to CFG.nudgeNoteDays. Not there while it's being read, or when it can't be
     step: (num, info) => {
-      const f = shown("step") === "circle" ? stepFacts(info) : NO_STEP;
+      const f = inCell("step") ? stepFacts(info) : NO_STEP;
       if (f.kind !== "step") return null;
       const len = f.closed ? 0 : Math.min(100, (100 * f.days) / CFG.nudgeNoteDays), warn = f.due && settings().ageColors !== false;
       return { segs: len ? [{ at: 0, len, tone: warn ? "warn" : "plain" }] : [], mid: f.text, tone: warn ? "warn" : "", label: `${f.tip.head}. Opens the story`, tip: f.tip };
@@ -5605,7 +5740,7 @@
     // Full right after a note, empty at CFG.nudgeNoteDays: writing one is what fills it again
     note: (num, info) => {
       const ni = noteInfo[info.id];
-      if (shown("note") !== "circle" || !ni) return null;
+      if (!inCell("note") || !ni) return null;
       const days = ni.count ? daysSince(ni.last) : null, t = noteTexts[info.id], me = myName();
       const ago = days === null ? "" : days === 0 ? "today" : `${days} day${days === 1 ? "" : "s"} ago`;
       // Only the latest note is read on the board: a tag with a newer note after it shows in the story view
@@ -5624,8 +5759,8 @@
       return { segs: share && settings().sizeBar ? [{ at: 0, len: Math.min(100, Math.max(share, 3)), tone: share > 25 ? "crit" : share > 10 ? "warn" : "plain" }] : [], dashed: !Number.isFinite(p) };
     }
   };
-  const fillCircles = (card, num, info, ckState) => {
-    for (const cell of card.querySelectorAll(".spm-cx")) {
+  const fillCells = (box, card, num, info, ckState) => {
+    for (const cell of box.querySelectorAll(".spm-cx")) {
       const k = cell.dataset.k, f = circleFacts[k](num, info, ckState, card);
       if (cell.hidden !== !f) cell.hidden = !f;
       if (!f) continue;
@@ -5655,43 +5790,133 @@
     const named = !!(items && items.length === total && items.filter((i) => i.done).length === done);
     return { done, total, named, all: done === total, list: named ? items : Array.from({ length: total }, (_, i) => ({ name: "", done: i < done })) };
   };
-  // Original: the board's own card as it is, with the extras picked in ⚙. The lines under the title and
-  // the badge before the number are drawn with the other styles' own; here the circles and the comment
+  // The parts both layouts share: the circles in the footer, the rail at the right, the checklist opened
+  // on the card, and the box that a comment is written in
+  const CARD_PARTS = ".spm-cx-row, .spm-rail, .spm-sk-notebox, .spm-sk-ckdrawer, .spm-sk-projicon";
+  const CARD_MARKS = ["spm-note-cell", "spm-own-check", "spm-own-labels", "spm-cx-on", "spm-cx-below", "spm-num-below", "spm-facts-wrap", "spm-rail-on"];
+  const markCard = (card) => {
+    const marks = { "spm-note-cell": inCell("note"), "spm-own-check": cardPlan.ownCheck, "spm-own-labels": shown("labels") !== "off", "spm-cx-on": cardPlan.circles.length > 0,
+      "spm-cx-below": cardPlan.below, "spm-num-below": cardPlan.numberBelow, "spm-facts-wrap": cardPlan.wraps, "spm-rail-on": cardPlan.rail.length > 0 };
+    for (const [name, on] of Object.entries(marks)) if (card.classList.contains(name) !== on) card.classList.toggle(name, on);
+  };
+  const circleRow = (card, leaf, num, info, meta, after, ck) => {
+    const picked = cardPlan.circles;
+    let row = card.querySelector(".spm-cx-row");
+    if (row && (!picked.length || row.dataset.num !== num || row.dataset.inst !== INSTANCE || row.dataset.picked !== picked.join())) { row.remove(); row = null; }
+    if (!picked.length) return;
+    if (!row) {
+      row = mk(document, "span");
+      row.className = "spm-ui spm-cx-row"; row.dataset.num = num; row.dataset.inst = INSTANCE; row.dataset.picked = picked.join();
+      row.style.color = cardSurface().color;
+      row.append(...picked.map((k) => makeCell(card, leaf, num, k)));   // only the circles chosen in ⚙ are built
+    }
+    if (row.parentElement !== meta || row.previousElementSibling !== after) after ? after.after(row) : meta.prepend(row);
+    fillCells(row, card, num, info, ck);
+    row.hidden = !row.querySelector(".spm-cx:not([hidden])");
+  };
+  // The rail: what is set to it, one under the other. The points large, with the sprint-share bar under them
+  // (double-click the number to edit, as with the points pill); then the missing letters and the project's
+  // folder; then a small icon and number for each of the rest, in the circles' order
+  const railColumn = (card, leaf, num, info, ck) => {
+    let rail = card.querySelector(":scope > .spm-rail");
+    const picked = cardPlan.rail, small = picked.filter((k) => !["points", "alert", "project"].includes(k));
+    if (rail && (!picked.length || rail.dataset.num !== num || rail.dataset.inst !== INSTANCE || rail.dataset.picked !== picked.join())) { rail.remove(); rail = null; }
+    if (!picked.length) { if (card.style.getPropertyValue("--spm-rail-h")) card.style.removeProperty("--spm-rail-h"); return; }
+    if (!rail) {
+      holdPlace(card);
+      rail = mk(document, "div", "", "position:absolute;top:0;right:0;bottom:0;width:3.6em;display:flex;flex-direction:column;" +
+        "align-items:center;justify-content:center;gap:.3em;border-left:1px solid color-mix(in srgb, currentColor 14%, transparent)");
+      rail.className = "spm-ui spm-rail";
+      rail.dataset.num = num;
+      rail.dataset.inst = INSTANCE;
+      rail.dataset.picked = picked.join();
+      if (!settings().sketchCards) rail.style.color = cardSurface().color;
+      if (picked.includes("points")) {
+        const rp = mk(document, "span", "", "display:inline-flex;cursor:text;color:inherit;line-height:1");
+        rp.className = "spm-pts spm-rail-pts";
+        rp.dataset.noBar = "1";
+        boardPart(rp);
+        rp.addEventListener("dblclick", (e) => { e.preventDefault(); editPoints(num, rp); });
+        const bar = mk(document, "span", "", "position:relative;display:block;width:1.9em;height:.26em;border-radius:.13em;overflow:hidden;" +
+          "background:color-mix(in srgb, currentColor 14%, transparent)");
+        bar.className = "spm-rail-bar";
+        bar.append(mk(document, "span", "", "position:absolute;left:0;top:0;bottom:0"));
+        rail.append(rp, bar);
+      }
+      if (picked.includes("alert") || picked.includes("project")) {
+        // Missing fields as small letter tags (E, T, P), the names on hover
+        rail.append(Object.assign(mk(document, "span", "", "display:flex;flex-wrap:wrap;gap:.18em;justify-content:center;min-height:0"), { className: "spm-rail-miss" }));
+      }
+      if (small.length) {
+        const cells = mk(document, "span");
+        cells.className = "spm-rail-cells";
+        cells.append(...small.map((k) => makeCell(card, leaf, num, k, true)));
+        rail.append(cells);
+      }
+      card.appendChild(rail);
+    }
+    const rp = rail.querySelector(".spm-rail-pts");
+    if (rp && rp.dataset.busy !== "1") setPill(rp, info.points);
+    const pv = parseFloat(info.points), bar = rail.querySelector(".spm-rail-bar");
+    if (bar) {
+      const ok = settings().sizeBar && Number.isFinite(pv) && pv > 0, share = ok ? (pv / capacity()) * 100 : 0, c = shareColor(share);
+      bar.style.display = ok ? "" : "none";
+      bar.firstChild.style.width = `${Math.min(100, Math.max(share, 3))}%`;
+      bar.firstChild.style.background = c === "currentColor" ? "color-mix(in srgb, currentColor 55%, transparent)" : c;
+      rail.dataset.share = share.toFixed(1);
+    }
+    const rmiss = rail.querySelector(".spm-rail-miss");
+    if (rmiss) {
+      const list = shown("alert") === "rail" ? missingList(num, info) : [], key = list.map((m) => m.field).join(",");
+      if (rmiss.dataset.key !== key) {
+        rmiss.dataset.key = key;
+        const keep = rmiss.querySelector(".spm-sk-projicon");
+        rmiss.replaceChildren(...list.map((m) => Object.assign(mk(document, "span", m.icon,
+          `display:inline-flex;align-items:center;justify-content:center;min-width:1.25em;height:1.25em;padding:0 .2em;border-radius:.25em;` +
+          `background:${C.red};color:#fff;font:700 11px ${FONT};letter-spacing:.02em;cursor:help`), { title: `Missing ${m.label}` })));
+        if (keep) rmiss.append(keep);
+        rmiss.title = list.length ? `Missing ${list.map((m) => m.label).join(", ")}` : "";
+      }
+    }
+    if (picked.includes("project")) projIcon(card, info, num);
+    if (rmiss) rmiss.style.display = rmiss.children.length ? "flex" : "none";
+    const cells = rail.querySelector(".spm-rail-cells");
+    if (cells) {
+      fillCells(cells, card, num, info, ck);
+      cells.hidden = !cells.querySelector(".spm-cx:not([hidden])");
+    }
+    // The rail can't stretch the card by itself. With more in it than the points and the letters, or little else
+    // on the card, the card is made tall enough, and it starts under ⇥ while that is there
+    const tags = rmiss ? rmiss.children.length : 0, roll = isOn() && settings().rollover && (small.length > 0 || shown("note") !== "text");
+    rail.classList.toggle("spm-rail-under", roll);
+    rail.classList.toggle("spm-rail-low", !roll && !!rp && tags > 0 && isOn() && settings().rollover);   // a little lower, clear of ⇥
+    const height = small.length || roll ? `${12 + (roll ? 30 : 0) + (rp ? 44 : 0) + Math.ceil(tags / 3) * 20 + (cells ? cells.querySelectorAll(".spm-cx:not([hidden])").length * 20 : 0)}px` : "";
+    if (card.style.getPropertyValue("--spm-rail-h") !== height) height ? card.style.setProperty("--spm-rail-h", height) : card.style.removeProperty("--spm-rail-h");
+  };
+  // Original: the board's own card as it is, with the extras picked in ⚙
   const undress = (card) => {
     if (!card.classList.contains("spm-orig")) return;
-    card.classList.remove("spm-orig", "spm-note-circle", "spm-check-circle", "spm-own-labels");
-    card.querySelectorAll(".spm-lab-line, .spm-cx-row, .spm-sk-notebox, .spm-sk-ckdrawer").forEach((n) => n.remove());
+    card.classList.remove("spm-orig", ...CARD_MARKS);
+    card.style.removeProperty("--spm-rail-h");
+    card.querySelectorAll(`.spm-lab-line, .spm-card-tools, ${CARD_PARTS}`).forEach((n) => n.remove());
   };
   const dressCard = (card, leaf, num, info) => {
-    const picked = CX_ORDER.filter((k) => shown(k) === "circle"), circles = picked.length > 0, note = shown("note");
     const meta = card.matches("li.vtb-card") && card.querySelector(".vtb-card-component-meta-wrapper");
-    if (!meta || (!circles && note === "off" && shown("step") === "off" && shown("labels") === "off")) { undress(card); return; }
+    if (!meta || cardPlan.plain) { undress(card); return; }
     card.classList.add("spm-orig");
-    card.classList.toggle("spm-note-circle", note === "circle");
-    card.classList.toggle("spm-check-circle", shown("check") === "circle");
-    card.classList.toggle("spm-own-labels", shown("labels") !== "off");
+    markCard(card);
     labelLine(card);
-    if (note === "off") card.querySelector(".spm-sk-notebox")?.remove(); else noteRow(card, leaf, num, info, meta);
-    let row = card.querySelector(".spm-cx-row");
-    if (row && (!circles || row.dataset.num !== num || row.dataset.inst !== INSTANCE || row.dataset.picked !== picked.join())) { row.remove(); row = null; }
-    if (!circles) return;
-    if (!row) {
-      row = circleRow(card, leaf, num, picked);
-      row.classList.add("spm-ui"); row.dataset.num = num; row.dataset.inst = INSTANCE; row.dataset.picked = picked.join();
-      row.style.color = cardSurface().color;
-    }
-    const av = meta.querySelector(":scope > .vtb-card-assignees-meta");
-    if (row.parentElement !== meta || row.previousElementSibling !== av) av ? av.after(row) : meta.prepend(row);
-    const ck = shown("check") === "circle" ? checklistState(card, info) : null;
+    if (shown("note") === "off") card.querySelector(".spm-sk-notebox")?.remove(); else noteRow(card, leaf, num, info, meta);
+    const tools = meta.querySelector(":scope > .spm-card-tools"), ck = cardPlan.ownCheck && shown("check") !== "off" ? checklistState(card, info) : null;
+    circleRow(card, leaf, num, info, meta, tools || meta.querySelector(":scope > .vtb-card-assignees-meta"), ck);
+    railColumn(card, leaf, num, info, ck);
     if (ck) drawerFill(card, num, info, ck); else card.querySelector(".spm-sk-ckdrawer")?.remove();
-    fillCircles(card, num, info, ck);
-    row.hidden = !row.querySelector(".spm-cx:not([hidden])");
   };
   const sketchCard = (card, leaf, num, info) => {
     if (!card.matches("li.vtb-card")) return;
     card.classList.add("spm-sketch");
     card.classList.toggle("spm-quiet", !!settings().quietCards);
-    card.classList.toggle("spm-metric", !!settings().metricCards);
+    markCard(card);
     holdPlace(card);
 
     const quiet = !!settings().quietCards;
@@ -5741,7 +5966,7 @@
     // Labels as tabs hanging from the card's top edge, from the board's own label dots (their
     // colour and name). They're drawn inside the card, in room made at its top: the card's own
     // overflow is never changed, because the board relies on it to size the card (v3.14.0 broke that).
-    const { labels, more } = cardLabels(card);
+    const { labels, more } = shown("labels") === "text" ? cardLabels(card) : { labels: [] };
     const allTabs = card.querySelectorAll(".spm-sk-tabs");   // on the card or on the quiet top line
     for (let k = 1; k < allTabs.length; k++) allTabs[k].remove();
     let tabs = allTabs[0] || null;
@@ -5759,6 +5984,7 @@
       const key = JSON.stringify([labels, more]);
       if (tabs.dataset.key !== key) {
         tabs.dataset.key = key;
+        tabs.style.setProperty("--spm-tabs-w", `${labels.length * 40}px`);
         tabs.replaceChildren(...labels.map((l) => {
           const t = mk(document, "span", l.name, `flex:0 1 auto;min-width:1.4em;max-width:10em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;` +
             `padding:.08em .55em;font-size:11px;line-height:1.3;border:1px solid ${l.border || l.bg};border-top:0;` +
@@ -5776,10 +6002,10 @@
     // Checklist boxes, from the board's own "N of M" checklist text (no extra request)
     let ck = card.querySelector(".spm-sk-check");
     let ckState = null;   // for the quiet style's footer progress bar
-    const checklistsOn = settings().checklists !== false;
+    const checklistsOn = shown("check") !== "off", listAsText = shown("check") === "text";
     if (!checklistsOn) card.querySelector(".spm-sk-ckdrawer")?.remove();
     ckState = checklistsOn ? checklistState(card, info) : null;
-    if (!ckState) ck?.remove();
+    if (!ckState || !listAsText) ck?.remove();
     else {
       const { done, total, list, all, named } = ckState;
       if (!ck) {
@@ -5813,7 +6039,7 @@
     if (!meta) warnOnce("sk-footer", "Card footer (.vtb-card-component-meta-wrapper) not found; the sketch footer is left off");
     else {
       const av = meta.querySelector(":scope > .vtb-card-assignees-meta");
-      card.classList.toggle("spm-sk-avatar", !!(settings().points && av && av.querySelector(".avatar-container, .avatar")));
+      card.classList.toggle("spm-sk-avatar", !!(shown("points") !== "off" && av && av.querySelector(".avatar-container, .avatar")));
       const look = String(quiet);
       let foot = meta.querySelector(":scope > .spm-sk-foot");
       if (!foot || foot.dataset.num !== num || foot.dataset.inst !== INSTANCE || foot.dataset.look !== look) {
@@ -5898,13 +6124,13 @@
       if (want !== foot) av ? av.after(foot) : meta.prepend(foot);
       const pill = foot.querySelector(".spm-sk-pts");
       if (pill) {
-        pill.style.display = settings().points ? "inline-flex" : "none";
+        pill.style.display = shown("points") === "text" ? "inline-flex" : "none";
         if (pill.isConnected && pill.dataset.busy !== "1") setPill(pill, info.points);
       }
       renderMissing(foot.querySelector(".spm-sk-miss"), num, info);
       const prog = foot.querySelector(".spm-sk-prog"), missText = foot.querySelector(".spm-sk-misstext");
       if (prog) {
-        prog.dataset.on = ckState ? "1" : "";
+        prog.dataset.on = ckState && listAsText ? "1" : "";
         const open = !!card.querySelector(".spm-sk-ckdrawer"), key = ckState ? `${ckState.done}|${ckState.total}|${open}|${ckState.list.map((i) => (i.done ? "1" : "0") + i.name).join("\u0001")}` : "";
         if (ckState && prog.dataset.key !== key) {
           prog.dataset.key = key;
@@ -5917,10 +6143,10 @@
         }
       }
       const addCkEl = foot.querySelector(".spm-sk-addck");
-      if (addCkEl) addCkEl.dataset.on = checklistsOn && !ckState && !(checkInfo[info.id] && checkInfo[info.id].length) ? "1" : "";
+      if (addCkEl) addCkEl.dataset.on = listAsText && !ckState && !(checkInfo[info.id] && checkInfo[info.id].length) ? "1" : "";
       drawerFill(card, num, info, ckState);
       if (missText) {
-        const list = missingList(num, info);
+        const list = shown("alert") === "text" ? missingList(num, info) : [];
         missText.dataset.on = list.length ? "1" : "";
         const key = list.map((x) => x.field).join(",");
         if (missText.dataset.key !== key) {
@@ -5971,13 +6197,13 @@
 
     // Quiet / Metric rail: the latest work note as its own line (also the way to add one), and the
     // time in the current step on the top line, with the state when the column doesn't show it
-    if (quiet) { noteRow(card, leaf, num, info, meta); stepAge(card, num, info); }
+    if (quiet) { noteRow(card, leaf, num, info, shown("note") === "off" ? null : meta); stepAge(card, num, info); }
     else { card.querySelectorAll(".spm-sk-notebox, .spm-sk-noterow").forEach((n) => n.remove()); card.querySelector(".spm-sk-stepbox")?.remove(); }
 
     // Size meter on the left edge: the story's share of the sprint capacity
     let meter = card.querySelector(":scope > .spm-sk-meter");
     const p = parseFloat(info.points);
-    if (!settings().sizeBar || !Number.isFinite(p) || p <= 0) meter?.remove();
+    if (!settings().sizeBar || inCell("points") || !Number.isFinite(p) || p <= 0) meter?.remove();   // a circle and the rail show it themselves
     else {
       if (!meter) {
         meter = mk(document, "span", "", "position:absolute;left:0;top:0;bottom:0;width:.3em;overflow:hidden;pointer-events:none;" +
@@ -5993,61 +6219,10 @@
       meter.dataset.share = share.toFixed(1);
     }
 
-    // Metric rail: the points in their own column on the right, large, with the sprint-share bar
-    // under them. Double-click the number to edit, as with the points pill.
-    let rail = card.querySelector(":scope > .spm-rail");
-    card.classList.toggle("spm-rail-on", !!(settings().metricCards && settings().points));
-    if (!settings().metricCards || !settings().points) rail?.remove();
-    else {
-      if (!rail || rail.dataset.num !== num || rail.dataset.inst !== INSTANCE) {
-        rail?.remove();
-        rail = mk(document, "div", "", "position:absolute;top:0;right:0;bottom:0;width:3.6em;display:flex;flex-direction:column;" +
-          "align-items:center;justify-content:center;gap:.3em;border-left:1px solid color-mix(in srgb, currentColor 14%, transparent)");
-        rail.className = "spm-ui spm-rail";
-        rail.dataset.num = num;
-        rail.dataset.inst = INSTANCE;
-        const rp = mk(document, "span", "", "display:inline-flex;cursor:text;color:inherit;line-height:1");
-        rp.className = "spm-pts spm-rail-pts";
-        rp.dataset.noBar = "1";
-        boardPart(rp);
-        rp.addEventListener("dblclick", (e) => { e.preventDefault(); editPoints(num, rp); });
-        const bar = mk(document, "span", "", "position:relative;display:block;width:1.9em;height:.26em;border-radius:.13em;overflow:hidden;" +
-          "background:color-mix(in srgb, currentColor 14%, transparent)");
-        bar.className = "spm-rail-bar";
-        bar.append(mk(document, "span", "", "position:absolute;left:0;top:0;bottom:0"));
-        // Missing fields as small letter tags under the bar (E, T, P), the names on hover
-        const rmiss = mk(document, "span", "", "display:flex;gap:.18em;justify-content:center;min-height:0");
-        rmiss.className = "spm-rail-miss";
-        rail.append(rp, bar, rmiss);
-        card.appendChild(rail);
-      }
-      const rp = rail.querySelector(".spm-rail-pts");
-      if (rp && rp.isConnected && rp.dataset.busy !== "1") setPill(rp, info.points);
-      const pv = parseFloat(info.points), bar = rail.querySelector(".spm-rail-bar");
-      if (bar) {
-        const ok = settings().sizeBar && Number.isFinite(pv) && pv > 0, share = ok ? (pv / capacity()) * 100 : 0, c = shareColor(share);
-        bar.style.display = ok ? "" : "none";
-        bar.firstChild.style.width = `${Math.min(100, Math.max(share, 3))}%`;
-        bar.firstChild.style.background = c === "currentColor" ? "color-mix(in srgb, currentColor 55%, transparent)" : c;
-        rail.dataset.share = share.toFixed(1);
-      }
-      const rmiss = rail.querySelector(".spm-rail-miss");
-      if (rmiss) {
-        const list = missingList(num, info), key = list.map((m) => m.field).join(",");
-        if (rmiss.dataset.key !== key) {
-          rmiss.dataset.key = key;
-          const keep = rmiss.querySelector(".spm-sk-projicon");
-          rmiss.replaceChildren(...list.map((m) => Object.assign(mk(document, "span", m.icon,
-            `display:inline-flex;align-items:center;justify-content:center;min-width:1.25em;height:1.25em;padding:0 .2em;border-radius:.25em;` +
-            `background:${C.red};color:#fff;font:700 11px ${FONT};letter-spacing:.02em;cursor:help`), { title: `Missing ${m.label}` })));
-          if (keep) rmiss.append(keep);
-          rmiss.title = list.length ? `Missing ${list.map((m) => m.label).join(", ")}` : "";
-        }
-      }
-    }
-    projIcon(card, info, quiet, num);
-    const rm = card.querySelector(":scope > .spm-rail .spm-rail-miss");
-    if (rm) rm.style.display = rm.children.length ? "flex" : "none";
+    if (!quiet) { card.querySelectorAll(CARD_PARTS).forEach((n) => n.matches(".spm-sk-ckdrawer") || n.remove()); return; }
+    if (meta) circleRow(card, leaf, num, info, meta, meta.querySelector(":scope > .spm-sk-foot"), ckState);
+    railColumn(card, leaf, num, info, ckState);
+    if (shown("project") !== "rail") projIcon(card, info, num);
   };
 
   // ⇥ Copy to next sprint: in the card's top-right corner, shown when the card is hovered or
@@ -6176,7 +6351,7 @@
   };
   // Metric rail: the totals as square boxes like the cards' points column (bold number over a
   // small PTS), instead of round pills
-  const metricTotals = () => !!(settings().metricCards && settings().points);
+  const metricTotals = () => shown("points") === "rail";
   const boxCss = (vertical) => {
     const s = cardSurface();
     return `display:inline-flex;${vertical ? "flex-direction:column;align-items:center;justify-content:center;gap:1px" : "align-items:baseline;gap:.3em"};` +
@@ -6248,7 +6423,7 @@
   // measured from where the count actually is (independent of the header's own layout)
   const totalColumn = (header, countEl, value, title) => {
     if (!header || !countEl) return;
-    if (settings().metricCards && settings().points) { header.querySelector(":scope > .spm-total-col")?.remove(); columnBox(header, value, title); return; }
+    if (metricTotals()) { header.querySelector(":scope > .spm-total-col")?.remove(); columnBox(header, value, title); return; }
     header.querySelector(":scope > .spm-total-colbox")?.remove();
     for (const old of header.querySelectorAll(".spm-total-col")) if (old.parentElement !== header) old.remove();
     if (getComputedStyle(header).position === "static") header.style.position = "relative";

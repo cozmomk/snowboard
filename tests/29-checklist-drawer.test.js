@@ -109,7 +109,7 @@ module.exports = async (check) => {
     const openBefore = await b.evaluate(() => !!document.querySelector(".spm-sk-ckdrawer"));
     await h.page.click("#sn-spm-gear");
     await h.page.click("#sn-spm-settings .spm-tab[data-tab='cards']");
-    await h.page.click("#sn-spm-settings [data-key='checklists']");
+    await h.page.click("#sn-spm-settings [data-key='pick_check'] label:has-text('Off')");
     await h.page.click("#sn-spm-gear");
     await h.until(() => b.evaluate(() => !document.querySelector(".spm-sk-ckdrawer, .spm-sk-check")), 4000, "gone").catch(() => {});
     await h.wait(600);

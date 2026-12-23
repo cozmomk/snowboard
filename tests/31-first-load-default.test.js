@@ -4,7 +4,7 @@
 const { start } = require("./lib/harness");
 
 const style = (b) => b.evaluate(() => { const c = document.getElementById("STRY0000001_id");
-  return c.classList.contains("spm-metric") ? "metric" : c.classList.contains("spm-quiet") ? "quiet" : c.classList.contains("spm-sketch") ? "sketch" : "none"; });
+  return c.classList.contains("spm-rail-on") ? "metric" : c.classList.contains("spm-quiet") ? "quiet" : c.classList.contains("spm-sketch") ? "sketch" : "none"; });
 
 module.exports = async (check) => {
   const h = await start({ settings: null });

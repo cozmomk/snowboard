@@ -26,6 +26,21 @@ The sprint total and rings need a board with one sprint and no swimlanes.
 
 ## Card styles
 
+A card style is a preset. It fills in **Pick what to add** in ⚙, and you can change any of those choices: off, text, circle or rail. Your changes stay with that style, and **Reset** puts it back.
+
+### Where things go
+
+Every mix uses the same places, so a circle or a number sits in the same spot on each card:
+
+| Place | What's there |
+| --- | --- |
+| Above the title (Quiet, Metric rail) | Short number, state, time in step, labels |
+| Under the title | Blocked, description, enhancement, project, labels (Original), then the last comment |
+| Footer | Avatar, then points, checklist, time in step (Original), project folder, missing fields |
+| Footer, right | Circles, on their own line when they don't fit beside the text |
+| Last line (Original) | The board's own number and time |
+| Column on the right | The rail, on every card as soon as one card has something for it |
+
 ### Metric rail
 
 The default for new users. It's Quiet, with the points in their own column at the right and missing fields as red letters under them. Column totals line up with the points.
@@ -42,16 +57,20 @@ Days in the current step come from the story's history. When that can't be read,
 
 ### Original
 
-The board's own cards, with nothing added until you pick it in ⚙ > **Pick what to add**. Each circle has a ring and something in the middle:
+The board's own cards, with nothing added until you pick it.
 
-| Extra | As text | As a circle |
+### What you can add
+
+With any style. In the rail, each one is a small icon with the same number as its circle.
+
+| Extra | As text | As a circle: a ring, and something in the middle |
 | --- | --- | --- |
-| **Points** | A badge before the story number | Ring: share of the sprint capacity. Double-click to edit |
+| **Points** | The number, after the avatar | Ring: share of the sprint capacity. Double-click to edit |
 | **Last comment** | The latest work note and its age | Days since the last note. The ring empties over 14 days, then turns amber; red **@** when the note tags you. Click to write a note |
-| **Time in step** | A chip with the days, before the story number | Days since the story last changed state. The ring fills over 14 days, then turns amber (not on finished stories). Left off when the state history can't be read; the text shows the story's age instead |
-| **Checklist** | — | Items done. Click to open them |
-| **Labels** | Their names, in place of the board's dots | How many, with a slice in each one's colour; hover for the names |
-| **Project** | Its name under the title | Ring: the project's status. Click to open it |
+| **Time in step** | A chip with the days | Days since the story last changed state. The ring fills over 14 days, then turns amber (not on finished stories). Left off when the state history can't be read; the text shows the story's age instead |
+| **Checklist** | The board's own "1 of 5" on Original, a bar on the others. Click to open the items | Items done. Click to open them |
+| **Labels** | Their names. On Original, Off leaves the board's own dots | How many, with a slice in each one's colour; hover for the names |
+| **Project** | Its name under the title, or just a folder icon | Ring: the project's status. Click to open it |
 | **Missing fields** | A red letter for each | A slice for each field, red when empty. Only shown when something is missing |
 | **Blocked** | A red line under the title, with the reason | A no-entry sign; hover for the reason. Only on blocked stories that aren't finished |
 | **Enhancement**, **Description** | A line under the title | — |

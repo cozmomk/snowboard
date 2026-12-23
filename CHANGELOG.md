@@ -6,6 +6,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.89.0 | **Card styles are presets**: each fills in Pick what to add, where anything can now be off, text, a circle or in the rail, on any style. Everything has a set place on the card, whatever the mix. On Original, text moved from beside the story number to the footer, after the avatar, and the checklist can be text (the board's own "1 of 5"), a circle, in the rail or off. Many labels no longer cover the time in step. What you had set stays as it was |
 | 3.88.0 | **Dragging cards**: a card can be dragged by everything SNOWboard adds to it (the top line, the note line, the points, the circles), not only by the board's own parts. The same goes for the totals on column and swimlane headers. Clicks on them work as before. The cards aren't redrawn while the mouse button is down |
 | 3.87.0 | Summary tab: the latest comments and field changes are a **timeline**, one line with a flag for each comment and a dot for each change. The comment box has the next flag, an outline that fills in as you type |
 | 3.86.0 | Story view: **arrange the right column**. Hover a section and hold the dots at its top left corner: every section shrinks to its title, so you can drag it where you want it and let go. The ↑ ↓ keys on the dots move it too. The order is the same for every story; ⚙ > Card view > **Section order** puts the standard one back |

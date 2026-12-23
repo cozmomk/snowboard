@@ -2,7 +2,7 @@
 
 A browser userscript (also packaged as an unpacked Chrome extension) that helps with **sprint-planning rollover on ServiceNow Visual Task Boards**: closing out a story's completed work as a copy, moving the original to the next sprint, and showing points and missing fields at a glance on the board.
 
-It was called **Sprint Plan Mode** until v3.78.0. It moved here from `cozmomk/playground` in v3.79.0; copies installed from there move over with their next update.
+It was called **Sprint Plan Mode** until v3.78.0. It moved here from `cozmomk/playground` in v3.79.0; copies installed from there move over with their next update, which Tampermonkey asks you to confirm once because the update URL changes.
 
 > **IT and security reviewers:** start with [IT-REVIEW.md](IT-REVIEW.md). It's a review written from the point of view of an IT reviewer who is sceptical of userscripts and AI-written code, and it ends with the findings to address. A short summary of what the script touches is under [What it touches](#what-it-touches) below.
 
@@ -383,7 +383,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
-| 3.79.0 | SNOWboard has its own repository. Installs from the old link move over by themselves with this update; settings are kept |
+| 3.79.0 | SNOWboard has its own repository. Installs from the old link move over with this update, after one confirmation in Tampermonkey; settings are kept |
 | 3.78.0 | New name: **SNOWboard**, in the userscript manager, the ⚙ panel and console messages. The mode button now says **Sprint planning: ON / OFF**, since it switches only the planning steps. Settings, the install link and the script's identity in Tampermonkey are unchanged |
 | 3.77.0 | Three card styles again: **Original** (was Board + badges) starts as the plain board card, and you pick each extra in ⚙, as text or as a circle: points, last comment, checklist, project, missing fields, enhancement, description. Circles is no longer a style of its own; cards that had it, or badges, keep their look |
 | 3.76.0 | Circles: a faint icon behind each number says what the circle is: a weight for points, a speech bubble for the last note, a clipboard for the checklist and a warning sign for missing fields |

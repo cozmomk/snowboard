@@ -2,7 +2,7 @@
 
 [← README](../README.md)
 
-[On every board](#on-every-board) · [Card styles](#card-styles) · [The story view](#the-story-view) · [Sprint planning](#sprint-planning) · [Form edits and rules](#form-edits-and-rules)
+[On every board](#on-every-board) · [The Sprint Planning page](#the-sprint-planning-page) · [Card styles](#card-styles) · [The story view](#the-story-view) · [Sprint planning](#sprint-planning) · [Form edits and rules](#form-edits-and-rules)
 
 Most parts can be switched off in ⚙: see [All settings](settings.md).
 
@@ -23,6 +23,17 @@ These show whether Sprint planning is on or off.
 The sprint total and rings need a board with one sprint and no swimlanes.
 
 **Where team capacity comes from:** the sprint record's own capacity field. If it has none, the capacity per person in ⚙ times the people with stories on the board. With people selected in the filter, only their capacity counts.
+
+## The Sprint Planning page
+
+On the Agile board's **Sprint Planning** tab, **As a list / By person** at the top changes how each open sprint shows its stories. Your choice is remembered.
+
+- **One row per person:** stories, points against the capacity per person in ⚙, and what's over it. Most points first, Unassigned last
+- **Stories without points** are counted beside the name, since they make a total look too low
+- **Click a person** for their stories, or **Open all**. A story's number opens it in ServiceNow's own window
+- **Cancelled stories** are left out, as in the sprint's own total
+- **The page's search** applies here too
+- **To drag stories,** switch back to **As a list**
 
 ## Card styles
 

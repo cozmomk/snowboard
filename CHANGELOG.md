@@ -6,6 +6,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.81.0 | Safer saving: "saved", "moved" and "done" are only said once ServiceNow's answer shows it. Points that aren't a number are never saved as empty, only the copy is ever closed as the copy, formatting and teammates' newer changes aren't overwritten unasked, and trying again after a dropped connection doesn't post twice |
 | 3.80.0 | Two more extras for **Original**, off until picked, as text or a circle: **Time in step** (days since the story last changed state, amber after 14) and **Blocked** (only on blocked stories, with the reason) |
 | 3.79.0 | SNOWboard has its own repository. Installs from the old link move over with this update, after one confirmation in Tampermonkey; settings are kept |
 | 3.78.0 | New name: **SNOWboard**, in the userscript manager, the ⚙ panel and console messages. The mode button now says **Sprint planning: ON / OFF**, since it switches only the planning steps. Settings, the install link and the script's identity in Tampermonkey are unchanged |

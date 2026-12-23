@@ -63,7 +63,7 @@ It works as you, with your own ServiceNow permissions. It can't see or change an
 
 **To remove it,** delete it in Tampermonkey's dashboard. Your stories aren't affected.
 
-The code is all here to read. For the detail, see [every table it reads and writes](docs/what-it-touches.md) and a [sceptical IT and security review](IT-REVIEW.md) that lists its open risks.
+The code is all here to read. For the detail, see [every table it reads and writes](docs/what-it-touches.md) and an [IT and security review](IT-REVIEW.md) with its open risks and how to fix them.
 
 ## Take the tour
 
@@ -205,7 +205,7 @@ Updates arrive by themselves, usually within a day.
 - [Every feature](docs/features.md)
 - [All settings](docs/settings.md)
 - [What it reads, writes and stores, and its safeguards](docs/what-it-touches.md)
-- [IT and security review](IT-REVIEW.md), written as a sceptical reviewer would
+- [IT and security review](IT-REVIEW.md)
 - [Other board setups, ServiceNow upgrades and known limits](docs/compatibility.md)
 - [Development, tests and design standards](docs/development.md)
 - [Version history](CHANGELOG.md)

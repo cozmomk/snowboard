@@ -2,7 +2,7 @@
 // @name         ServiceNow Sprint Plan Mode
 // @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.84.0
+// @version      3.85.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -36,7 +36,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.84.0";
+  const VERSION = "3.85.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -1526,7 +1526,8 @@
   // waits 5 seconds, then twice as long each time, up to 5 minutes. Without this, a table that is
   // gone or closed after an upgrade would be asked for again on every pass
   const failedReads = {};   // address -> { n, until, error }
-  const api = async (path) => {
+  // own: the caller says itself when its answer changes the board (the stories, read again every 20 s)
+  const api = async (path, own = false) => {
     const was = failedReads[path];
     if (was && Date.now() < was.until) throw new Error(was.error);
     try {
@@ -1542,7 +1543,7 @@
       const n = (was ? was.n : 0) + 1;
       failedReads[path] = { n, error: err.message, until: n < 2 ? 0 : Date.now() + Math.min(5000 * 2 ** (n - 2), 3e5) };
       throw err;
-    } finally { boardChanged(); }
+    } finally { if (!own) boardChanged(); }
   };
   // ServiceNow ignores a search condition on a field that doesn't exist and answers with other records
   // (checked on a live instance), so sprints found by date and team are checked before one is used
@@ -2567,14 +2568,15 @@
       const q = encodeURIComponent(`numberIN${chunk.join(",")}`);
       // enhancement.short_description: dot-walked, so one request covers the Enhancement text too
       return api(`/api/now/table/${CFG.table}?sysparm_query=${q}&sysparm_fields=sys_id,number,story_points,state,${CFG.sprintField},assigned_to,sys_created_on,sys_updated_on,${extra},enhancement.short_description,project,project.short_description,project.sys_class_name` +
-        `&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=${chunk.length}`)
+        `&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=${chunk.length}`, true)
         .then((rows) => {
+          let changed = false;
           // A field that comes back on no row at all was renamed, removed, or isn't readable for this
           // user: say so, and don't treat it as empty (that would flag every card as missing it)
           if (rows && rows.length) {
             for (const f of ["story_points", "state", CFG.sprintField, "assigned_to", ...cardFields().map((m) => m.field), "project", ...blockedFields()]) {
               if (absentFields.has(f) || rows.some((r) => f in r)) continue;
-              absentFields.add(f);
+              absentFields.add(f); changed = true;
               const own = cardFields().find((m) => m.field === f);
               warnOnce(`field-${f}`, `The story field "${f}" isn't returned (renamed, removed, or not readable for you?), so what depends on it is left off: ` +
                 (FIELD_USE[f] || (own ? `the ${own.icon} tag (${own.label}); check the name in ⚙ > Fields every story should have` : "its icons and totals")));
@@ -2583,7 +2585,8 @@
           for (const r of rows || []) {
             const v = (f) => (r[f] && typeof r[f] === "object" ? r[f].value : r[f]) || "";
             const d = (f) => (r[f] && typeof r[f] === "object" ? r[f].display_value : r[f]) || "";
-            cardInfo[v("number")] = { id: v("sys_id"), points: v("story_points"), state: v("state"), stateLabel: d("state"),
+            const num = v("number"), was = cardInfo[num];
+            cardInfo[num] = { id: v("sys_id"), points: v("story_points"), state: v("state"), stateLabel: d("state"),
               empty: cardFields().filter((m) => !absentFields.has(m.field) && !String(v(m.field)).trim()).map((m) => m.field),
               enhancement: d("enhancement"), enhancementText: d("enhancement.short_description") || v("enhancement.short_description"),
               project: d("project"), projectId: v("project"), projectTable: v("project.sys_class_name"), projectText: d("project.short_description") || v("project.short_description") || (v("project") ? d("project") : ""),
@@ -2591,10 +2594,12 @@
               blocked: v("blocked") === "true", blockedReason: d("blocked_reason").trim(),
               sprint: v(CFG.sprintField), sprintLabel: d(CFG.sprintField), assignee: v("assigned_to"), assigneeName: d("assigned_to"),
               created: parseUtc(v("sys_created_on")), updated: parseUtc(v("sys_updated_on")) };
+            changed = changed || !was || JSON.stringify(was) !== JSON.stringify(cardInfo[num]);
           }
+          if (changed) boardChanged();
         });
     })
-      .catch((err) => warnOnce("card-lookup", `Couldn't read the stories on the board (${err.message}); badges, icons and totals can't be filled in`))
+      .catch((err) => { boardChanged(); warnOnce("card-lookup", `Couldn't read the stories on the board (${err.message}); badges, icons and totals can't be filled in`); })
       .finally(() => { cardFetching = false; });
   };
 
@@ -2727,6 +2732,10 @@
     }
   };
 
+  let cardLook = new Map();   // card -> { still, color }, read at the start of each pass
+  let wrapLater = [];         // { text, fill }: the wrapped notes of this pass, filled once their widths are read
+  const isStill = (card) => !card.classList.contains("spm-pos") && getComputedStyle(card).position === "static";
+  const holdPlace = (card) => { const look = cardLook.get(card); if (look ? look.still : isStill(card)) card.classList.add("spm-pos"); };
   const boardCards = () => {
     if (!CFG.boardCards || !document.body || !isBoardFrame()) return;
     ensureStyles();
@@ -2749,6 +2758,11 @@
     else if (Date.now() - cardFetchAt > 20000 && cards.length) fetchCardInfo([...new Set(cards.map((c) => c.num))]);
     passColumns = null;
     cardMiddles = new Map(settings().quietCards ? cards.map((c) => [c.card, middleOf(c.card)]) : []);
+    // What is measured is read for all cards before anything is drawn: a read after each card's changes
+    // makes the browser work the page out again for every card
+    const lines = ["enh", "desc", "project", "blocked"].some((k) => shown(k) === "text");
+    cardLook = new Map(cards.map((c) => [c.card, { still: isStill(c.card), color: lines ? getComputedStyle(c.leaf).color : "" }]));
+    wrapLater = [];
     for (const { num, leaf, card } of cards) {
       const info = cardInfo[num];
       if (!info) continue;
@@ -2803,6 +2817,13 @@
       if (settings().sketchCards) { undress(card); sketchCard(card, leaf, num, info); }
       else { unsketch(card); dressCard(card, leaf, num, info); }
     }
+    // wrapped notes: all the widths, then all the texts
+    const caps = wrapLater.map(({ text }) => {
+      const w = text.clientWidth, fs = parseFloat(getComputedStyle(text).fontSize) || 12;
+      return w > 0 ? Math.max(30, Math.floor(w / (fs * 0.55)) * 3 - 10) : NOTE_WRAP_CHARS;
+    });
+    wrapLater.forEach(({ fill }, i) => fill(caps[i]));
+    wrapLater = [];
     const notesOn = settings().sketchCards || shown("note") !== "off", listsOn = settings().sketchCards ? settings().checklists !== false : shown("check") !== "off";
     if (settings().quietCards || shown("step") !== "off") fetchStateDates([...new Set(cards.map((c) => (cardInfo[c.num] || {}).id).filter(Boolean))]);
     if (shown("desc") !== "off") fetchCardDescs(cards.map((c) => cardInfo[c.num]).filter(Boolean));
@@ -3356,28 +3377,26 @@
     // initials still follow it (the tooltip has the whole note); on one line the quote shortens
     // with "…" instead
     const wrap = card.classList.contains("spm-wrap-note");
-    let body = t && t.text ? t.text.replace(/\s+/g, " ").trim() : "";
-    let cap = 0;
-    if (wrap) {
-      const w = text.clientWidth, fs = parseFloat(getComputedStyle(text).fontSize) || 12;
-      cap = w > 0 ? Math.max(30, Math.floor(w / (fs * 0.55)) * 3 - 10) : NOTE_WRAP_CHARS;
-      if (body.length > cap) body = body.slice(0, cap).replace(/\s+\S*$/, "") + "…";
-    }
-    const quote = body ? `“${body}”` : "";
-    const by = !empty && t && t.by ? t.by : "";
-    const key = `${chipText}|${quote}|${by}|${due}|${empty}|${cap}`;
-    if (row.dataset.key !== key) {
-      row.dataset.key = key;
-      chip.textContent = chipText;
-      chip.style.display = chipText ? "" : "none";
-      row.querySelector(".spm-sk-noteq").textContent = empty ? "No work notes yet" : quote || "Latest work note";
-      row.querySelector(".spm-sk-notewho").textContent = by ? `– ${initials(by)}` : "";
-      row.classList.toggle("spm-sk-due", due);
-      row.classList.toggle("spm-sk-empty", empty);
-      const label = empty ? "No work notes yet" : `Latest work note${days !== null ? `, ${chipText === "today" ? "today" : `${days} days ago`}` : ""}`;
-      row.setAttribute("aria-label", `${label}${by ? `, by ${by}` : ""}${due ? ", an update is due" : ""}. Opens the story`);
-      if (empty) row.title = "Add the first work note"; else row.removeAttribute("title");
-    }
+    const fill = (cap) => {
+      let body = t && t.text ? t.text.replace(/\s+/g, " ").trim() : "";
+      if (wrap && body.length > cap) body = body.slice(0, cap).replace(/\s+\S*$/, "") + "…";
+      const quote = body ? `“${body}”` : "";
+      const by = !empty && t && t.by ? t.by : "";
+      const key = `${chipText}|${quote}|${by}|${due}|${empty}|${cap}`;
+      if (row.dataset.key !== key) {
+        row.dataset.key = key;
+        chip.textContent = chipText;
+        chip.style.display = chipText ? "" : "none";
+        row.querySelector(".spm-sk-noteq").textContent = empty ? "No work notes yet" : quote || "Latest work note";
+        row.querySelector(".spm-sk-notewho").textContent = by ? `– ${initials(by)}` : "";
+        row.classList.toggle("spm-sk-due", due);
+        row.classList.toggle("spm-sk-empty", empty);
+        const label = empty ? "No work notes yet" : `Latest work note${days !== null ? `, ${chipText === "today" ? "today" : `${days} days ago`}` : ""}`;
+        row.setAttribute("aria-label", `${label}${by ? `, by ${by}` : ""}${due ? ", an update is due" : ""}. Opens the story`);
+        if (empty) row.title = "Add the first work note"; else row.removeAttribute("title");
+      }
+    };
+    if (wrap) wrapLater.push({ text, fill }); else fill(0);
   };
   // Quiet: the story's Project as a small folder with the indicators at the bottom right (in the
   // Metric rail, with its E/T/P tags); the details show on hover
@@ -5310,7 +5329,7 @@
     return svg;
   };
   const CX_MIDDLES = { project: folderIcon, blocked: barIcon };
-  const circleRow = (card, leaf, num) => {
+  const circleRow = (card, leaf, num, picked) => {   // picked: only the circles chosen in ⚙ are built
     const row = mk(document, "span");
     row.className = "spm-cx-row";
     const make = (k, act) => {
@@ -5336,7 +5355,7 @@
     const story = () => openStoryView(card, leaf);
     const acts = { blocked: story, alert: story, labels: story, step: story, project: () => openProject(num), check: () => toggleDrawer(card, leaf, num),
       note: () => { const box = card.querySelector(".spm-sk-notebox"); if (box) openComposer(box, num); } };
-    row.append(...CX_ORDER.map((k) => make(k, acts[k])));
+    row.append(...picked.map((k) => make(k, acts[k])));
     return row;
   };
   // What each circle shows for one story: { segs, mid, tone, dashed, label, tip } or null for none
@@ -5443,7 +5462,7 @@
     card.querySelectorAll(".spm-lab-line, .spm-cx-row, .spm-sk-notebox, .spm-sk-ckdrawer").forEach((n) => n.remove());
   };
   const dressCard = (card, leaf, num, info) => {
-    const circles = CX_ORDER.some((k) => shown(k) === "circle"), note = shown("note");
+    const picked = CX_ORDER.filter((k) => shown(k) === "circle"), circles = picked.length > 0, note = shown("note");
     const meta = card.matches("li.vtb-card") && card.querySelector(".vtb-card-component-meta-wrapper");
     if (!meta || (!circles && note === "off" && shown("step") === "off" && shown("labels") === "off")) { undress(card); return; }
     card.classList.add("spm-orig");
@@ -5453,11 +5472,11 @@
     labelLine(card);
     if (note === "off") card.querySelector(".spm-sk-notebox")?.remove(); else noteRow(card, leaf, num, info, meta);
     let row = card.querySelector(".spm-cx-row");
-    if (row && (!circles || row.dataset.num !== num || row.dataset.inst !== INSTANCE)) { row.remove(); row = null; }
+    if (row && (!circles || row.dataset.num !== num || row.dataset.inst !== INSTANCE || row.dataset.picked !== picked.join())) { row.remove(); row = null; }
     if (!circles) return;
     if (!row) {
-      row = circleRow(card, leaf, num);
-      row.classList.add("spm-ui"); row.dataset.num = num; row.dataset.inst = INSTANCE;
+      row = circleRow(card, leaf, num, picked);
+      row.classList.add("spm-ui"); row.dataset.num = num; row.dataset.inst = INSTANCE; row.dataset.picked = picked.join();
       row.style.color = cardSurface().color;
     }
     const av = meta.querySelector(":scope > .vtb-card-assignees-meta");
@@ -5472,7 +5491,7 @@
     card.classList.add("spm-sketch");
     card.classList.toggle("spm-quiet", !!settings().quietCards);
     card.classList.toggle("spm-metric", !!settings().metricCards);
-    if (getComputedStyle(card).position === "static") card.classList.add("spm-pos");
+    holdPlace(card);
 
     const quiet = !!settings().quietCards;
     if (!quiet) restoreTitleTooltip(card);
@@ -5836,7 +5855,7 @@
     let go = card.querySelector(":scope > .spm-roll");
     if (go && go.dataset.inst === INSTANCE) return go;
     go?.remove();
-    if (getComputedStyle(card).position === "static") card.classList.add("spm-pos");
+    holdPlace(card);
     go = smallButton("⇥", () => startRollover(num, leaf), document);
     go.className = "spm-ui spm-btn spm-roll";
     go.dataset.inst = INSTANCE;
@@ -5909,7 +5928,7 @@
     const title = cardTitleBlock(card);
     if (!title) warnOnce("card-title", "Card title not found (aria-label / .vtb-card-component-wrapper); the lines under the title are skipped");
     if (!title) return;
-    const color = getComputedStyle(numberLeaf).color;
+    const color = cardLook.get(card)?.color || getComputedStyle(numberLeaf).color;
     const top = subLine(card, "spm-blocked-sub", title, stop, stop, C.red);
     const first = subLine(card, "spm-desc-sub", top, desc, desc, color);
     const after = subLine(card, "spm-enh-sub", first, enh, info.enhancement ? `${info.enhancement}: ${enh}` : enh, color);
@@ -6313,7 +6332,13 @@
 
   // An element's text without the script's own additions (the sprint total sits inside the title)
   const ownText = (n) => { if (!n.querySelector(".spm-ui")) return n.textContent.trim(); const c = n.cloneNode(true); c.querySelectorAll(".spm-ui").forEach((x) => x.remove()); return c.textContent.trim(); };
+  // Where the board's title is (null: nowhere). Kept until something on the board changes
+  let titleAt;   // undefined: look for it
   const boardTitle = () => {
+    if (titleAt === undefined || (titleAt && !(titleAt.isConnected && isShown(titleAt)))) titleAt = findBoardTitle();
+    return titleAt;
+  };
+  const findBoardTitle = () => {
     if (CFG.sprintTotalAnchor) { const n = document.querySelector(CFG.sprintTotalAnchor); if (n) return n; }
     const cols = document.querySelector(".v-lane-headers, li.v-lane-header-item");
     const pick = (sel) => {
@@ -7543,12 +7568,12 @@
   const boardPass = () => {
     if (!document.body || !isBoardFrame()) return;
     if (!boardWatch) {
-      boardWatch = new MutationObserver((list) => { boardDirty = boardDirty || list.some(fromBoard); });
+      boardWatch = new MutationObserver((list) => { if (list.some(fromBoard)) { boardDirty = true; titleAt = undefined; } });
       for (const ev of ["click", "keydown", "change"]) document.addEventListener(ev, () => { boardDirty = true; }, true);
       document.addEventListener("visibilitychange", () => { if (!document.hidden) boardChanged(); });
     }
     const sig = [localStorage.getItem(KEY_SETTINGS), localStorage.getItem(KEY_DISMISS), isOn(), innerWidth, innerHeight].join("|");
-    if (sig !== boardSig) { boardSig = sig; boardDirty = true; settingsCache = null; }
+    if (sig !== boardSig) { boardSig = sig; boardDirty = true; settingsCache = null; titleAt = undefined; }
     if (!boardDirty && (document.hidden || (!boardSettle && Date.now() - boardAt < boardPassMs))) return;
     boardSettle = boardDirty;   // once more on the next tick: what was drawn can move what is measured
     boardDirty = false; boardAt = Date.now();

@@ -124,6 +124,8 @@ module.exports = async (check) => {
     await x.page.evaluate(() => { const s = JSON.parse(localStorage.getItem("sn_spm_settings")); localStorage.setItem("sn_spm_settings", JSON.stringify({ ...s, og_step: "circle", og_points: "circle" })); });
     await x.until(async () => !!(await read(x.board(), "STRY0000001")).points, 8000, "circles");
     check("…and no circle", !(await read(x.board(), "STRY0000001")).step);
+    const built = await x.board().evaluate(() => [...document.querySelectorAll("#STRY0000001_id .spm-cx")].map((c) => c.dataset.k).join());
+    check("only the picked circles are built", built === "step,points", built);
   } finally { await x.close(); }
 
   // What someone sees after the update, by what they had saved

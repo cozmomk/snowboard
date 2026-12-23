@@ -6,6 +6,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.85.0 | Faster, with no change to how anything looks: cards are measured together instead of one by one, reading the stories again redraws the board only when something changed, only the circles you picked are built, and the board's title is looked for only after a change |
 | 3.84.0 | **Plan the sprint** also shows on a board opened from a bookmark or link |
 | 3.83.0 | Smaller fixes from the review: another team's sprint is never suggested, a story a teammate closed or moved while you plan says so, ⇥ in two tabs makes one copy, and a double click on Update posts the note once. Notes you can't read are asked for once, points you can't read aren't saved as blank, and a slowed-down tab keeps the side-by-side original open |
 | 3.82.0 | **Labels** (the board's tags) is an extra for **Original** too: their names as text, or a circle with a slice in each label's colour. In ⚙, the Text options moved under On every card |

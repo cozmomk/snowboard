@@ -18,6 +18,19 @@ module.exports = async (check) => {
     const idle = await walks(10000);
     check("untouched for 10 s: the cards are gone over 2 to 5 times, not 20", idle >= 1 && idle <= 5, idle);
 
+    // The stories are read again every 20 s: the same answer draws nothing extra, a different one shows at once
+    let reads = 0;
+    h.page.on("response", (r) => { if (r.url().includes("numberIN")) reads++; });
+    await h.until(() => reads > 0, 25000, "read again");
+    await h.wait(700);
+    const quiet = await walks(3000);
+    check("read again with the same answer: no extra pass", quiet <= 1, quiet);
+    const total0 = await total();
+    h.db.STRY0000001.pts = "8"; reads = 0;
+    await h.until(() => reads > 0, 25000, "read once more");
+    await h.until(async () => (await total()) !== total0, 1000, "new points").catch(() => {});
+    check("a teammate's change shows within a second of being read", (await total()) !== total0, await total());
+
     const before = await total();
     await b.evaluate(() => document.getElementById("STRY0000001_id").classList.add("ng-hide"));   // the board's own filter
     await h.until(async () => (await total()) !== before, 1500, "total").catch(() => {});

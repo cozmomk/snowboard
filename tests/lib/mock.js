@@ -280,6 +280,7 @@ function attach(page, db, log) {
     sys_created_on: allField(new Date(Date.now() - (r.createdDays || 30) * 864e5).toISOString().slice(0, 19).replace("T", " ")),
     sys_updated_on: allField(new Date(Date.now() - (r.updatedDays || 1) * 864e5).toISOString().slice(0, 19).replace("T", " ")),
     assigned_to: allField(r.assignee || "U1", USERS[r.assignee] || "Kim Kay"),
+    blocked: allField(String(!!r.blocked)), blocked_reason: allField(typeof r.blocked === "string" ? r.blocked : ""),
     epic: allField(r.epic || "", r.epic ? "Payments epic" : "")
   });
   const flat = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.value]));

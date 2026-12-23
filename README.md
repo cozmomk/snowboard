@@ -37,7 +37,15 @@ The pictures use made-up stories.
 
 Prefer the board's own cards? Choose **Original** in ⚙ and add only what you want, as text or as small circles.
 
-<img src="docs/images/circles-after.png" alt="The same board with its own cards, the description and enhancement under each title, and small rings beside the avatar for missing fields, project, checklist, days since the last comment, and points">
+<img src="docs/images/circles-after.png" alt="The same board with its own cards, the description and enhancement under each title, and small rings beside the avatar for blocked, missing fields, project, checklist, time in step, days since the last comment, and points">
+
+- **Points:** share of the sprint's capacity
+- **Last comment:** days since the last work note
+- **Time in step:** days since the story changed state
+- **Checklist:** items done
+- **Project:** its status colour
+- **Missing fields:** red for each empty one
+- **Blocked:** only on blocked stories; hover for the reason
 
 ### Opening a story
 

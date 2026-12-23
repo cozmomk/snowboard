@@ -6,8 +6,9 @@ const { seedDb } = require("./lib/mock");
 
 const seed = () => {
   const db = seedDb();
-  Object.assign(db.STRY0000001, { state: "2", desc: "Match   the ledgers\nevery night." });
-  Object.assign(db.STRY0000002, { state: "2", desc: "", journal: { count: 1, daysAgo: 7, text: "@Kim Kay can you check this?", by: "Ann Lee" } });
+  Object.assign(db.STRY0000001, { state: "2", stepDays: 7, desc: "Match   the ledgers\nevery night." });
+  Object.assign(db.STRY0000003, { blocked: "Left over" });
+  Object.assign(db.STRY0000002, { state: "2", stepDays: 20, blocked: "Waiting for the vendor", desc: "", journal: { count: 1, daysAgo: 7, text: "@Kim Kay can you check this?", by: "Ann Lee" } });
   return db;
 };
 const read = (b, n) => b.evaluate((n) => {
@@ -19,17 +20,17 @@ const read = (b, n) => b.evaluate((n) => {
       dashed: rings[0].style.strokeDasharray !== "none", segs: rings.slice(1).map((r) => `${r.dataset.tone}:${Math.round(parseFloat(r.style.strokeDasharray))}`).join(" ") };
   }
   const line = (s) => { const e = c.querySelector(s); return e && e.offsetParent ? e.textContent : null; };
-  return { ...out, desc: line(".spm-desc-sub"), enh: line(".spm-enh-sub") };
+  return { ...out, desc: line(".spm-desc-sub"), enh: line(".spm-enh-sub"), stop: line(".spm-blocked-sub"), chip: line(".spm-card-tools .spm-sk-step") };
 }, n);
 
-const pick = (as) => Object.fromEntries(["points", "note", "check", "project", "alert"].map((k) => [`og_${k}`, as]));
+const pick = (as) => Object.fromEntries(["points", "note", "step", "check", "project", "alert", "blocked"].map((k) => [`og_${k}`, as]));
 module.exports = async (check) => {
   const h = await start({ seed: seed(), settings: { cardStyle: "none", ...pick("circle"), og_desc: "text", og_enh: "text" } });
   try {
     const b = h.board();
     const one = "[id='STRY0000001_id']", two = "[id='STRY0000002_id']";
     await b.evaluate(() => { window.NOW = { ...(window.NOW || {}), user_display_name: "Kim Kay" }; });
-    await h.until(async () => { const c = await read(b, "STRY0000001"); return c.note && c.desc; }, 10000, "circles");
+    await h.until(async () => { const c = await read(b, "STRY0000001"); return c.note && c.step && c.desc; }, 10000, "circles");
     await h.until(async () => (await read(b, "STRY0000002")).note?.mid === "@", 10000, "tag");
     const c1 = await read(b, "STRY0000001"), c2 = await read(b, "STRY0000002"), c3 = await read(b, "STRY0000003");
     check("points: the number, with the ring as the share of the sprint capacity", c1.points.mid === "5" && c1.points.segs === "plain:6", c1.points);
@@ -40,8 +41,11 @@ module.exports = async (check) => {
     check("last note: past 14 days the ring is empty, dashed and amber", c1.note.mid === "15d" && c1.note.segs === "" && c1.note.dashed && c1.note.tone === "warn", c1.note);
     check("last note: red when it tags you", c2.note.segs === "crit:100" && /Ann Lee tagged you/.test(c2.note.label), c2.note);
     check("a finished story isn't nudged", c3.note.mid === "45d" && !c3.note.dashed && c3.note.tone === "", c3.note);
+    check("time in step: the ring fills over 14 days, then full and amber; no ring once finished", c1.step.mid === "7d" && c1.step.segs === "plain:50" && c1.step.tone === "" &&
+      c2.step.mid === "20d" && c2.step.segs === "warn:100" && c2.step.tone === "warn" && /Work in progress for 20 days/.test(c2.step.label) && c3.step.segs === "", [c1.step, c2.step, c3.step]);
+    check("blocked: only on a blocked story that isn't finished, with the reason", c2.blocked && c2.blocked.segs === "crit:100" && /Blocked: Waiting for the vendor/.test(c2.blocked.label) && !c1.blocked && !c3.blocked, [c1.blocked, c2.blocked, c3.blocked]);
     const icons = await b.evaluate((c) => [...document.querySelectorAll(`${c} .spm-cx`)].map((x) => `${x.dataset.k}:${x.querySelectorAll(".spm-cx-icon, .spm-cx-mid svg").length}`).join(" "), one);
-    check("each circle has one icon", icons === "alert:1 project:1 check:1 note:1 points:1", icons);
+    check("each circle has one icon", icons === "blocked:0 alert:1 project:1 check:1 step:1 note:1 points:1", icons);
     check("under the title: the description on one line, then the Enhancement", c1.desc === "Match the ledgers every night." && c1.enh === "Reliance reconciliation" && c2.desc === null, c1);
 
     await b.hover(`${one} .spm-cx[data-k='alert']`);
@@ -51,6 +55,10 @@ module.exports = async (check) => {
     await b.hover(`${one} .spm-cx[data-k='project']`);
     await h.until(() => b.evaluate(() => /Project manager: Dana Ortiz/.test(document.querySelector(".spm-note-tip")?.textContent || "")), 3000, "project tooltip");
     check("the project's hover has its details, with the status in words", await b.evaluate(() => /Status: Green/.test(document.querySelector(".spm-note-tip").textContent)));
+
+    await b.hover(`${two} .spm-cx[data-k='blocked']`);
+    await h.until(() => b.evaluate(() => /Blocked.*Waiting for the vendor/.test(document.querySelector(".spm-note-tip")?.textContent || "")), 3000, "blocked tooltip");
+    check("blocked: hover gives the reason", true);
 
     await b.click(`${one} .spm-cx[data-k='note']`);
     await b.fill(`${one} .spm-sk-composer textarea`, "Ledgers match for March");
@@ -80,7 +88,7 @@ module.exports = async (check) => {
     await h.page.click("#sn-spm-gear");
     const keys = () => h.page.evaluate(() => [...document.querySelectorAll("#sn-spm-settings [data-key]")].map((e) => e.dataset.key));
     const orig = await keys();
-    check("⚙ under Original: a choice per extra, not the other styles' switches", ["og_points", "og_note", "og_check", "og_project", "og_enh", "og_desc", "og_alert"].every((k) => orig.includes(k)) && !["points", "enhTitle", "missing"].some((k) => orig.includes(k)), orig);
+    check("⚙ under Original: a choice per extra, not the other styles' switches", ["og_points", "og_note", "og_step", "og_check", "og_project", "og_enh", "og_desc", "og_blocked", "og_alert"].every((k) => orig.includes(k)) && !["points", "enhTitle", "missing"].some((k) => orig.includes(k)), orig);
     const choose = (k, as) => h.page.click(`#sn-spm-settings [data-key='${k}'] label:has-text('${as}')`);
     await choose("og_note", "Text");
     await h.until(async () => !(await read(b, "STRY0000001")).note && await b.evaluate((c) => /Ledgers match/.test(document.querySelector(`${c} .spm-sk-noterow`)?.textContent || "") && !!document.querySelector(`${c} .spm-sk-noterow`).offsetParent, one), 5000, "comment as text");
@@ -88,7 +96,10 @@ module.exports = async (check) => {
     await choose("og_points", "Text");
     await h.until(async () => !(await read(b, "STRY0000001")).points && await b.evaluate((c) => !!document.querySelector(`${c} .spm-card-tools .spm-pts`)?.offsetParent, one), 5000, "points as text");
     check("Points: Text shows the badge before the number instead", true);
-    for (const k of ["points", "note", "check", "project", "alert", "enh", "desc"]) await choose(`og_${k}`, "Off");
+    await choose("og_step", "Text"); await choose("og_blocked", "Text");
+    await h.until(async () => { const c = await read(b, "STRY0000002"); return c.chip === "20d" && c.stop === "Blocked: Waiting for the vendor" && !c.step && !c.blocked; }, 5000, "step and blocked as text");
+    check("Time in step: Text is a chip before the number; Blocked: Text is a line under the title", (await read(b, "STRY0000001")).stop === null);
+    for (const k of ["points", "note", "step", "check", "project", "alert", "blocked", "enh", "desc"]) await choose(`og_${k}`, "Off");
     const added = () => b.evaluate(() => [...document.querySelectorAll("li.vtb-card .spm-ui")].filter((e) => e.offsetParent && !e.closest(".spm-roll")).map((e) => e.className));
     await h.until(async () => !(await added()).length, 5000, "plain").catch(() => {});
     check("everything off: the board's own card, nothing added", !(await added()).length, await added());
@@ -97,6 +108,17 @@ module.exports = async (check) => {
     check("Quiet has its points and Enhancement whatever Original has", !(await keys()).some((k) => k.startsWith("og_")), await keys());
     check("no warnings or page errors", h.log.warnings.length === 0 && h.log.errors.length === 0, [h.log.warnings, h.log.errors]);
   } finally { await h.close(); }
+
+  // No state history to read: no circle rather than a wrong one, and the text says it's the age
+  const nd = seed(); Object.defineProperties(nd, { auditDenied: { value: true }, historyDenied: { value: true } });
+  const x = await start({ seed: nd, settings: { cardStyle: "none", ...pick("off"), og_points: "text", og_step: "text" } });
+  try {
+    await x.until(async () => /30d old/.test((await read(x.board(), "STRY0000001")).chip || ""), 10000, "age");
+    check("time in step without a readable history: the story's age, said as such", true);
+    await x.page.evaluate(() => { const s = JSON.parse(localStorage.getItem("sn_spm_settings")); localStorage.setItem("sn_spm_settings", JSON.stringify({ ...s, og_step: "circle", og_points: "circle" })); });
+    await x.until(async () => !!(await read(x.board(), "STRY0000001")).points, 8000, "circles");
+    check("…and no circle", !(await read(x.board(), "STRY0000001")).step);
+  } finally { await x.close(); }
 
   // What someone sees after the update, by what they had saved
   const saw = async (settings, change) => {

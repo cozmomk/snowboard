@@ -48,9 +48,11 @@ The board's own cards, with nothing added until you pick it in ⚙ > **Pick what
 | --- | --- | --- |
 | **Points** | A badge before the story number | Ring: share of the sprint capacity. Double-click to edit |
 | **Last comment** | The latest work note and its age | Days since the last note. The ring empties over 14 days, then turns amber; red **@** when the note tags you. Click to write a note |
+| **Time in step** | A chip with the days, before the story number | Days since the story last changed state. The ring fills over 14 days, then turns amber (not on finished stories). Left off when the state history can't be read; the text shows the story's age instead |
 | **Checklist** | — | Items done. Click to open them |
 | **Project** | Its name under the title | Ring: the project's status. Click to open it |
 | **Missing fields** | A red letter for each | A slice for each field, red when empty. Only shown when something is missing |
+| **Blocked** | A red line under the title, with the reason | A no-entry sign; hover for the reason. Only on blocked stories that aren't finished |
 | **Enhancement**, **Description** | A line under the title | — |
 
 ## The story view

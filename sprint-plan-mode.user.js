@@ -1,7 +1,8 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
+// @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.77.0
+// @version      3.78.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -16,13 +17,13 @@
 // Generated from content.js: edit content.js, then rebuild this file (see README).
 
 /*
- * ServiceNow Sprint Plan Mode  v2
+ * SNOWboard for ServiceNow (called Sprint Plan Mode before v3.78)  v2
  * Runs in the page's MAIN world (manifest "world": "MAIN") so it can use
  * ServiceNow's own g_form API and g_ck session token. The v1 script ran in
  * the extension's isolated world, where g_form does not exist, so it could
  * only type text into the Sprint box (which ServiceNow ignores on save).
  *
- * Flow (per story, while Sprint Plan Mode is ON):
+ * Flow (per story, while Sprint planning is ON):
  *   A. Open a STRY story          -> "Copy Story" highlighted; YOU click it (no auto-click by default)
  *   B. Copy opens                 -> State = Closed/Complete (green), Points + Update (yellow)
  *      You click Update           -> copy's points are remembered
@@ -35,7 +36,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.77.0";
+  const VERSION = "3.78.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -98,7 +99,7 @@
   const KEY_DONE = "sn_spm_done";     // { copy, orig } of the last finished rollover (this tab)
   const KEY_COPIED = "sn_spm_copied";        // { STRY…: timestamp } stories copied recently, all tabs
   const KEY_LAST_AUTO = "sn_spm_last_auto";  // last auto-click, all tabs
-  const TAG = "[Sprint Plan Mode]";
+  const TAG = "[SNOWboard]";
   const log = (...a) => console.info(TAG, ...a);
   // One clear console warning per kind of problem, e.g. when ServiceNow's page structure changed
   const warned = new Set();
@@ -126,7 +127,7 @@
   };
   // One feature failing must not stop the others: each runs on its own, and a failure is reported once
   const FEATURE_NAMES = { boardCards: "Board cards (badges, icons, card styles)", boardTotals: "Point totals, sprint total and capacity rings",
-    plan: "The planning queue", cardView: "The story view", processForm: "Story form helpers", copyStep: "The rollover steps", toggle: "The Sprint Plan Mode button" };
+    plan: "The planning queue", cardView: "The story view", processForm: "Story form helpers", copyStep: "The rollover steps", toggle: "The Sprint planning button" };
   // A part that keeps failing (5 passes in a row) is switched off until the page reloads, and what it
   // drew is taken away, so that ServiceNow's own page shows instead of a half-drawn one
   const failures = {}, partsOff = new Set(), CLEANUPS = {};   // CLEANUPS: part -> how to remove what it drew
@@ -163,7 +164,7 @@
       "position:fixed;bottom:70px;right:24px;z-index:2147483647;max-width:360px;background:#b00020;" +
       "color:#fff;padding:10px 14px;border-radius:6px;font:600 13px Arial,sans-serif;" +
       "box-shadow:0 4px 12px rgba(0,0,0,.3)";
-    w.textContent = `⚠ Another Sprint Plan Mode is installed (${oldFound}). It has been switched off, ` +
+    w.textContent = `⚠ Another copy of SNOWboard (it used to be called Sprint Plan Mode) is installed (${oldFound}). It has been switched off, ` +
       "but please remove it: chrome://extensions and the Tampermonkey dashboard should list only v" + VERSION + ".";
     document.body.appendChild(w);
   };
@@ -232,7 +233,7 @@
     return t && Date.now() - t < CFG.copyGuardMs ? t : 0;
   };
 
-  // ---- Settings (gear next to the Sprint Plan Mode button) --------------------------
+  // ---- Settings (gear next to the Sprint planning button) --------------------------
   // Saved in this browser for this ServiceNow instance (localStorage), shared by all frames.
   const KEY_SETTINGS = "sn_spm_settings";
   // Grouped by where each one shows up; the ⚙ panel shows a heading per section, in this order
@@ -261,7 +262,7 @@
     { section: "cards", key: "checklists", label: "Checklists", hint: "Quiet and Metric rail: the checklist bar and its drawer, and the add-checklist icon. Off for teams that don't use checklists (nothing is read from checklists then)", def: true },
     { section: "cards", key: "projectOnCards", label: "Project on cards", hint: "The project's name under the Enhancement, on cards that have one", def: true },
     { section: "cards", key: "missing", label: "Missing-field icons", hint: "A red letter on cards where one of the fields below is empty", def: true },
-    { section: "cards", key: "rollover", label: "Copy to next sprint (⇥)", hint: "In the card's top-right corner on hover, while Sprint Plan Mode is on", def: true },
+    { section: "cards", key: "rollover", label: "Copy to next sprint (⇥)", hint: "In the card's top-right corner on hover, while Sprint planning is on", def: true },
     { section: "lanes", key: "totals", label: "Point totals", hint: "Columns, swimlanes, and each column in a swimlane", def: true },
     { section: "lanes", key: "capacityRings", label: "Capacity rings on people", hint: "On single-sprint boards: a ring around each person's avatar in the filter bar, filled with their points (done, doing, to do) against their capacity", def: true },
     { section: "lanes", key: "sprintTotal", label: "Sprint total", hint: "On single-sprint boards (no swimlanes): stories, points and the share of the sprint capacity, beside the board's title", def: true },
@@ -292,7 +293,7 @@
       if (saved.cardStyle === undefined && saved.sketchCards !== undefined) {
         saved.cardStyle = !saved.sketchCards ? "none" : saved.quietCards === false ? "pills" : "quiet";
       }
-      // Original's extras (v3.77.0) start off. Anyone who was already on that style keeps what they saw;
+      // Original's extras (v3.78.0) start off. Anyone who was already on that style keeps what they saw;
       // the short-lived Circles style (v3.75.0) became Original with circles.
       const circles = saved.cardStyle === "circles", on = (k, as = "text") => (saved[k] === false ? "off" : as);
       if (circles || ((saved.cardStyle || "none") === "none" && saved.og_points === undefined)) {
@@ -973,7 +974,7 @@
     const b = dockBox("sn-spm-banner");
     b.replaceChildren();
     if (sessionStorage.getItem(KEY_DOCK_MIN) === "1") {   // collapsed with ✕
-      const t = mk(doc, "div", "▸ Sprint Plan Mode: show status"); t.className = "spm-link"; t.style.marginTop = "0";
+      const t = mk(doc, "div", "▸ Sprint planning: show status"); t.className = "spm-link"; t.style.marginTop = "0";
       t.onclick = () => { sessionStorage.setItem(KEY_DOCK_MIN, "0"); renderBanner(); };
       b.appendChild(t);
       const dk = dock();
@@ -1073,7 +1074,7 @@
     if (!gear) return;
     const problems = healthList().filter((x) => x.level === "problem").length;
     let dot = gear.querySelector(".spm-health-dot");
-    if (!problems) { dot?.remove(); gear.title = "Sprint Plan Mode settings: choose what's shown"; return; }
+    if (!problems) { dot?.remove(); gear.title = "SNOWboard settings: choose what's shown"; return; }
     if (!dot) {
       dot = mk(document, "span", "", "position:absolute;top:-2px;right:-2px;min-width:14px;height:14px;padding:0 3px;border-radius:7px;" +
         "background:#e0a800;color:#1d2a35;font:700 11px/14px " + FONT + ";border:2px solid #fff;pointer-events:none");
@@ -1082,7 +1083,7 @@
       gear.appendChild(dot);
     }
     dot.textContent = String(problems);
-    gear.title = `Sprint Plan Mode: ${problems} problem${problems === 1 ? "" : "s"} on this page. Open ⚙ for details`;
+    gear.title = `SNOWboard: ${problems} problem${problems === 1 ? "" : "s"} on this page. Open ⚙ for details`;
   };
   // ---- ⚙ Settings panel ---------------------------------------------------------
   // Three tabs by where things show up (Cards, Totals, Rollover), one line per option with a
@@ -1265,12 +1266,12 @@
       details.append(row);
     }
     const copy = smallButton("Copy details", () => {
-      const text = [`Sprint Plan Mode v${VERSION}`, `Page: ${location.pathname}`, ...list.map((x) =>
+      const text = [`SNOWboard v${VERSION}`, `Page: ${location.pathname}`, ...list.map((x) =>
         `${x.level === "problem" ? "Problem" : "Note"} (${x.where}, ${new Date(x.at).toLocaleTimeString()}): ${x.msg}`)].join("\n");
       (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => { copy.textContent = "Copied"; }, () => { window.prompt("Copy these details:", text); });
     });
     copy.style.marginTop = "4px";
-    details.append(copy, Object.assign(el("div", "Also in the browser console (F12) as [Sprint Plan Mode] warnings."), { className: "spm-hint" }));
+    details.append(copy, Object.assign(el("div", "Also in the browser console (F12) as [SNOWboard] warnings."), { className: "spm-hint" }));
     box.append(head, details);
     return box;
   };
@@ -1334,7 +1335,7 @@
     if (!page.length) box.append(el("div", "No board or story the script knows is open here. Open one and check again. If one is open, it's a page the script doesn't know, such as a board in the newer Collaborative Work Management.", "margin-top:4px"));
     for (const x of [...list].sort((a, b) => a.ok - b.ok)) box.append(el("div", `${x.ok ? "✓" : "⚠"} ${x.name}${x.ok || !x.use ? "" : `. Used for: ${x.use}`}`, `margin-top:4px;color:${x.ok ? C.muted : C.text}`));
     const copy = smallButton("Copy result", () => {
-      const text = [`Sprint Plan Mode v${VERSION}, page check`, ...list.map((x) => `${x.ok ? "OK" : "MISSING"} ${x.name} (${x.count})`), ...(page.length ? [] : ["No known board or story on this page"]),
+      const text = [`SNOWboard v${VERSION}, page check`, ...list.map((x) => `${x.ok ? "OK" : "MISSING"} ${x.name} (${x.count})`), ...(page.length ? [] : ["No known board or story on this page"]),
         ...healthList().map((x) => `${x.level === "problem" ? "Problem" : "Note"}: ${x.msg}`)].join("\n");
       (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => { copy.textContent = "Copied"; }, () => { window.prompt("Copy this result:", text); });
     });
@@ -1366,7 +1367,7 @@
     const note = el("div", OFF ? "Everything is off: this is plain ServiceNow. Your settings are kept." : "", "padding:0 12px 10px");
     note.className = "spm-hint";
     note.hidden = !OFF;
-    head.append(el("b", "Sprint Plan Mode", "font-size:14px"), el("span", `v${VERSION}`, `flex:1;font-size:11px;color:${C.muted}`), scriptSwitch(note), close);
+    head.append(el("b", "SNOWboard", "font-size:14px"), el("span", `v${VERSION}`, `flex:1;font-size:11px;color:${C.muted}`), scriptSwitch(note), close);
     panel.append(head, note);
     if (OFF) { document.body.appendChild(panel); return; }
     const health = healthSection();
@@ -1432,7 +1433,7 @@
       gear.id = "sn-spm-gear";
       gear.type = "button";
       gear.textContent = "⚙";
-      gear.title = "Sprint Plan Mode settings: choose what's shown";
+      gear.title = "SNOWboard settings: choose what's shown";
       gear.style.cssText = `width:34px;height:34px;border-radius:50%;border:0;color:#fff;background:${C.navy};` +
         `font:20px/1 ${FONT};cursor:pointer;box-shadow:0 4px 14px rgba(3,45,66,.3)`;
       gear.addEventListener("click", (e) => { if (e.isTrusted) openSettings(); });
@@ -1446,12 +1447,12 @@
         toggle("button");
       });
       wrap.append(gear, ...(OFF ? [] : [btn]));
-      if (OFF) { gear.title = "Sprint Plan Mode is turned off. Click to turn it back on"; gear.style.background = "#7b8794"; }
+      if (OFF) { gear.title = "SNOWboard is turned off. Click to turn it back on"; gear.style.background = "#7b8794"; }
       document.body.appendChild(wrap);
     }
     if (OFF) return;
     const btn = document.getElementById("sn-spm-toggle-v2");
-    const text = isOn() ? "● Sprint Plan Mode: ON" : "○ Sprint Plan Mode: OFF";
+    const text = isOn() ? "● Sprint planning: ON" : "○ Sprint planning: OFF";
     if (btn.textContent === text) return;
     btn.textContent = text;
     btn.style.backgroundColor = isOn() ? C.copy : C.navy;
@@ -2620,7 +2621,7 @@
   };
 
   const startRollover = (num, leaf) => {
-    if (!isOn()) return;   // ⇥ is disabled while Sprint Plan Mode is off
+    if (!isOn()) return;   // ⇥ is disabled while Sprint planning is off
     const prev = copiedAt(num);
     if (prev && !confirm(`${num} was already copied at ${new Date(prev).toLocaleTimeString()}. Copy it again?`)) return;
     sessionStorage.setItem(KEY_AUTOCOPY, JSON.stringify({ num, ts: Date.now() }));

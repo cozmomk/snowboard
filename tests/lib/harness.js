@@ -26,7 +26,7 @@ async function start({ settings, seed, script: withScript = true, scale = 1, vie
   const db = seed || seedDb();
   const log = { copies: [], patches: [], errors: [], warnings: [], journal: [], checklists: [], descriptions: [], noteTexts: [], audit: [] };
   page.on("pageerror", (e) => log.errors.push(e.message));
-  page.on("console", (m) => { if (m.type() === "warning" && m.text().includes("[Sprint Plan Mode]")) log.warnings.push(m.text()); });
+  page.on("console", (m) => { if (m.type() === "warning" && m.text().includes("[SNOWboard]")) log.warnings.push(m.text()); });
   await attach(page, db, log);
   await page.goto(`${HOST}/top`);
   const h = {

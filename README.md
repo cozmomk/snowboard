@@ -1,10 +1,12 @@
-# ServiceNow Sprint Plan Mode
+# SNOWboard for ServiceNow
 
 A browser userscript (also packaged as an unpacked Chrome extension) that helps with **sprint-planning rollover on ServiceNow Visual Task Boards**: closing out a story's completed work as a copy, moving the original to the next sprint, and showing points and missing fields at a glance on the board.
 
+It was called **Sprint Plan Mode** until v3.78.0. The folder, the file name and the install link still use the old name, so that existing installs keep updating.
+
 > **IT and security reviewers:** start with [IT-REVIEW.md](IT-REVIEW.md). It's a review written from the point of view of an IT reviewer who is sceptical of userscripts and AI-written code, and it ends with the findings to address. A short summary of what the script touches is under [What it touches](#what-it-touches) below.
 
-Current version: **3.71.0**
+Current version: **3.78.0**
 
 ---
 
@@ -54,7 +56,7 @@ The key facts sit along the top. The description and acceptance criteria, work n
 
 <img src="docs/images/rollover-before.png" alt="The story form in a popup, with two columns of fields; the Copy Story link is further down, out of view">
 
-**With:** click **⇥** on the card (with Sprint Plan Mode on).
+**With:** click **⇥** on the card (with Sprint planning on).
 
 <img src="docs/images/rollover-after.png" alt="The copy on the left set to Complete and the original on the right moved to the next sprint, with the next steps in a bar along the bottom">
 
@@ -62,7 +64,7 @@ The copy and the original open side by side. The script has set the copy to Comp
 
 ### Planning the whole sprint
 
-Click **▶ Plan the sprint** (with Sprint Plan Mode on) to go through the unfinished stories one by one.
+Click **▶ Plan the sprint** (with Sprint planning on) to go through the unfinished stories one by one.
 
 <img src="docs/images/plan-after.png" width="780" alt="The planning window: Delivered part is picked out of four answers, a line says what Submit will do, and one card for the work completed, with points, an update and a green Complete sign, has an arrow to the dashed place in the next sprint it moves to">
 
@@ -117,7 +119,7 @@ The script does the repetitive parts and highlights what you still need to check
 
 Everything added to the board uses the board's own colours and font, so it follows your theme. Text comes in four sizes everywhere: 11px (labels and chips), 13px (secondary text), 14px (titles and body) and 20px (a card's points, the story view's title).
 
-### When Sprint Plan Mode is on
+### When Sprint planning is on
 
 | Feature | What you see |
 | --- | --- |
@@ -160,14 +162,14 @@ Tampermonkey checks the same link for updates, typically about once a day. To ge
 
 ### Check it's running
 
-Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.71.0 loaded in …`.
+Press **F12**, open **Console**, and look for `[SNOWboard] v3.78.0 loaded in …`.
 
 ---
 
 ## Using it
 
 1. Open the Visual Task Board. Points, icons and totals appear on the cards.
-2. Turn Sprint Plan Mode on with the button at the bottom-right, or with **Alt+Shift+S**. The on/off setting is separate for each ServiceNow instance.
+2. Turn Sprint planning on with the button at the bottom-right, or with **Alt+Shift+S**. The on/off setting is separate for each ServiceNow instance.
 3. Click **⇥** on a card, or open a story and click **Copy Story** in its top bar.
 4. Follow the **Next:** instructions in the status box:
    1. **COPY (left):** set Points to the actual points, and add notes on progress in Work notes.
@@ -180,7 +182,7 @@ If you update the copy without saving the original, the original reopens and get
 
 ## Settings
 
-Click **⚙** next to the Sprint Plan Mode button. Settings are saved in this browser, separately for each ServiceNow instance. **Script on**, at the top, turns the whole script off and back on: off means plain ServiceNow everywhere (board, cards, story forms and the Alt+Shift+S shortcut), nothing is read, and only a grey ⚙ stays, to turn it back on. The page reloads when you switch, your other settings are kept, and other open ServiceNow tabs follow when they reload. Below it are five tabs, one line per option; hover **ⓘ** for what an option does. If something on the page didn't work, a banner at the top says so (**Details** lists it, with **Copy details** for reporting).
+Click **⚙** next to the Sprint planning button. Settings are saved in this browser, separately for each ServiceNow instance. **Script on**, at the top, turns the whole script off and back on: off means plain ServiceNow everywhere (board, cards, story forms and the Alt+Shift+S shortcut), nothing is read, and only a grey ⚙ stays, to turn it back on. The page reloads when you switch, your other settings are kept, and other open ServiceNow tabs follow when they reload. Below it are five tabs, one line per option; hover **ⓘ** for what an option does. If something on the page didn't work, a banner at the top says so (**Details** lists it, with **Copy details** for reporting).
 
 | Tab | Setting | Default |
 | --- | --- | --- |
@@ -191,7 +193,7 @@ Click **⚙** next to the Sprint Plan Mode button. Settings are saved in this br
 | | Enhancement line | on |
 | | Project (a folder after the title in Quiet) | on |
 | | Checklists (the checklist bar, its drawer and the add-checklist icon; off for teams that don't use checklists, and nothing is read from checklists then) | on |
-| | ⇥ Copy to next sprint (while Sprint Plan Mode is on) | on |
+| | ⇥ Copy to next sprint (while Sprint planning is on) | on |
 | | Wrap long titles (the whole title, on as many lines as it needs) | off |
 | | Wrap the note (the latest work note on up to three lines; Quiet and Metric rail) | off |
 | | Highlight overdue ages (the note's age and the time in step turn amber when overdue; off keeps them grey; Quiet and Metric rail) | on |
@@ -285,17 +287,17 @@ Verified against the v3.71.0 code; line numbers refer to `content.js`.
 - **Older versions switched off:** if an older copy of the script (v1.0–v2.2, which could loop) is also installed, it's disabled and a red warning asks you to remove it (line 76).
 - **Never overwrites** a non-empty field on the original when filling from the copy.
 - **Turning the mode off** removes everything it added to forms and popups. Board badges, icons and totals stay; apart from the points edit, they're read-only.
-- **Fails soft, and says so:** if the board's or form's markup changes and a part can't be found, that part isn't shown. Each feature also runs on its own, so one that crashes doesn't stop the others. Every problem shows in two places: as an **amber dot with a count on ⚙**, and at the top of the ⚙ panel, with **Copy details** for reporting (version, page path and messages, no instance name). It's also logged in the console as a `[Sprint Plan Mode]` warning. A story field that isn't returned (renamed, removed, or not readable for you) is reported by name and treated as unknown, not empty, so it can't flag every card as missing it. Notes about access limits or the board's setup (for example several sprints on one board) are listed too, without the dot.
+- **Fails soft, and says so:** if the board's or form's markup changes and a part can't be found, that part isn't shown. Each feature also runs on its own, so one that crashes doesn't stop the others. Every problem shows in two places: as an **amber dot with a count on ⚙**, and at the top of the ⚙ panel, with **Copy details** for reporting (version, page path and messages, no instance name). It's also logged in the console as a `[SNOWboard]` warning. A story field that isn't returned (renamed, removed, or not readable for you) is reported by name and treated as unknown, not empty, so it can't flag every card as missing it. Notes about access limits or the board's setup (for example several sprints on one board) are listed too, without the dot.
 
 ---
 
 ## Troubleshooting
 
-- **Nothing appears:** check the console for `[Sprint Plan Mode] … loaded`. If it's missing, check that the userscript manager is allowed to run userscripts and that the address ends in `service-now.com`.
+- **Nothing appears:** check the console for `[SNOWboard] … loaded`. If it's missing, check that the userscript manager is allowed to run userscripts and that the address ends in `service-now.com`.
 - **Old behaviour after an update:** Tampermonkey may still be running the old version. Open the install link, click **Update**, then reload.
-- **A red warning about another Sprint Plan Mode:** remove the older copy from `chrome://extensions` or the Tampermonkey dashboard.
+- **A red warning about another copy of SNOWboard:** remove the older copy from `chrome://extensions` or the Tampermonkey dashboard.
 - **An amber dot on ⚙:** something on the page didn't work as expected. Open ⚙ to see what, switch that part off if it looks wrong, and send the **Copy details** text when reporting it.
-- **Something looks out of place on the board:** switch that part off in ⚙ (or everything, with **Script on**), and report it with a screenshot and any `[Sprint Plan Mode]` warnings from the console.
+- **Something looks out of place on the board:** switch that part off in ⚙ (or everything, with **Script on**), and report it with a screenshot and any `[SNOWboard]` warnings from the console.
 - **The mode turns itself off:** v2.3.1 and later also keep the setting in a cookie, and the console logs every change to it along with what caused it.
 
 ---
@@ -303,6 +305,7 @@ Verified against the v3.71.0 code; line numbers refer to `content.js`.
 ## Development
 
 - `content.js` is the source; `sprint-plan-mode.user.js` is the same code with a Tampermonkey header.
+- **Never change `@name` or `@namespace`** in the userscript header: userscript managers use them to recognise the script, and a new `@name` can install as a second copy beside the old one. The name people see, SNOWboard, is in `@name:en`. The `sn_spm_…` storage keys keep their names too, since they hold people's settings.
 - After changing `content.js`, rebuild the userscript and bump `@version` in it and `version` in `manifest.json`:
 
   ```bash
@@ -380,6 +383,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.78.0 | New name: **SNOWboard**, in the userscript manager, the ⚙ panel and console messages. The mode button now says **Sprint planning: ON / OFF**, since it switches only the planning steps. Settings, the install link and the script's identity in Tampermonkey are unchanged |
 | 3.77.0 | Three card styles again: **Original** (was Board + badges) starts as the plain board card, and you pick each extra in ⚙, as text or as a circle: points, last comment, checklist, project, missing fields, enhancement, description. Circles is no longer a style of its own; cards that had it, or badges, keep their look |
 | 3.76.0 | Circles: a faint icon behind each number says what the circle is: a weight for points, a speech bubble for the last note, a clipboard for the checklist and a warning sign for missing fields |
 | 3.75.0 | New card style **Circles**: a short card with small rings for points, days since the last note, checklist, project status and missing fields, and a choice of what goes under the title |

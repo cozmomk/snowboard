@@ -1,6 +1,6 @@
 // ⚙ > Script on: one switch for the whole script. Off: the page reloads as plain ServiceNow (nothing
 // of ours on the board, no requests of ours, no shortcut), with only a grey ⚙ to turn it back on.
-// The other settings, and Sprint Plan Mode being on, are kept.
+// The other settings, and Sprint planning being on, are kept.
 const { start } = require("./lib/harness");
 
 const OURS = "[class*='spm-'], [id^='sn-spm']";

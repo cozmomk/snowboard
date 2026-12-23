@@ -28,7 +28,7 @@ module.exports = async (check) => {
     await h.main().click("#sysverb_update");
     await h.until(() => h.db.STRY0000001.sprint === "S2", 6000, "original saved");
     check("original saved with next sprint, points and Theme", h.db.STRY0000001.pts === "6" && h.db.STRY0000001.theme === "T2", h.db.STRY0000001);
-    check("nothing added to the original's Work notes by the script", !(h.db.STRY0000001.notes || []).some((n) => n.includes("[Sprint Plan Mode")), h.db.STRY0000001.notes);
+    check("nothing added to the original's Work notes by the script", !(h.db.STRY0000001.notes || []).some((n) => n.includes("[SNOWboard")), h.db.STRY0000001.notes);
     check("no page errors", h.log.errors.length === 0, h.log.errors);
   } finally { await h.close(); }
 };

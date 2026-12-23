@@ -38,14 +38,14 @@ module.exports = async (check) => {
     await h.ref().click("#sysverb_update_and_stay");
     await h.until(() => h.db.STRY0000001.sprint === "S2", 6000, "original saved");
     check("original saved with the next sprint and the copy's points", h.db.STRY0000001.sprint === "S2" && h.db.STRY0000001.pts === "8", h.db.STRY0000001);
-    check("nothing added to the original's Work notes by the script", !(h.db.STRY0000001.notes || []).some((n) => n.includes("[Sprint Plan Mode")), h.db.STRY0000001.notes);
+    check("nothing added to the original's Work notes by the script", !(h.db.STRY0000001.notes || []).some((n) => n.includes("[SNOWboard")), h.db.STRY0000001.notes);
 
     await h.main().click("#sysverb_update");
     await h.until(() => h.db[copy].state === "3", 6000, "copy saved");
     check("copy saved as Complete with 8 points", h.db[copy].state === "3" && h.db[copy].pts === "8", h.db[copy]);
     const copyNotes = (h.db[copy].notes || []).join("\n");
     check("copy's own work note kept", copyNotes.includes("Built the API; UI tests remain"), copyNotes);
-    check("nothing added to the copy's Work notes by the script", !copyNotes.includes("[Sprint Plan Mode"), copyNotes);
+    check("nothing added to the copy's Work notes by the script", !copyNotes.includes("[SNOWboard"), copyNotes);
 
     await h.wait(1500);
     const wf = await h.page.evaluate(() => JSON.parse(sessionStorage.getItem("sn_spm_workflow")).step);

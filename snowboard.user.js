@@ -2,7 +2,7 @@
 // @name         ServiceNow Sprint Plan Mode
 // @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.79.0
+// @version      3.80.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -36,7 +36,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.79.0";
+  const VERSION = "3.80.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -244,11 +244,13 @@
     // Original: nothing is added until it's picked, each as text or as a circle
     { section: "cards", key: "og_points", type: "pick", label: "Points", def: "off", options: ["off", "text", "circle"], hint: "Double-click to edit. Circle: the ring is the share of the sprint capacity" },
     { section: "cards", key: "og_note", type: "pick", label: "Last comment", def: "off", options: ["off", "text", "circle"], hint: "Text: the latest work note, with its age. Circle: days since it; the ring is full after a note and empties over 14 days. You can write one from either" },
+    { section: "cards", key: "og_step", type: "pick", label: "Time in step", def: "off", options: ["off", "text", "circle"], hint: "Days since the story last changed state. The ring fills over 14 days, then turns amber (not on finished stories)" },
     { section: "cards", key: "og_check", type: "pick", label: "Checklist", def: "off", options: ["off", "circle"], hint: "Items done, in place of the board's own count. Click it to tick items" },
     { section: "cards", key: "og_project", type: "pick", label: "Project", def: "off", options: ["off", "text", "circle"], hint: "Text: its name. Circle: the ring is its status colour; hover for the details" },
     { section: "cards", key: "og_enh", type: "pick", label: "Enhancement", def: "off", options: ["off", "text"], hint: "Its short description, under the title" },
     { section: "cards", key: "og_desc", type: "pick", label: "Description", def: "off", options: ["off", "text"], hint: "The start of the story's description, on one line under the title" },
     { section: "cards", key: "og_alert", type: "pick", label: "Missing fields", def: "off", options: ["off", "text", "circle"], hint: "Only on cards where one of the fields below is empty. Text: its red letter. Circle: a green or red slice for each field" },
+    { section: "cards", key: "og_blocked", type: "pick", label: "Blocked", def: "off", options: ["off", "text", "circle"], hint: "Only on stories marked Blocked that aren't finished. Text: the reason, under the title. Circle: a red no-entry sign; hover for the reason" },
     { section: "cards", key: "points", label: "Points on cards", hint: "Badge with the story points; double-click to edit", def: true },
     { section: "cards", key: "sizeBar", label: "Story size bar", hint: "Under the points: share of the sprint capacity", def: true },
     { section: "cards", key: "wrapTitle", label: "Wrap long titles", hint: "Show the whole card title on as many lines as it needs, instead of cutting it short with …", def: false },
@@ -325,7 +327,7 @@
   const shown = (k) => {
     const s = settings();
     if (!s.sketchCards) return s[`og_${k}`];
-    return k === "desc" || s[STYLE_KEYS[k]] === false ? "off" : "text";
+    return ["desc", "step", "blocked"].includes(k) || s[STYLE_KEYS[k]] === false ? "off" : "text";
   };
   // The whole script off (⚙ > Script on): checked once, when a page loads, so switching reloads the
   // page and nothing of ours is left behind. Off: only a grey ⚙ to turn it back on; nothing is read.
@@ -472,6 +474,7 @@
       .spm-cx[data-tone="crit"] .spm-cx-mid{color:color-mix(in srgb, rgb(var(--spm-crit)) 80%, currentColor);font-weight:700}
       .spm-cx[data-tone="warn"] .spm-cx-mid{color:color-mix(in srgb, rgb(var(--spm-warn)) 30%, currentColor)}.spm-cx[data-tone="ok"] .spm-cx-mid{color:rgb(var(--spm-ok))}
       .spm-cx[data-k="project"] .spm-cx-mid{color:color-mix(in srgb, currentColor 70%, transparent)}
+      .spm-cx[data-k="blocked"] .spm-cx-mid{color:rgb(var(--spm-crit))}
       .spm-cx input{position:absolute;right:0;z-index:1}
       @media (prefers-reduced-motion:reduce){.spm-cx-ring circle{transition:none}}
       .spm-sk-composer{margin:.3em 0 0;display:flex;flex-direction:column;gap:.3em;font-size:13px}
@@ -523,13 +526,13 @@
       .spm-sk-info::after{content:"";position:absolute;inset:-5px -3px}
       .spm-ui.spm-sk-info:hover,.spm-ui.spm-sk-info:focus-visible{color:rgb(var(--spm-info))}.spm-sk-info:focus-visible{outline:2px solid #278efc;outline-offset:1px}
       li.vtb-card.spm-quiet .spm-sk-status{font-size:11px;font-weight:600;line-height:17px;padding:0 6px;border-radius:9px;letter-spacing:0;text-transform:none}
-      li.vtb-card.spm-quiet .spm-sk-step,li.vtb-card.spm-quiet .spm-sk-noterow .spm-sk-chip{font-size:11px;font-weight:600;line-height:17px;height:17px;padding:0 6px;border-radius:9px;
+      li.vtb-card:is(.spm-quiet,.spm-orig) .spm-sk-step,li.vtb-card.spm-quiet .spm-sk-noterow .spm-sk-chip{font-size:11px;font-weight:600;line-height:17px;height:17px;padding:0 6px;border-radius:9px;
         background:color-mix(in srgb, currentColor 8%, transparent);color:color-mix(in srgb, currentColor 72%, transparent);opacity:1;font-variant-numeric:tabular-nums}
-      li.vtb-card.spm-quiet .spm-sk-step[data-kind="age"]{background:none;padding:0;font-weight:500}
+      li.vtb-card:is(.spm-quiet,.spm-orig) .spm-sk-step[data-kind="age"]{background:none;padding:0;font-weight:500}
       li.vtb-card.spm-quiet .spm-sk-step svg{width:10px;height:10px}
-      li.vtb-card.spm-quiet .spm-sk-step.spm-sk-due,li.vtb-card.spm-quiet .spm-sk-noterow.spm-sk-due .spm-sk-chip{background:color-mix(in srgb, rgb(var(--spm-warn)) 22%, transparent);
+      li.vtb-card:is(.spm-quiet,.spm-orig) .spm-sk-step.spm-sk-due,li.vtb-card.spm-quiet .spm-sk-noterow.spm-sk-due .spm-sk-chip{background:color-mix(in srgb, rgb(var(--spm-warn)) 22%, transparent);
         color:color-mix(in srgb, rgb(var(--spm-warn)) 42%, currentColor)}
-      li.vtb-card.spm-quiet.spm-flat-ages .spm-sk-step.spm-sk-due,li.vtb-card.spm-quiet.spm-flat-ages .spm-sk-noterow.spm-sk-due .spm-sk-chip{
+      li.vtb-card:is(.spm-quiet,.spm-orig).spm-flat-ages .spm-sk-step.spm-sk-due,li.vtb-card.spm-quiet.spm-flat-ages .spm-sk-noterow.spm-sk-due .spm-sk-chip{
         background:color-mix(in srgb, currentColor 8%, transparent);color:color-mix(in srgb, currentColor 72%, transparent)}
       li.vtb-card.spm-quiet .sn-card-component_headline{font-size:14px !important;font-weight:600 !important;line-height:1.3 !important;letter-spacing:-.005em}
       li.vtb-card.spm-quiet :is(.spm-enh-sub,.spm-desc-sub){font-size:13px !important;line-height:1.35 !important;margin-top:2px !important;color:color-mix(in srgb, currentColor 62%, transparent) !important}
@@ -1093,7 +1096,7 @@
     sprintTotal: "Sprint total by the title", capacityRings: "Capacity rings on people",
     sideBySide: "Side-by-side copy and original", condensed: "Condensed story form" };
   const TABS = [
-    { id: "cards", title: "Cards", groups: [["Card style", ["cardStyle"]], ["Pick what to add", ["og_points", "og_note", "og_check", "og_project", "og_enh", "og_desc", "og_alert"]], ["On every card", ["points", "sizeBar", "enhTitle", "projectOnCards", "checklists", "rollover"]], ["Text", ["wrapTitle", "wrapNote", "ageColors"]], ["", ["missing"]]] },
+    { id: "cards", title: "Cards", groups: [["Card style", ["cardStyle"]], ["Pick what to add", ["og_points", "og_note", "og_step", "og_check", "og_project", "og_enh", "og_desc", "og_blocked", "og_alert"]], ["On every card", ["points", "sizeBar", "enhTitle", "projectOnCards", "checklists", "rollover"]], ["Text", ["wrapTitle", "wrapNote", "ageColors"]], ["", ["missing"]]] },
     { id: "totals", title: "Totals", groups: [["On the board", ["totals", "sprintTotal", "capacityRings"]], ["Capacity", ["@capacity"]]] },
     { id: "view", title: "Card view", groups: [["", ["cvOn"]], ["When you open a card", ["cvFacts", "cvDetails", "cvSplit"]]] },
     { id: "rollover", title: "Rollover", groups: [["While rolling a story over", ["sideBySide", "condensed"]]] },
@@ -1103,7 +1106,7 @@
   const inPanel = (k) => {
     if (settings().sketchCards) return !k.startsWith("og_");
     if (["points", "enhTitle", "projectOnCards", "checklists", "missing"].includes(k)) return false;
-    return k === "sizeBar" ? shown("points") !== "off" : k === "wrapNote" ? shown("note") === "text" : k === "ageColors" ? shown("note") !== "off" : true;
+    return k === "sizeBar" ? shown("points") !== "off" : k === "wrapNote" ? shown("note") === "text" : k === "ageColors" ? shown("note") !== "off" || shown("step") !== "off" : true;
   };
   const STYLE_PREVIEW = { none: [[5, 4], [11, 4]], quiet: [[4, 20], [9, 4], [15, 12]], metric: [[5, 15], [11, 15]] };
   const KEY_TAB = "sn_spm_settings_tab";
@@ -1131,12 +1134,12 @@
   // One of Original's extras: Off, Text or Circle
   const PICKS = { off: "Off", text: "Text", circle: "Circle" };
   const pickRow = (d) => {
-    const row = el("div", "", "display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px solid #f0f3f5");
+    const row = el("div", "", "display:flex;align-items:center;gap:8px;padding:2px 0;border-top:1px solid #f0f3f5");
     row.dataset.key = d.key;
     row.setAttribute("role", "radiogroup"); row.setAttribute("aria-label", d.label);
     const seg = el("span", "", `display:inline-flex;border:1px solid ${C.border};border-radius:6px;overflow:hidden`);
     for (const value of d.options) {
-      const opt = el("label", "", "padding:0 8px;line-height:20px;cursor:pointer;font-size:13px"), rb = el("input");
+      const opt = el("label", "", "padding:0 8px;line-height:19px;cursor:pointer;font-size:13px"), rb = el("input");
       opt.className = "spm-style-opt";
       rb.type = "radio"; rb.name = `spm-${d.key}`; rb.value = value; rb.className = "spm-visually-hidden"; rb.checked = settings()[d.key] === value;
       opt.classList.toggle("spm-on", rb.checked);
@@ -1387,7 +1390,7 @@
       for (const [title, all] of tab.groups) {
         const keys = all.filter(inPanel);
         if (!keys.length) continue;
-        if (title) body.append(el("div", title, `font-size:11px;font-weight:700;color:${C.muted};text-transform:uppercase;letter-spacing:.05em;margin:8px 0 5px`));
+        if (title) body.append(el("div", title, `font-size:11px;font-weight:700;color:${C.muted};text-transform:uppercase;letter-spacing:.05em;margin:7px 0 4px`));
         for (const k of keys) {
           if (k === "@capacity") { body.append(capacityGroup()); continue; }
           const d = SETTINGS.find((x) => x.key === k);
@@ -2468,9 +2471,11 @@
   let cardFieldsSig = null;
   const FIELD_USE = { story_points: "points badges and all point totals", state: "done/doing/to-do colours, finished-story checks",
     assigned_to: "capacity rings and the one-person capacity", sprint: "the sprint total's capacity and the several-sprints check",
-    enhancement: "the E icon", theme: "the T icon", product: "the P icon", project: "the Project line" };
-  // The project's Green / Yellow / Red, for its circle: read with the cards, only when it is shown
-  const statusFields = () => (shown("project") === "circle" ? ["project.status", "project.overall_health"] : []);
+    enhancement: "the E icon", theme: "the T icon", product: "the P icon", project: "the Project line",
+    blocked: "the Blocked mark", blocked_reason: "the reason a story is blocked" };
+  // The project's Green / Yellow / Red, for its circle, and Blocked: read with the cards, only when shown
+  const statusFields = () => [...(shown("project") === "circle" ? ["project.status", "project.overall_health"] : []), ...blockedFields()];
+  const blockedFields = () => (shown("blocked") !== "off" ? ["blocked", "blocked_reason"] : []);
   const fetchCardInfo = (nums) => {
     if (cardFetching || !nums.length) return;
     cardFetching = true;
@@ -2486,7 +2491,7 @@
           // A field that comes back on no row at all was renamed, removed, or isn't readable for this
           // user: say so, and don't treat it as empty (that would flag every card as missing it)
           if (rows && rows.length) {
-            for (const f of ["story_points", "state", CFG.sprintField, "assigned_to", ...cardFields().map((m) => m.field), "project"]) {
+            for (const f of ["story_points", "state", CFG.sprintField, "assigned_to", ...cardFields().map((m) => m.field), "project", ...blockedFields()]) {
               if (absentFields.has(f) || rows.some((r) => f in r)) continue;
               absentFields.add(f);
               const own = cardFields().find((m) => m.field === f);
@@ -2502,6 +2507,7 @@
               enhancement: d("enhancement"), enhancementText: d("enhancement.short_description") || v("enhancement.short_description"),
               project: d("project"), projectId: v("project"), projectTable: v("project.sys_class_name"), projectText: d("project.short_description") || v("project.short_description") || (v("project") ? d("project") : ""),
               projectStatus: [d("project.status"), d("project.overall_health")].find((x) => statusHue(x)) || "",
+              blocked: v("blocked") === "true", blockedReason: d("blocked_reason").trim(),
               sprint: v(CFG.sprintField), sprintLabel: d(CFG.sprintField), assignee: v("assigned_to"), assigneeName: d("assigned_to"),
               created: parseUtc(v("sys_created_on")), updated: parseUtc(v("sys_updated_on")) };
           }
@@ -2684,14 +2690,19 @@
         pill.addEventListener("dblclick", (e) => { e.preventDefault(); editPoints(num, pill); });
         const miss = mk(document, "span", "", "display:inline-flex;gap:.15em");
         miss.className = "spm-miss";
-        tools.append(miss, pill);
+        const step = mk(document, "span");
+        step.className = "spm-sk-step";
+        hoverTip(step, () => step._spmTip && showListTip(step, step._spmTip.head, step._spmTip.lines));
+        tools.append(miss, step, pill);
         leaf.before(tools);
       }
       if (tools) renderMissing(tools.querySelector(".spm-miss"), num, info);
       const pill = tools && tools.querySelector(".spm-pts");
       if (pill) {
         pill.style.display = shown("points") === "text" ? "" : "none";
-        tools.style.display = shown("points") === "text" || tools.querySelector(".spm-miss").childElementCount ? "inline-flex" : "none";
+        const step = tools.querySelector(".spm-sk-step");
+        fillStep(step, shown("step") === "text" ? stepFacts(info) : NO_STEP);
+        tools.style.display = shown("points") === "text" || step.firstChild || tools.querySelector(".spm-miss").childElementCount ? "inline-flex" : "none";
         if (pill.isConnected && pill.dataset.busy !== "1") setPill(pill, info.points);
       }
       const go = rolloverButton(card, num, leaf);
@@ -2709,6 +2720,7 @@
       else { unsketch(card); dressCard(card, leaf, num, info); }
     }
     const notesOn = settings().sketchCards || shown("note") !== "off", listsOn = settings().sketchCards ? settings().checklists !== false : shown("check") !== "off";
+    if (settings().quietCards || shown("step") !== "off") fetchStateDates([...new Set(cards.map((c) => (cardInfo[c.num] || {}).id).filter(Boolean))]);
     if (shown("desc") !== "off") fetchCardDescs(cards.map((c) => cardInfo[c.num]).filter(Boolean));
     if (notesOn || listsOn) {
       const ids = [...new Set(cards.map((c) => (cardInfo[c.num] || {}).id).filter(Boolean))];
@@ -2716,8 +2728,7 @@
       if (notesOn && missing.length) fetchNotes(missing);
       else if (notesOn && Date.now() - notesAt > 60000) fetchNotes(ids);
       if (settings().quietCards || (notesOn && !settings().sketchCards)) fetchNoteTexts(ids);
-      if (settings().quietCards) fetchStateDates(ids);
-      const withList = !listsOn ? [] : [...new Set(cards.filter((c) => c.card.querySelector(".vtb-checklist-compact, .sn-card-component_checklist"))
+            const withList = !listsOn ? [] : [...new Set(cards.filter((c) => c.card.querySelector(".vtb-checklist-compact, .sn-card-component_checklist"))
         .map((c) => (cardInfo[c.num] || {}).id).filter(Boolean))];
       const unread = withList.filter((id) => !checkInfo[id]);
       if (unread.length) fetchChecklists(unread);
@@ -3108,7 +3119,7 @@
       .catch((err) => {
         if (mode === "audit") { stepMode = "history"; stateDatesAt = 0; return; }   // try the record history next
         stepMode = "age";
-        noteOnce("step-days", `Couldn't read when stories changed state (audit history and record history: ${err.message}); the cards show each story's age instead`);
+        noteOnce("step-days", `Couldn't read when stories changed state (audit history and record history: ${err.message}); the cards show each story's age instead, and no Time in step circle`);
       })
       .finally(() => { stateDatesBusy = false; });
   };
@@ -3421,13 +3432,24 @@
     const closed = CFG.noRolloverStates.test(state);
     const due = kind === "step" && !closed && d !== null && d >= CFG.nudgeNoteDays;
     const text = d === null ? "" : kind === "step" ? shortAge(since) : `${shortAge(since)} old`;
-    if (!text) return { kind: "", text: "", due: false, tip: null };
+    if (!text) return NO_STEP;
     const opened = info.created ? `Story opened ${fmtDay(info.created)} (${ageText(info.created)} ago)` : "";
     const tip = kind === "step"
       ? { head: `${state || "In this step"} for ${d} day${d === 1 ? "" : "s"}`,
           lines: [stateDates[info.id] ? `since ${fmtDay(since)}` : "since it was opened", opened].filter(Boolean) }
       : { head: info.created ? `Story opened ${fmtDay(info.created)}` : "Story age", lines: [info.created ? `${ageText(info.created)} ago` : "", "Time in this step isn't readable for your account"].filter(Boolean) };
-    return { kind, text, due, tip };
+    return { kind, text, due, tip, days: d, closed };
+  };
+  const NO_STEP = { kind: "", text: "", due: false, tip: null };
+  const fillStep = (el, { kind, text, due, tip }) => {
+    const key = `${kind}|${text}|${due}|${tip ? tip.head : ""}`;
+    if (el.dataset.key === key) return;
+    el.dataset.key = key;
+    el.replaceChildren(...(text ? [...(kind === "step" ? [clockIcon()] : []), mk(document, "span", text)] : []));
+    el.dataset.kind = text ? kind : "";
+    el.classList.toggle("spm-sk-due", due);
+    el._spmTip = tip;
+    if (tip) el.setAttribute("aria-label", [tip.head, ...tip.lines].join(", ")); else el.removeAttribute("aria-label");
   };
   const stepAge = (card, num, info) => {
     const top = card.querySelector(".spm-sk-top");
@@ -3446,20 +3468,10 @@
     // the state only when the column doesn't already say it
     const col = columnName(card), state = (info.stateLabel || "").trim();
     const showState = !!state && col.toLowerCase() !== state.toLowerCase();
-    const { kind, text, due, tip } = stepFacts(info);
-    const key = `${showState ? state : ""}|${kind}|${text}|${due}|${state}`;
-    if (box.dataset.key === key) return;
-    box.dataset.key = key;
     const [statusEl, stepEl] = box.children;
-    statusEl.textContent = showState ? state : "";
+    if (statusEl.textContent !== (showState ? state : "")) statusEl.textContent = showState ? state : "";
     statusEl.style.display = showState ? "" : "none";
-    stepEl.replaceChildren(...(text ? [...(kind === "step" ? [clockIcon()] : []), mk(document, "span", text)] : []));
-    stepEl.dataset.kind = text ? kind : "";
-    stepEl.classList.toggle("spm-sk-due", due);
-    stepEl.removeAttribute("title");
-    if (!text) { stepEl._spmTip = null; stepEl.removeAttribute("aria-label"); return; }
-    stepEl._spmTip = tip;
-    stepEl.setAttribute("aria-label", `${stepEl._spmTip.head}${stepEl._spmTip.lines.length ? ", " + stepEl._spmTip.lines.join(", ") : ""}`);
+    fillStep(stepEl, stepFacts(info));
   };
 
   // ---- The board's card view (its "default view", opened by a card click) ---------------------
@@ -5079,12 +5091,14 @@
   // ---- Circles: the extras on an Original card as small rings, like a watch face's complications
   // Right-aligned in a fixed order, points last, so the same circle sits in the same place on every
   // card. A circle with nothing to say isn't there. The ring is one thing, the middle another:
+  //  blocked  red, only while the story is blocked                       a no-entry bar
   //  alert    a slice per field to check, green filled in, red missing   the missing letters
   //  project  the project's status colour                                a folder
   //  check    items done                                                 2/4
+  //  step     fills over 14 days, then amber                             days in this step
   //  note     full after a work note, empty 14 days later; red: tagged   days since the last note
   //  points   the share of the sprint capacity                           the points
-  const CX_ORDER = ["alert", "project", "check", "note", "points"];
+  const CX_ORDER = ["blocked", "alert", "project", "check", "step", "note", "points"];
   const NS_SVG = "http://www.w3.org/2000/svg";
   // segs: [{ at, len, tone }] in percent of the circle. The same circles are kept from one drawing to
   // the next, so a change (a note written, an item ticked) is seen moving
@@ -5112,10 +5126,12 @@
     return svg;
   };
   // What each circle is about, as a faint shape behind its number (36 x 36, like the ring): a warning
-  // sign, a clipboard, a speech bubble and a weight. The project's folder is its middle, so none here
+  // sign, a clipboard, a stopwatch, a speech bubble and a weight. A folder (project) and a no-entry bar (blocked) are
+  // the middle itself, so none here
   const CX_ICONS = {
     alert: "M18 8.5L27.5 25.5H8.5Z",
     check: "M10 10H14V8H22V10H26V27H10Z",
+    step: "M18 11A8.8 8.8 0 1 0 18 28.6A8.8 8.8 0 1 0 18 11ZM15.5 6.5H20.5V8.5H15.5ZM17.2 8.5H18.8V11H17.2ZM25.2 10.2L27.4 12.4L26.2 13.6L24 11.4Z",
     note: "M9 10.5H27V23.5H18L13.5 27.5V23.5H9Z",
     points: "M12 14.5H24L27 26.5H9ZM18 8A3.6 3.6 0 0 0 15 13.6H16.9A2 2 0 1 1 19.1 13.6H21A3.6 3.6 0 0 0 18 8Z"
   };
@@ -5126,6 +5142,12 @@
     svg.append(path);
     return svg;
   };
+  const barIcon = () => {
+    const svg = folderIcon();
+    svg.firstChild.setAttribute("d", "M1 4H15V9H1Z");
+    return svg;
+  };
+  const CX_MIDDLES = { project: folderIcon, blocked: barIcon };
   const circleRow = (card, leaf, num) => {
     const row = mk(document, "span");
     row.className = "spm-cx-row";
@@ -5149,13 +5171,19 @@
       cell.addEventListener("keydown", (e) => { if (e.target === cell && (e.key === "Enter" || e.key === " ")) go(e); });
       return cell;
     };
-    const acts = { alert: () => openStoryView(card, leaf), project: () => openProject(num), check: () => toggleDrawer(card, leaf, num),
+    const story = () => openStoryView(card, leaf);
+    const acts = { blocked: story, alert: story, step: story, project: () => openProject(num), check: () => toggleDrawer(card, leaf, num),
       note: () => { const box = card.querySelector(".spm-sk-notebox"); if (box) openComposer(box, num); } };
     row.append(...CX_ORDER.map((k) => make(k, acts[k])));
     return row;
   };
   // What each circle shows for one story: { segs, mid, tone, dashed, label, tip } or null for none
   const circleFacts = {
+    blocked: (num, info) => {
+      if (shown("blocked") !== "circle" || !isBlocked(info)) return null;
+      const why = info.blockedReason || "No reason given";
+      return { segs: [{ at: 0, len: 100, tone: "crit" }], tone: "crit", label: `Blocked: ${why}. Opens the story`, tip: { head: "Blocked", lines: [why] } };
+    },
     alert: (num, info) => {
       const missing = shown("alert") === "circle" ? missingList(num, info) : [];
       if (!missing.length) return null;
@@ -5169,13 +5197,20 @@
       const name = shown("project") === "circle" ? (info.projectText || "").trim() : "";
       if (!name) return null;
       const s = info.projectStatus || "", tone = /green/i.test(s) ? "ok" : /yellow|amber/i.test(s) ? "warn" : /red/i.test(s) ? "crit" : "";
-      return { segs: tone ? [{ at: 0, len: 100, tone }] : [], mid: "folder", label: `Project: ${name}${s ? `, status ${s}` : ""}` };
+      return { segs: tone ? [{ at: 0, len: 100, tone }] : [], label: `Project: ${name}${s ? `, status ${s}` : ""}` };
     },
     check: (num, info, ck) => {
       if (!ck || shown("check") !== "circle") return null;
       const short = `${ck.done}/${ck.total}`, tip = checklistTip(ck.list, ck.done, ck.total);
       return { segs: ck.done ? [{ at: 0, len: (100 * ck.done) / ck.total, tone: "ok" }] : [], mid: ck.all ? "✓" : short.length > 4 ? `${Math.round((100 * ck.done) / ck.total)}%` : short,
         tone: ck.all ? "ok" : "", label: `${tip.head}. Opens the checklist`, tip };
+    },
+    // Fills up to CFG.nudgeNoteDays. Not there while it's being read, or when it can't be
+    step: (num, info) => {
+      const f = shown("step") === "circle" ? stepFacts(info) : NO_STEP;
+      if (f.kind !== "step") return null;
+      const len = f.closed ? 0 : Math.min(100, (100 * f.days) / CFG.nudgeNoteDays), warn = f.due && settings().ageColors !== false;
+      return { segs: len ? [{ at: 0, len, tone: warn ? "warn" : "plain" }] : [], mid: f.text, tone: warn ? "warn" : "", label: `${f.tip.head}. Opens the story`, tip: f.tip };
     },
     // Full right after a note, empty at CFG.nudgeNoteDays: writing one is what fills it again
     note: (num, info) => {
@@ -5215,7 +5250,7 @@
       cell.dataset.tone = f.tone || "";
       cell.dataset.read = f.read ? "1" : "";
       if (f.label) cell.setAttribute("aria-label", f.label);
-      if (k === "project") { if (!mid.firstChild) mid.append(folderIcon()); } else if (k !== "points") mid.textContent = f.mid;
+      if (CX_MIDDLES[k]) { if (!mid.firstChild) mid.append(CX_MIDDLES[k]()); } else if (k !== "points") mid.textContent = f.mid;
     }
   };
   // The story's checklist: from the board's own "N of M" text (no extra request), with the items'
@@ -5240,7 +5275,7 @@
   const dressCard = (card, leaf, num, info) => {
     const circles = CX_ORDER.some((k) => shown(k) === "circle"), note = shown("note");
     const meta = card.matches("li.vtb-card") && card.querySelector(".vtb-card-component-meta-wrapper");
-    if (!meta || (!circles && note === "off")) { undress(card); return; }
+    if (!meta || (!circles && note === "off" && shown("step") === "off")) { undress(card); return; }
     card.classList.add("spm-orig");
     card.classList.toggle("spm-note-circle", note === "circle");
     card.classList.toggle("spm-check-circle", shown("check") === "circle");
@@ -5697,16 +5732,19 @@
     if (el.title !== tip) el.title = tip;
     return el;
   };
+  const isBlocked = (info) => !!info.blocked && !CFG.noRolloverStates.test(info.stateLabel || "");
   const enhancementSubheader = (card, numberLeaf, info) => {
     const enh = shown("enh") === "text" ? (info.enhancementText || "").trim() : "";
     const desc = shown("desc") === "text" ? (cardDescs[info.id] || {}).text || "" : "";
     const proj = shown("project") === "text" ? (info.projectText || "").trim() : "";
-    if (!enh && !proj && !desc) { card.querySelectorAll(".spm-card-sub").forEach((n) => n.remove()); return; }
+    const stop = shown("blocked") === "text" && isBlocked(info) ? `Blocked${info.blockedReason ? `: ${info.blockedReason}` : ""}` : "";
+    if (!enh && !proj && !desc && !stop) { card.querySelectorAll(".spm-card-sub").forEach((n) => n.remove()); return; }
     const title = cardTitleBlock(card);
-    if (!title) warnOnce("card-title", "Card title not found (aria-label / .vtb-card-component-wrapper); Enhancement and Project lines skipped");
+    if (!title) warnOnce("card-title", "Card title not found (aria-label / .vtb-card-component-wrapper); the lines under the title are skipped");
     if (!title) return;
     const color = getComputedStyle(numberLeaf).color;
-    const first = subLine(card, "spm-desc-sub", title, desc, desc, color);
+    const top = subLine(card, "spm-blocked-sub", title, stop, stop, C.red);
+    const first = subLine(card, "spm-desc-sub", top, desc, desc, color);
     const after = subLine(card, "spm-enh-sub", first, enh, info.enhancement ? `${info.enhancement}: ${enh}` : enh, color);
     const pl = subLine(card, "spm-proj-sub", after, proj, info.project && info.project !== proj ? `Project ${info.project}: ${proj}` : `Project: ${proj}`, color);
     if (pl !== after) pl.setAttribute("aria-label", `Project: ${proj}`);

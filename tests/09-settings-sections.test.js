@@ -14,7 +14,7 @@ module.exports = async (check) => {
     await h.until(() => h.page.evaluate(() => !!document.getElementById("sn-spm-settings")), 3000, "panel");
     const tabs = await h.page.evaluate(() => [...document.querySelectorAll("#sn-spm-settings .spm-tab")].map((t) => t.textContent));
     check("five tabs: Cards, Totals, Card view, Rollover, Plan", tabs.join() === "Cards,Totals,Card view,Rollover,Plan", tabs);
-    const want = { cards: ["cardStyle", "og_points", "og_note", "og_check", "og_project", "og_enh", "og_desc", "og_alert", "sizeBar", "rollover", "wrapTitle"],
+    const want = { cards: ["cardStyle", "og_points", "og_note", "og_step", "og_check", "og_project", "og_enh", "og_desc", "og_blocked", "og_alert", "sizeBar", "rollover", "wrapTitle"],
       totals: ["totals", "sprintTotal", "capacityRings", "capacity", "teamCapacity"], view: ["cvOn", "cvFacts", "cvDetails", "cvSplit"], rollover: ["sideBySide", "condensed"] };
     const got = {};
     for (const id of ["cards", "totals", "view", "rollover"]) {
@@ -38,7 +38,7 @@ module.exports = async (check) => {
         oneLine: rows.every((r) => r.getBoundingClientRect().height < 34), switches: rows.every((r) => r.querySelector("input.spm-switch")),
         infos: p.querySelectorAll(".spm-info").length, noHints: !p.querySelector("[data-tab] .spm-hint") };
     });
-    check("short: no scrolling, one line per option, switches, no paragraphs (details in ⓘ)", shape.height < 650 && !shape.scrolls && shape.oneLine && shape.switches && shape.infos >= 3 && shape.noHints, shape);
+    check("short: no scrolling, one line per option, switches, no paragraphs (details in ⓘ)", shape.height < 660 && !shape.scrolls && shape.oneLine && shape.switches && shape.infos >= 3 && shape.noHints, shape);
 
     await h.page.hover("#sn-spm-settings [data-key='og_points'] .spm-info");
     await h.until(() => h.page.evaluate(() => /double-click to edit/i.test(document.querySelector(".spm-note-tip")?.textContent || "")), 3000, "info tooltip");

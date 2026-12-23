@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SNOWboard for ServiceNow",
-  "version": "3.79.0",
+  "version": "3.80.0",
   "description": "Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards",
   "content_scripts": [
     {

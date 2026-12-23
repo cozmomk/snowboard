@@ -177,7 +177,7 @@ function data() {
       ac: "<p>Every floor has a plan</p><ul><li>A free desk can be booked in two clicks</li><li>A booked desk shows who has it</li></ul>",
       files: [["floor-plan-level-1.png", 248000], ["booking-flow.pdf", 91000]],
       tasks: [["STSK0003011", "Draw the desk markers", "Complete", "Kim Kay"]] }),
-    STRY0002040: story({ sd: "New starter checklist", state: "2", pts: "5", lane: "B", assignee: "U2", createdDays: 30, stepDays: 9, enhancement: "E2", theme: "T2", product: "", desc: "What to do in the first week.",
+    STRY0002040: story({ sd: "New starter checklist", blocked: "Waiting for HR's final list", state: "2", pts: "5", lane: "B", assignee: "U2", createdDays: 30, stepDays: 9, enhancement: "E2", theme: "T2", product: "", desc: "What to do in the first week.",
       journal: { count: 3, daysAgo: 17, text: "Waiting for the final list from HR" } }),
     STRY0002035: story({ sd: "Cancel from the calendar", state: "4", pts: "3", lane: "C", assignee: "U3", createdDays: 38, stepDays: 3, desc: "Delete the event, free the room.",
       checklist: [3, 3], items: [["Build", true], ["Unit tests", true], ["Try it on a phone", true]],
@@ -270,7 +270,7 @@ const pictures = {
   // the other card style: only an "after"
   async circles(on, file) {
     if (!on) return false;
-    const h = await open(on, { width: 1312, height: 640 }, { cardStyle: "none", ...Object.fromEntries(["points", "note", "check", "project", "alert"].map((k) => [`og_${k}`, "circle"])), og_desc: "text", og_enh: "text", capacity: 20 });
+    const h = await open(on, { width: 1312, height: 640 }, { cardStyle: "none", ...Object.fromEntries(["points", "note", "step", "check", "project", "alert", "blocked"].map((k) => [`og_${k}`, "circle"])), og_desc: "text", og_enh: "text", capacity: 20 });
     try {
       await h.until(() => h.board().evaluate((c) => !!document.querySelector(`${c} .spm-desc-sub`) &&
         /4d/.test(document.querySelector(`${c} .spm-cx[data-k='note']`)?.textContent || "") && !!document.querySelector(".spm-ring")?.style.background, CARD), 15000, "circles");

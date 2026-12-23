@@ -52,6 +52,7 @@ module.exports = async (check) => {
     check("rollover finished (workflow back to idle)", wf === "IDLE", wf);
     check("still exactly one copy", h.log.copies.length === 1, h.log.copies);
 
+    await h.until(async () => (await h.history()).some((m) => m.includes("Rollover of STRY0000001 done")), 6000, "both stories read back").catch(() => {});
     const hist = await h.history();
     check("history records the steps", hist.some((m) => m.includes(`STRY0000001 copied → ${copy}`)) && hist.some((m) => m.includes("Rollover of STRY0000001 done")), hist);
     check("F7: history contains no short descriptions or note text", !hist.some((m) => /Fake story|Built the API/.test(m)), hist);

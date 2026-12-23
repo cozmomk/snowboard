@@ -2178,6 +2178,19 @@
   let bypassSave = false;
   const hasPending = () => !!(noteBox && noteBox.value.trim());
 
+  // "Copy of <title>", which ServiceNow cuts off when the title is long
+  const isCopyOf = (name, title) => {
+    const n = String(name || ""), rest = n.replace(CFG.copyTitle, "").trim(), full = String(title || "").trim();
+    return CFG.copyTitle.test(n) && (rest === full || (rest.length > 60 && full.startsWith(rest)));
+  };
+  const squash = (t) => String(t || "").replace(/\s+/g, " ").trim();
+  // Whether ServiceNow's value is the one sent: it writes numbers and HTML its own way ("5.0", "<br />")
+  const sameValue = (sent, got, number) => {
+    const a = squash(sent), b = squash(got);
+    return a === b || (number && a !== "" && b !== "" && Number(a) === Number(b)) || (/[<&]/.test(a + b) && squash(htmlToText(sent)) === squash(htmlToText(got)));
+  };
+  // null when it isn't JSON (a login page); a connection that drops halfway still throws
+  const answer = (r) => r.json().then((j) => j.result, (err) => { if (err instanceof SyntaxError) return null; throw err; });
   const apiPatch = async (id, body) => {
     const r = await fetch(`/api/now/table/${CFG.table}/${id}`, {
       method: "PATCH",
@@ -2187,7 +2200,8 @@
     });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     for (const p of Object.values(progInfo)) p.at = 0;   // the Summary's points and counts: read again
-    const saved = await r.json().then((j) => j.result, () => null);
+    const saved = await answer(r);
+    if (!saved) throw new Error(`HTTP ${r.status}, but without the saved story; you may be signed out`);
     // ServiceNow answers "OK" to a field it doesn't have, without saving it. The answer is the whole
     // story, so a field missing from it wasn't saved
     const lost = saved && saved.sys_id ? Object.keys(body).filter((f) => !(f in saved)) : [];
@@ -2195,6 +2209,10 @@
       warnOnce(`unsaved-${lost.join()}`, `ServiceNow didn't confirm saving ${lost.map((f) => `"${f}"`).join(", ")}: the field may have been renamed or removed, or you can't see it`);
       throw Object.assign(new Error(`ServiceNow didn't confirm ${lost.join(", ")}`), { lost, saved });
     }
+    // It also answers "OK" when a rule or a missing right kept the old value
+    const kept = Object.keys(body).filter((f) => f !== CFG.notesField && f in saved && !sameValue(body[f], uvVal(saved[f]), f === CFG.pointsField));
+    const cut = kept.length === 1 && uvVal(saved[kept[0]]).length > 30 && squash(body[kept[0]]).startsWith(squash(uvVal(saved[kept[0]])));
+    if (kept.length) throw Object.assign(new Error(cut ? `ServiceNow didn't save all of ${kept[0]}: it only keeps ${uvVal(saved[kept[0]]).length} characters` : `ServiceNow didn't save ${kept.join(", ")}`), { lost: kept, saved });
     boardChanged();
     return saved;
   };
@@ -2317,6 +2335,28 @@
     document.addEventListener(type, (e) => { if (saving && e.isTrusted && !saving.btn.contains(e.target)) notSaved(); }, true);
   }
 
+  // The form leaving the page doesn't prove the save: a rule on the server can still refuse it. So
+  // both stories are read back from the board once their forms are gone.
+  const KEY_CHECK = "sn_spm_check";   // a list of { at, orig, origId, sprint, copy, copyId, state, again }
+  const waitingChecks = () => { try { return JSON.parse(sessionStorage.getItem(KEY_CHECK)) || []; } catch { return []; } };
+  const checkRollover = (c) => sessionStorage.setItem(KEY_CHECK, JSON.stringify([...waitingChecks(), { ...c, at: Date.now() }]));
+  const readSaved = (id) => api(`/api/now/table/${CFG.table}/${id}?sysparm_fields=state,${CFG.sprintField}&sysparm_exclude_reference_link=true`);
+  const rolloverCheck = () => {
+    const [c, ...rest] = waitingChecks();
+    if (!c || onStoryForm() || !(isBoardFrame() || window === window.top)) return;
+    if (Date.now() - c.at < (isBoardFrame() ? 1500 : 5000)) return;   // the board's frame first; the top one when there is no board
+    sessionStorage.setItem(KEY_CHECK, JSON.stringify(rest));
+    const ok = (id) => /^\w+$/.test(id || "");
+    Promise.all([readSaved(c.origId), ok(c.copyId) ? readSaved(c.copyId) : null]).then(([o, k]) => {
+      const bad = [uvVal(o[CFG.sprintField]) !== c.sprint && `${c.orig} wasn't moved to the sprint you picked`,
+        k && c.state && uvVal(k.state) !== c.state && `the copy ${c.copy} isn't closed`].filter(Boolean);
+      if (!bad.length) { logEvent(`Rollover of ${c.orig} done`, `done:${c.orig}:${c.copy}`); return; }
+      if (!c.again) { checkRollover({ ...c, again: true }); return; }   // a slow save gets a second look
+      logEvent(`Rollover of ${c.orig} isn't finished: ${bad.join(", and ")}. ServiceNow didn't save it`, null, true);
+      banner(`open ${bad.length > 1 ? "both stories" : bad[0].startsWith(c.orig) ? c.orig : c.copy} and fix it by hand.`);
+    }).catch((err) => logEvent(`Couldn't check that ${c.orig} was moved (${err.message}). Open it to be sure`, null, true));
+  };
+
   // ---- The ORIGINAL in the second popup (copy step) --------------------------
   // While the copy is open on the left, the original on the right moves to the next sprint and
   // its Points follow the copy's. Its Save button keeps the popup open (Update acts as Save).
@@ -2338,6 +2378,7 @@
   };
   // Fill the original's empty fields from the copy. A field is only ever filled if it was empty
   // when the original opened here, and is left alone once someone changes it by hand.
+  const sprintNow = () => `${recordId()}|${gf().getValue(CFG.sprintField) || ""}`;   // to see whether it was picked by hand during a lookup
   let origEmpty = null;
   const lastSynced = {};
   const fillFromCopy = (num, copy) => {
@@ -2352,7 +2393,7 @@
       let cur = "";
       try { cur = String(g.getValue(f) || ""); } catch { continue; }
       if (cur === c.value) continue;
-      if (cur && cur !== lastSynced[f]) continue;   // changed by hand on the original: leave it
+      if (cur !== (lastSynced[f] || "")) continue;   // changed or cleared by hand on the original: leave it
       try {
         const box = g.getDisplayBox && g.getDisplayBox(f);   // reference field: pass its display value too
         box ? g.setValue(f, c.value, c.display) : g.setValue(f, c.value);
@@ -2365,14 +2406,29 @@
     }
   };
 
-  let refHandled = null;
+  let refHandled = null, origChecking = false;
   let lastSyncedPts = null;
   const refFrameStep = (num) => {
     const wf = getWf();
     if (wf.step !== "COPY_OPEN" || num !== wf.orig) return;   // copy shown during the sprint step: view only
+    if (wf.origCheck) {   // back after its Save: did ServiceNow take it?
+      if (origChecking) return;
+      origChecking = true;
+      const { sprint, sprintName, pts } = wf.origCheck;
+      readSaved(recordId()).then((r) => !r || uvVal(r[CFG.sprintField]) === sprint, () => true)   // unreadable: checked again at the end
+        .then((ok) => {
+          origChecking = false;
+          const now = getWf();
+          if (now.step !== "COPY_OPEN" || now.orig !== num) return;
+          setWf({ ...now, origCheck: null, origDone: ok, origSaving: ok });
+          logEvent(ok ? `${num} saved with sprint ${sprintName} and ${pts || "no"} points (Save pressed on the ORIGINAL)`
+            : `${num} was not saved: ServiceNow kept its old sprint. Look for a message on its form, then try again`, ok ? `origsaved:${num}` : null, !ok);
+        });
+      return;
+    }
     if (!wf.origDone) {
       const copyPts = sessionStorage.getItem(KEY_COPY_PTS);
-      if (copyPts !== null && copyPts !== lastSyncedPts) {
+      if (copyPts && copyPts !== lastSyncedPts) {   // empty: not filled in, or not on the copy's form
         if (String(gf().getValue(CFG.pointsField) || "") !== copyPts) gf().setValue(CFG.pointsField, copyPts);
         highlight(gf().getControl(CFG.pointsField), "yellow");
         lastSyncedPts = copyPts;
@@ -2390,13 +2446,12 @@
       save.addEventListener("click", () => {
         const w = getWf();
         if (!isOn() || w.step !== "COPY_OPEN" || w.orig !== num) return;
-        const sprintName = gf().getDisplayBox(CFG.sprintField)?.value || "";
+        const sprint = gf().getValue(CFG.sprintField) || "", sprintName = gf().getDisplayBox(CFG.sprintField)?.value || "";
         const pts = gf().getValue(CFG.pointsField) || "";
-        setWf({ ...w, origSaving: true });   // so the copy's Update, if it's quicker, doesn't move it again
+        setWf({ ...w, origSaving: true, origSprint: sprint });   // so the copy's Update, if it's quicker, doesn't move it again
         whenSaved(save, num, () => {
           const now = getWf();
-          if (now.step === "COPY_OPEN" && now.orig === num) setWf({ ...now, origDone: true });
-          logEvent(`${num} saved with sprint ${sprintName} and ${pts || "no"} points (Save pressed on the ORIGINAL)`, `origsaved:${num}`);
+          if (now.step === "COPY_OPEN" && now.orig === num) setWf({ ...now, origCheck: { sprint, sprintName, pts } });
         }, () => {
           const now = getWf();
           if (now.step === "COPY_OPEN" && now.orig === num) setWf({ ...now, origSaving: false });
@@ -2411,8 +2466,10 @@
         }, { capture: true });
       }
     }
+    const before = sprintNow();
     findNextSprint()
       .then((next) => {
+        if (sprintNow() !== before) return;
         if (!next) { highlight(gf().getDisplayBox(CFG.sprintField), "yellow"); return; }
         gf().setValue(CFG.sprintField, next.id, next.name);
         highlight(gf().getDisplayBox(CFG.sprintField), "green");
@@ -2469,6 +2526,9 @@
           if (r.width >= 150 && r.height >= 40) { card = n; break; }
         }
       }
+      // a title or description can be another story's number: the card's own is in its number link
+      const own = card && card.matches("li.vtb-card") && card.querySelector("a.sn-card-component-detail, a.open-record-button");
+      if (own && NUM_RE.test(own.textContent.trim()) && !own.contains(leaf)) continue;
       if (card) out.push({ num, leaf, card });
     }
     return out;
@@ -2573,6 +2633,7 @@
       finished = true;
       input.replaceWith(pill);
       const val = input.value.trim();
+      if (save && !input.validity.valid) { alert(`That isn't a number of points, so ${num} wasn't changed.`); return; }   // its value reads as empty
       if (!save || val === String(info.points)) return;
       pill.dataset.busy = "1";
       setPill(pill, val, true);
@@ -2849,6 +2910,9 @@
     .catch(() => null)
     .then((n) => n || api(`/api/now/table/${CFG.table}/${id}?sysparm_fields=${CFG.notesField}&sysparm_display_value=true&sysparm_exclude_reference_link=true`)
       .then((r) => { const e = newestJournalEntry(r && r[CFG.notesField]); return e ? { at: 0, by: e.by, text: e.text } : { at: 0, by: "", text: "" }; }));
+  // After a dropped connection: is the note there already? (the user's, so not one from before the try)
+  const noteLanded = (id, text, since) => fetchLastNote(id).then((n) => squash(n.text) === squash(plainNote(text)) && (!n.at || n.at > since - 3e5));
+  const dropped = (err) => !/^HTTP/.test(err.message) && !err.lost;
   // One tooltip at a time, for all of the sketch layout's hover details (never also a native title)
   const hideNoteTip = (anchor) => { if (!anchor || noteTipFor === anchor) { noteTip?.remove(); noteTip = null; noteTipFor = null; } };
   const openTip = (anchor) => {
@@ -2982,13 +3046,14 @@
   // tooltips. Only for cards that show a checklist. If refused, the boxes keep working unnamed.
   const checkInfo = {};
   const checkEdited = {};   // story sys_id -> when a box was last ticked from the drawer
+  const checkTried = {};    // story sys_id -> the new item whose answer never came
   const checkLists = {};    // story sys_id -> its checklist's sys_id (to add an item to it)
   // Add an item at the end of a story's checklist (the story view's side column): one POST
   const addCheckItem = (checklist, name, order) => fetch(`/api/now/table/${CFG.checklistItemTable}`, {
     method: "POST", credentials: "same-origin",
     headers: { Accept: "application/json", "Content-Type": "application/json", "X-UserToken": W.g_ck || "" },
     body: JSON.stringify({ checklist, name, order: String(order), complete: "false" })
-  }).then(async (r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return ((await r.json()).result || {}).sys_id || ""; }).finally(boardChanged);
+  }).then(async (r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); const id = ((await answer(r)) || {}).sys_id; if (!id) throw new Error("HTTP 200, but without the new item"); return id; }).finally(boardChanged);
   let checksAt = 0, checksBusy = false, checksOff = false;
   // Tick or untick one checklist item from the card's drawer: one PATCH of its "complete" field,
   // as the user, the same change as ticking it on the story form
@@ -2996,7 +3061,11 @@
     method: "PATCH", credentials: "same-origin",
     headers: { Accept: "application/json", "Content-Type": "application/json", "X-UserToken": W.g_ck || "" },
     body: JSON.stringify({ complete: done ? "true" : "false" })
-  }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); }).finally(boardChanged);
+  }).then(async (r) => {
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const saved = await answer(r);
+    if (!saved || ("complete" in saved && String(uvVal(saved.complete)) !== String(done))) throw new Error("ServiceNow didn't save it");
+  }).finally(boardChanged);
   const fetchChecklists = (ids) => {
     ids = ids.filter((id) => /^\w+$/.test(id));
     if (checksOff || checksBusy || !ids.length) return;
@@ -3167,6 +3236,7 @@
     box.classList.add("spm-sk-writing");
     const close = () => { comp.remove(); box.classList.remove("spm-sk-writing"); };
     const busy = (on) => { save.disabled = cancel.disabled = on; ta.readOnly = on; };
+    let tried = 0;   // when a save's answer never came
     const submit = async () => {
       const text = ta.value.trim();
       if (save.disabled) return;
@@ -3176,7 +3246,9 @@
       busy(true);
       msg.classList.remove("spm-sk-comperr");
       msg.textContent = "Saving…";
-      try { await apiPatch(info.id, { [CFG.notesField]: text }); } catch (err) {
+      const at = Date.now();
+      try { if (!tried || !(await noteLanded(info.id, text, tried))) await apiPatch(info.id, { [CFG.notesField]: text }); } catch (err) {
+        if (dropped(err)) tried = tried || at;
         busy(false);
         msg.textContent = `Not saved (${err.message}). Your text is still here; try again.`;
         msg.classList.add("spm-sk-comperr");
@@ -3211,10 +3283,15 @@
     const ni = noteInfo[info.id];
     let box = card.querySelector(".spm-sk-notebox");
     card.querySelectorAll(".spm-sk-noterow").forEach((r) => { if (r.parentElement !== box) r.remove(); });
+    if (box && box.dataset.num !== num) {   // the board can use a card again for another story
+      if (box.querySelector("textarea")?.value.trim()) { box.querySelector(".spm-sk-compmsg").textContent = `This note is for ${box.dataset.num}`; return; }
+      box.remove(); box = null;
+    }
     if (!ni || !meta) { box?.remove(); return; }
     if (!box) {
       box = mk(document, "div");
       box.className = "spm-ui spm-sk-notebox";
+      box.dataset.num = num;
       stopCardEvents(box);
     }
     if (box.nextElementSibling !== meta) meta.before(box);
@@ -3536,6 +3613,9 @@
     }
     return t.replace(/\n{3,}/g, "\n\n").trim();
   };
+  // What editing as text would lose
+  const RICH_HTML = /(?:<|&lt;)(?:a|img|table|b|strong|i|em|u|h[1-6]|ol|pre|code)\b/i;
+  const RICH_LOSS = "These acceptance criteria have formatting, such as links, images, tables or bold. Saving them here keeps only the text. Save again to go ahead, or edit them in the story form.";
   const textToHtml = (t) => String(t || "").split("\n").map((l) => l.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")).join("<br>");
   const numberLike = {};     // table -> one of its numbers, for the prefix and length (ENHC0001001)
   const searchFields = {};   // table -> the display fields it has (name, number, short_description), read once
@@ -3817,13 +3897,26 @@
     for (const ev of ["keydown", "keyup", "keypress"]) ed.addEventListener(ev, (e) => e.stopPropagation());
     const msg = mk(document, "div"); msg.className = "spm-uv-msg"; msg.hidden = true;
     const close = () => { hideNoteTip(); ed.remove(); cell.classList.remove("spm-uv-editing"); };
-    const fail = (err) => { msg.textContent = `Not saved (${err.message}). Change it in the classic form if this keeps happening.`; msg.hidden = false; busy(false); };
-    let input;
+    const tell = (text) => { msg.textContent = text; msg.hidden = false; };
+    const fail = (err) => { tell(err.changed ? err.message : `Not saved (${err.message}). Change it in the classic form if this keeps happening.`); busy(false); };
+    let input, started = "", saving = false, richOk = false;
+    const typed = () => (input.value === started ? cur.v : kind === "html" ? textToHtml(input.value.trim()) : input.value.trim());
     const busy = (on) => { ed.classList.toggle("spm-uv-busy", on); if (input) input.disabled = on; };
     const commit = (value) => {
+      if (saving) return;
+      if (kind === "number" && !input.validity.valid) { tell("That isn't a number, so nothing was saved. Esc cancels."); return; }   // its value reads as empty
       if (value === cur.v) { close(); return; }
+      if (kind === "html" && !richOk && RICH_HTML.test(cur.v)) { richOk = true; tell(RICH_LOSS); return; }
+      saving = true;
       busy(true);
-      saveField(num, info, field, value).then(close, fail);
+      api(`/api/now/table/${CFG.table}/${info.id}?sysparm_fields=${field}&sysparm_exclude_reference_link=true`).then((r) => {
+        const now = r && field in r ? uvVal(r[field]) : cur.v;
+        if (now === cur.v) return saveField(num, info, field, value);
+        cur = { ...cur, v: now };
+        if (kind === "choice") input.value = now;
+        const text = kind === "html" ? htmlToText(now) : /^(text|line|number)$/.test(kind) ? now || "(empty)" : "";
+        throw Object.assign(new Error(`Someone changed this while it was open here, so nothing was saved.${text ? ` It now says: ${text}` : ""}\nSave again to replace it with yours.`), { changed: true });
+      }).then(close, fail).finally(() => { saving = false; });
     };
     if (kind === "number" || kind === "text" || kind === "html" || kind === "line") {
       const multi = kind === "text" || kind === "html";
@@ -3831,10 +3924,11 @@
       if (kind === "number") { input.type = "number"; input.step = "any"; input.min = "0"; }
       else if (multi) input.rows = 4;
       input.value = kind === "html" ? htmlToText(cur.v) : cur.v || "";
+      started = input.value;
       input.setAttribute("aria-label", label);
       input.addEventListener("keydown", (e) => {
         if (e.key === "Escape") { e.preventDefault(); close(); }
-        else if (e.key === "Enter" && (!multi || e.ctrlKey || e.metaKey)) { e.preventDefault(); commit(kind === "html" ? textToHtml(input.value.trim()) : input.value.trim()); }
+        else if (e.key === "Enter" && (!multi || e.ctrlKey || e.metaKey)) { e.preventDefault(); commit(typed()); }
       });
       ed.append(input);
       if (multi) {
@@ -3842,10 +3936,10 @@
         const cancel = mk(document, "button", "Cancel"); cancel.type = "button"; cancel.className = "spm-sk-compbtn";
         const save = mk(document, "button", "Save"); save.type = "button"; save.className = "spm-sk-compbtn spm-sk-compsave";
         cancel.addEventListener("click", (e) => { e.preventDefault(); close(); });
-        save.addEventListener("click", (e) => { e.preventDefault(); commit(kind === "html" ? textToHtml(input.value.trim()) : input.value.trim()); });
+        save.addEventListener("click", (e) => { e.preventDefault(); commit(typed()); });
         bar.append(mk(document, "span", "Ctrl+Enter saves · Esc cancels"), cancel, save);
         ed.append(bar);
-      } else input.addEventListener("blur", () => { if (ed.isConnected && !ed.classList.contains("spm-uv-busy")) commit(input.value.trim()); });
+      } else input.addEventListener("blur", () => { if (ed.isConnected && !ed.classList.contains("spm-uv-busy")) commit(typed()); });
     } else if (kind === "choice") {
       const ch = uvChoices[field];
       if (!Array.isArray(ch)) { msg.textContent = ch && ch.error ? `The choices can't be read here (${ch.error}); change it in the classic form.` : "Loading the choices…"; msg.hidden = false; ed.append(msg); cell.append(ed); setTimeout(close, 2500); return; }
@@ -4122,14 +4216,19 @@
           if (e.key === "Escape") { inp.value = ""; inp.blur(); }
           if (e.key !== "Enter" || !inp.value.trim()) return;
           e.preventDefault();
-          const name = inp.value.trim(), order = Math.max(0, ...items.map((i) => i.order || 0)) + 100;
+          const name = inp.value.trim(), list = checkLists[info.id], order = Math.max(0, ...items.map((i) => i.order || 0)) + 100;
           inp.disabled = true;
-          addCheckItem(checkLists[info.id], name, order).then((sysId) => {
+          // after a dropped connection: the item may be there already
+          const there = (checkTried[info.id] || {}).name !== name ? Promise.resolve("") :
+            api(`/api/now/table/${CFG.checklistItemTable}?sysparm_query=${encodeURIComponent(`checklist=${list}`)}&sysparm_fields=sys_id,name&sysparm_limit=500`)
+              .then((rows) => ((rows || []).find((r) => squash(r.name) === squash(name) && !checkTried[info.id].ids.includes(r.sys_id)) || {}).sys_id || "");
+          there.then((id) => id || addCheckItem(list, name, order)).then((sysId) => {
+            delete checkTried[info.id];
             checkInfo[info.id] = [...(checkInfo[info.id] || []).filter((i) => i.id !== sysId), { id: sysId, name, done: false, order }]; checkEdited[info.id] = Date.now();
             logEvent(`${num} checklist item added in the card view`);
             inp.value = ""; inp.disabled = false; box.dataset.key = ""; drawPanels(side, modal, num, info);
             box.querySelector(".spm-uv-ckadd input")?.focus();
-          }).catch((err) => { inp.disabled = false; add.append(Object.assign(mk(document, "div", `Not added (${err.message}).`), { className: "spm-uv-msg" })); });
+          }).catch((err) => { if (dropped(err)) checkTried[info.id] = { ids: items.map((i) => i.id), ...checkTried[info.id], name }; inp.disabled = false; add.append(Object.assign(mk(document, "div", `Not added (${err.message}).`), { className: "spm-uv-msg" })); });
         });
         add.append(inp);
       } else add.append(link(items.length ? "Add items in the board's panel" : "+ Start a checklist", () => { wantChecklist = { num, at: Date.now(), add: true }; nativeView(modal, "checklist"); }));
@@ -6296,7 +6395,8 @@
       let done = null;   // ServiceNow can leave the copy open after its Update
       try { done = JSON.parse(sessionStorage.getItem(KEY_DONE)); } catch {}
       if (closed && done && done.copy === num) {
-        banner(`${num} is closed and ${done.orig} is in the next sprint. Close this story and pick the next one.`);
+        banner(done.unchecked ? `close this story and pick the next one. A warning shows here if ServiceNow didn't move ${done.orig}.`
+          : `${num} is closed and ${done.orig} is in the next sprint. Close this story and pick the next one.`);
         return;
       }
       const link = findCopyLink();
@@ -6374,8 +6474,10 @@
         });
         return;
       }
-      if (wf.copyNum && wf.copyNum !== num) {   // the copy was left unfinished: this is another story, not the copy
-        logEvent(`Rollover of ${wf.orig} stopped: ${num} was opened before the copy ${wf.copyNum} was closed`, null, true);
+      // Another story, not the copy: the copy was left unfinished, or never opened
+      if (wf.copyNum ? wf.copyNum !== num : !isCopyOf(gf().getValue("short_description"), wf.origSd)) {
+        logEvent(wf.copyNum ? `Rollover of ${wf.orig} stopped: ${num} was opened before the copy ${wf.copyNum} was closed`
+          : `Rollover of ${wf.orig} stopped: ${num} was opened, and it isn't a copy. Look for "Copy of ${wf.origSd}" on the board before you copy again`, null, true);
         resetWf();
         handledKey = null;
         processForm();
@@ -6400,7 +6502,7 @@
           const points = gf().getValue(CFG.pointsField);
           const note = (notesControl() && gf().getValue(CFG.notesField) || "").trim();
           const copyFields = readSyncFields();
-          const id = recordId(), copySd = gf().getValue("short_description") || "";
+          const id = recordId(), copySd = gf().getValue("short_description") || "", copyState = gf().getValue("state") || "";
           whenSaved(upd, num, () => {
             if (note) logEvent(`${num} work note added (${note.length} characters)`);
             logEvent(`${num} saved and closed with ${points || "no"} points (Update pressed)`, `saved:${num}`);
@@ -6408,13 +6510,13 @@
             sessionStorage.removeItem(KEY_COPY_FIELDS);
             const now = getWf();
             if (now.origDone || now.origSaving) {
-              logEvent(`Rollover of ${wf.orig} done`, `done:${wf.orig}`);
-              sessionStorage.setItem(KEY_DONE, JSON.stringify({ copy: num, orig: wf.orig }));
+              checkRollover({ orig: wf.orig, origId: wf.origId, sprint: now.origSprint || "", copy: num, copyId: id, state: copyState });
+              sessionStorage.setItem(KEY_DONE, JSON.stringify({ copy: num, orig: wf.orig, unchecked: true }));
               resetWf();
               return;
             }
             setWf({ step: "ROLLOVER", orig: wf.orig, origId: wf.origId, origSd: wf.origSd,
-              copy: num, copyId: id, copySd, points, copyFields });
+              copy: num, copyId: id, copySd, copyState, points, copyFields });
           });
         }, { capture: true });
       }
@@ -6467,16 +6569,19 @@
         highlight(upd, "yellow");
         upd.addEventListener("click", () => {
           if (!isOn() || hasPending()) return;   // card still saving: the Update is re-sent after
-          const sprintName = gf().getDisplayBox(CFG.sprintField)?.value || "";
+          const sprint = gf().getValue(CFG.sprintField) || "", sprintName = gf().getDisplayBox(CFG.sprintField)?.value || "";
           whenSaved(upd, num, () => {
-            logEvent(`${num} saved with sprint ${sprintName} (Update pressed). Rollover done.`, `done:${num}`);
+            logEvent(`${num} Update pressed with sprint ${sprintName}`);
+            checkRollover({ orig: num, origId: wf.origId, sprint, copy: wf.copy, copyId: wf.copyId, state: wf.copyState });
             resetWf();
           });
         }, { capture: true });
       }
       banner(`wait: looking up the next sprint for ${num}…`);
+      const before = sprintNow();
       findNextSprint()
         .then((next) => {
+          if (sprintNow() !== before) { banner(`check Sprint and Points (yellow) on ${num}, then click Update (yellow) to save. That finishes this story.`); return; }
           if (!next) {
             highlight(gf().getDisplayBox(CFG.sprintField), "yellow");
             banner(`pick the next sprint for ${num} with the 🔍 next to Sprint (it couldn't be found automatically), check Points (yellow), then click Update.`);
@@ -6663,7 +6768,7 @@
     const mode = CFG.toDoStates.test(uvDisp(rec.state)) || copiedAt(num) || !planClosed() ? "move" : "split";
     const d = { mod, title: uvVal(rec.short_description), shared, base: { ...shared }, names: {}, note: "", copyNote: "", pointsTouched: false, copyTouched: false,
       copy: side({ state: planClosed(), sprint: uvVal(rec.sprint) }), orig: side({}) };
-    if (was) Object.assign(d, { note: was.note, copyNote: was.copyNote, noted: was.noted, before: was.before, made: was.made, copyTried: was.copyTried, copyDone: was.copyDone, dirty: true }, was.made ? { copy: was.copy, copyTouched: true } : {});
+    if (was) Object.assign(d, { note: was.note, copyNote: was.copyNote, noted: was.noted, noteTried: was.noteTried, triedShared: was.triedShared, part: was.part, before: was.before, made: was.made, copyTried: was.copyTried, copyDone: was.copyDone, dirty: true }, was.made ? { copy: was.copy, copyTouched: true } : {});
     return (plan.drafts[num] = planSetMode(d, was ? was.mode : mode, rec));
   };
   // Only what differs from the story as it was read; the note goes along when there is one
@@ -6689,10 +6794,7 @@
   const planMakeCopy = async (num, d) => {
     const mine = async () => await api(`/api/now/table/${CFG.table}?sysparm_query=${encodeURIComponent("sys_created_by=javascript:gs.getUserName()^ORDERBYDESCsys_created_on")}` +
       "&sysparm_fields=sys_id,number,short_description&sysparm_exclude_reference_link=true&sysparm_limit=20") || [];
-    const find = (rows) => rows.find((r) => {
-      const name = String(r.short_description || ""), rest = name.replace(CFG.copyTitle, "").trim();
-      return !d.before.includes(r.sys_id) && CFG.copyTitle.test(name) && rest && d.title.trim().startsWith(rest);   // a long title is cut off
-    });
+    const find = (rows) => rows.find((r) => !d.before.includes(r.sys_id) && isCopyOf(r.short_description, d.title));
     const rows = await mine();
     if (d.before) { const found = find(rows); if (found) return found; } else d.before = rows.map((r) => r.sys_id);
     let dropped = false;
@@ -6720,9 +6822,11 @@
     const num = planCurrent(), d = plan.drafts[num];
     if (!num || !d || plan.busy || plan.results[num]) return;
     const say = (text, bad) => { plan.msg = text; plan.bad = !!bad; };
+    if (planRoot().querySelector("input[data-points]:invalid")) { say("The points typed aren't a number, so they were put back. Check them, then submit again.", true); planDraw(); return; }
     if (!d.title.trim()) { say("The story needs a title.", true); planDraw(); return; }
+    if (!d.richOk && d.shared.acceptance_criteria !== d.base.acceptance_criteria && RICH_HTML.test(uvVal(plan.recs[num].acceptance_criteria))) { d.richOk = true; say(RICH_LOSS, true); planDraw(); return; }
     if (!d.orig.sprint && !d.noSprintOk) { d.noSprintOk = true; say("No sprint is picked for this story. Pick one, or submit again to leave it without a sprint.", true); planDraw(); return; }
-    const split = d.mode === "split", began = d.noted || d.made;
+    const split = d.mode === "split", began = d.noted || d.made || d.part;
     if (split && !d.made && planSubtracts() && !d.copy.story_points && uvVal(plan.recs[num].story_points)) {
       say("How many points were completed? Enter 0 if there were none.", true); planDraw(); planRoot().querySelector("[data-points='copy']")?.focus(); return;
     }
@@ -6734,9 +6838,16 @@
     try {
       // someone else changed it since it was read: show that, and let the next Submit go ahead
       let rec = await planLoadRec(num);
+      if (d.noteTried && !d.noted && d.note.trim() && await noteLanded(plan.info[num].id, d.note.trim(), d.noteTried)) {
+        d.noted = true;
+        if (Number(uvVal(rec.sys_mod_count)) === Number(d.mod) + 1) {   // only that save, whose answer never came
+          d.mod = uvVal(rec.sys_mod_count); d.base = d.triedShared;   // what was changed since is still to be saved
+          rec = plan.recs[num] = await planLoadRec(num, true);
+        }
+      }
       if (uvVal(rec.sys_mod_count) !== d.mod) {
         plan.recs[num] = await planLoadRec(num, true);
-        say(`This story was changed by someone while it was open here. ${began ? "What was already saved stays." : "Nothing was saved."} The latest values are loaded and your comment is kept: check them, then submit again.`, true);
+        say(`This story was changed by someone while it was open here. ${began || d.noted ? "What was already saved stays." : "Nothing was saved."} The latest values are loaded and your comment is kept: check them, then submit again.`, true);
         return;
       }
       if (split && !d.copyDone) {
@@ -6746,12 +6857,18 @@
           step("Saving your update…");
           try { await apiPatch(plan.info[num].id, first); } catch (err) {
             if (err.lost) { planLost(d, first, err); say(`${err.message}, so the work wasn't recorded and this story hasn't moved. What else you changed is saved.`, true); return; }
+            if (dropped(err) && first[CFG.notesField]) { d.noteTried = d.noteTried || Date.now(); d.triedShared = { ...d.shared }; }
             say(http(err) ? `Your update couldn't be saved (${err.message}), so nothing changed.` : "The connection dropped while your update was being saved. Submit again: the story is checked first.", true);
             return;
           }
           if (first[CFG.notesField]) d.noted = true;
-          d.base = { ...d.shared }; d.dirty = true;
+          d.base = { ...d.shared }; d.dirty = d.part = true;
+          const was = rec;
           rec = plan.recs[num] = await planLoadRec(num, true);
+          if (["state", "story_points", "sprint", "assigned_to"].some((f) => uvVal(rec[f]) !== uvVal(was[f])) || squash(uvVal(rec.short_description)) !== squash(d.title)) {   // (d.mod stays: the draft starts again from these)
+            say("Your update is saved, but someone changed this story at the same moment. The latest values are loaded: check them, then submit again.", true);
+            return;
+          }
           d.mod = uvVal(rec.sys_mod_count);
         }
         // 2. ServiceNow copies it
@@ -6774,7 +6891,11 @@
           d.copyTried = true;
           if (!was || was.state !== d.copy.state) d.made.state = ((await apiPatch(d.made.sys_id, planCopyBody(d, rec))) || {}).state;
         } catch (err) {
-          if (err.lost) { say(`ServiceNow made the copy ${d.made.number}, but ${err.message.replace("ServiceNow ", "it ")} on it. Check that copy. This story hasn't moved; submit again to move it.`, true); return; }
+          if (err.lost) {
+            d.copyDone = d.dirty = true;
+            d.made.state = uvVal(err.saved.state);
+            if (err.lost.includes("story_points") && "story_points" in err.saved) d.copy.story_points = uvVal(err.saved.story_points);
+            say(`ServiceNow made the copy ${d.made.number}, but ${err.message.replace("ServiceNow ", "it ")} on it. Check that copy. This story hasn't moved; submit again to move it.`, true); return; }
           say(`ServiceNow made the copy ${d.made.number}, but it couldn't be completed (${http(err) ? err.message : "the connection dropped"}), so it may still be a draft. This story hasn't moved. Submit again to finish: no second copy is made.`, true);
           return;
         }
@@ -6787,6 +6908,7 @@
       const changes = planChanges(d, rec);
       try { if (Object.keys(changes).length) await apiPatch(plan.info[num].id, changes); } catch (err) {
         if (err.lost) { planLost(d, changes, err); say(`${err.message}. The rest is saved${d.made ? `, and the completed work is ${d.made.number}` : ""}. Open the story to check it before you go on.`, true); return; }
+        if (dropped(err) && changes[CFG.notesField]) { d.noteTried = d.noteTried || Date.now(); d.triedShared = { ...d.shared }; }
         say(d.made ? `The completed work is saved as ${d.made.number}, but this story wasn't changed (${err.message}). Submit again to retry this story only; nothing is recorded twice.`
           : http(err) ? `Not saved (${err.message}). ${began ? "Nothing else changed." : "Nothing changed."}` : "The connection dropped while saving. Submit again: the story is checked first.", true);
         return;
@@ -6945,7 +7067,7 @@
   const planKeys = (e) => {
     e.stopPropagation();
     if (e.key === "Escape") { e.preventDefault(); if (plan.fields) { planHideFields(); planRoot().querySelector(".spm-pl-fieldsbtn")?.focus(); } else planClose(); return; }
-    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); planSubmit(); return; }
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!e.repeat) planSubmit(); return; }
     if (e.key !== "Tab") return;
     const all = [...planRoot().querySelectorAll("button,input,select,textarea,a[href]")].filter((n) => !n.disabled && n.offsetParent);   // Tab stays in the dialog
     const first = all[0], last = all[all.length - 1];
@@ -7132,6 +7254,7 @@
     input.value = into[f];
     input.setAttribute("aria-label", name);
     input.addEventListener("input", () => {
+      if (!input.validity.valid) return;   // not a number (yet): it reads as empty
       set(input.value.trim());
       if (f !== "story_points") return;
       // the remaining points follow the completed ones until they're changed themselves
@@ -7232,7 +7355,9 @@
     for (const n of plan.queue) {
       const r = plan.results[n], li = px("li");
       li.append(planLink(n, plan.info[n].id), px("span", "", plan.recs[n] ? uvVal(plan.recs[n].short_description) : ""));
-      const what = px("span", "", !r ? "Skipped, unchanged" : planWhat(r));
+      const d = plan.drafts[n] || {}, begun = d.made || d.noted || d.part;
+      const what = px("span", "", r ? planWhat(r) : begun ? "Not finished: your update is saved, but this story hasn't moved" : "Skipped, unchanged");
+      if (!r && d.made) what.append(". Copy made: ", planLink(d.made.number, d.made.sys_id));
       if (r && r.copy) what.append(", completed copy ", planLink(r.copy.number, r.copy.sys_id), r.open ? " (check its State)" : "");
       li.append(what); ul.append(li);
     }
@@ -7407,7 +7532,7 @@
   };
   const tick = () => {
     safely("oldVersions", suppressOldVersions); safely("mode", watchMode); safely("toggle", ensureToggle);
-    safely("processForm", processForm); safely("condensed", syncCondensed); safely("enhancementInfo", showEnhancementInfo); safely("enhancementNew", showNewEnhancement);
+    safely("processForm", processForm); safely("rolloverCheck", rolloverCheck); safely("condensed", syncCondensed); safely("enhancementInfo", showEnhancementInfo); safely("enhancementNew", showNewEnhancement);
     if (isOn()) safely("copyStep", () => { ensureCopyNotes(); copyStepTick(); beatDock(); fitFormScroll(); beatRefPopup(); idleDock(); rescueOriginal(); });
     safely("board", boardPass);           // badges, icons and totals, when something changed
     safely("cardView", cardView);         // the board's card view: key facts, tabs

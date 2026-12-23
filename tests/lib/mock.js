@@ -480,6 +480,9 @@ function attach(page, db, log) {
         const body = JSON.parse(req.postData() || "{}");
         if (db.patchDenied === true || db.patchDenied === n || (db.patchDenied === "copy" && db[n].copyOf)) return route.fulfill({ status: 403, contentType: "application/json", body: '{"error":{"message":"denied"}}' });
         log.patches.push({ n, body });
+        // db.patchDrop: saved, but the connection drops (once); db.keeps: fields a rule quietly leaves as they were
+        const drop = db.patchDrop; if (drop) db.patchDrop = false;
+        for (const f of db.keeps || []) delete body[f];
         db[n].mod = (db[n].mod || 0) + 1;
         if (body.story_points !== undefined) db[n].pts = body.story_points;
         const names = { U1: "Kim Kay", U2: "Ann Lee", U7: "Rob Briggs" };
@@ -489,7 +492,10 @@ function attach(page, db, log) {
           (db[n].notes = db[n].notes || []).push(body.work_notes);
           db[n].journal = { count: ((db[n].journal || {}).count || 0) + 1, daysAgo: 0, text: body.work_notes, by: "Kim Kay" };
         }
-        return json({});
+        if (drop) return route.abort();
+        // the answer is the whole story, as it is now
+        const now = db[n], uv = Object.fromEntries(Object.entries(now.uv || {}).map(([k, w]) => [k, w.v]));
+        return json({ ...flat(row(n, now)), short_description: now.sd, acceptance_criteria: now.ac || "", assigned_to: now.assignee || "U1", work_notes: "", ...uv });
       }
       if (/(^|,)acceptance_criteria(,|$)/.test(u.searchParams.get("sysparm_fields") || "")) {   // the card view's story details
         (log.details = log.details || []).push(n);
@@ -538,6 +544,7 @@ function attach(page, db, log) {
           assignment_group: allField("G", "Business Applications"), release: allField(""), blocked: allField("false"), sys_mod_count: allField(String(x.mod || 0)), work_notes: allField(""), top_task: allField(`${n}_id`), u_team: allField("BA") });
         for (const [k, w] of Object.entries(uv)) r[k] = allField(w.v, w.d);
       }
+      else for (const [k, w] of Object.entries(db[n].uv || {})) if (k in r) r[k] = allField(w.v, w.d);
       return json(u.searchParams.get("sysparm_display_value") === "all" ? r : flat(r));
     }
     // Work-note counts: the Aggregate API, or the Table API when that's refused (db.statsDenied)
@@ -585,8 +592,8 @@ function attach(page, db, log) {
       const [, n, i] = /^ck_(\w+?)_(\d+)$/.exec(itemId) || [];
       const it = n && db[n] && db[n].items && db[n].items[Number(i)];
       if (!it) return json(null, 404);
-      it[1] = body.complete === "true";
-      return json({});
+      if (!db.checklistKept) it[1] = body.complete === "true";   // db.checklistKept: a rule quietly leaves the item as it was
+      return json({ sys_id: itemId, complete: String(it[1]) });
     }
     if (p === "/api/now/table/rm_sprint/S1") return json(db.sprintCapacity ? { ...SPRINTS.S1, number: "SPRNT0010001", capacity: String(db.sprintCapacity) } : SPRINTS.S1);
     // the board's own sprints, by id (the planning queue); db.sprints: more or other sprints

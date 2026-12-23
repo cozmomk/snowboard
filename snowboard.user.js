@@ -687,7 +687,7 @@
       .spm-uv-grip:focus-visible{outline:2px solid #278efc;border-radius:4px}.spm-uv-native .spm-uv-grip{display:none}
       @media (hover:none){.spm-uv-grip{opacity:.45}}
       /* while one is held: titles only */
-      .sn-aside-wrapper.spm-uv-arr,.spm-uv-arr .spm-uv-grip{cursor:grabbing}.spm-uv-arr{user-select:none}
+      .sn-aside-wrapper.spm-uv-arr,.spm-uv-arr .spm-uv-grip{cursor:grabbing}.spm-uv-arr{user-select:none}.sn-aside-wrapper.spm-uv-arr .spm-uv-grip{top:3px}
       .sn-aside-wrapper.spm-uv-arr .spm-uv-grp{height:32px;padding:0;margin-bottom:6px;overflow:hidden;box-sizing:border-box}
       .sn-aside-wrapper.spm-uv-arr .spm-uv-grp > :not(.spm-uv-gh):not(.spm-uv-grip),.sn-aside-wrapper.spm-uv-arr .spm-uv-gh > :not(:first-child),.sn-aside-wrapper.spm-uv-arr .spm-uv-native-bar{display:none !important}
       .sn-aside-wrapper.spm-uv-arr .spm-uv-grp > .spm-uv-gh{height:100%;display:flex;align-items:center;padding:0 12px !important}

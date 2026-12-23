@@ -104,13 +104,14 @@ The code is all here to read. For the detail, see [every table it reads and writ
 
 ServiceNow's own cards, with nothing added until you pick it. Each extra can be text or a small circle.
 
-<img src="docs/images/circles-after.png" alt="The same board with its own cards, the description and enhancement under each title, and small rings beside the avatar for blocked, missing fields, project, checklist, time in step, days since the last comment, and points">
+<img src="docs/images/circles-after.png" alt="The same board with its own cards, the description and enhancement under each title, and small rings beside the avatar for blocked, missing fields, labels, project, checklist, time in step, days since the last comment, and points">
 
 - **Points:** share of the sprint's capacity
 - **Last comment:** days since the last work note
 - **Time in step:** days since the story changed state
 - **Checklist:** items done
 - **Project:** its status colour
+- **Labels:** how many, in their colours; hover for the names
 - **Missing fields:** red for each empty one
 - **Blocked:** only on blocked stories; hover for the reason
 

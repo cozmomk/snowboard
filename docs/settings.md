@@ -11,7 +11,7 @@ Click **⚙** at the bottom right of the board. Hover **ⓘ** beside an option f
 | Tab | Setting | Default |
 | --- | --- | --- |
 | **Cards** | Card style: Original (the board's own cards), Quiet, or Metric rail | Metric rail on first load; anyone with saved settings keeps their style (Original if they never chose one) |
-| | Original, **Pick what to add**: Points, Last comment, Time in step, Project, Missing fields and Blocked (off, text or circle), Checklist (off or circle), Enhancement and Description (off or text) | all off; anyone already using that style before 3.77.0 keeps what they had |
+| | Original, **Pick what to add**: Points, Last comment, Time in step, Labels, Project, Missing fields and Blocked (off, text or circle), Checklist (off or circle), Enhancement and Description (off or text) | all off; anyone already using that style before 3.77.0 keeps what they had |
 | | Points | on |
 | | Story size bar | on |
 | | Enhancement line | on |

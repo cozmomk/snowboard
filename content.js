@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.81.0";
+  const VERSION = "3.83.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -1473,6 +1473,7 @@
   };
   const storyNumber = () => (gf().getValue("number") || "").trim();
 
+  const updateButtons = () => [...document.querySelectorAll("#sysverb_update, #sysverb_update_bottom")];
   const updateButton = () =>
     document.getElementById("sysverb_update") || document.getElementById("sysverb_update_bottom");
 
@@ -1555,20 +1556,21 @@
     const curName = gf().getDisplayBox(CFG.sprintField)?.value || "";
     const F = "sys_id,short_description,start_date,end_date,assignment_group";
 
+    let team = "";
     if (curId) {
       const cur = await api(`/api/now/table/rm_sprint/${curId}?sysparm_fields=${F}&sysparm_exclude_reference_link=true`);
-      if (cur && cur.start_date) {
-        let q = `start_date>${cur.start_date}^ORDERBYstart_date`;
-        if (cur.assignment_group) q = `assignment_group=${cur.assignment_group}^` + q;
+      team = cur && (cur.assignment_group || gf().getValue("assignment_group"));
+      if (cur && cur.start_date && team) {   // no team known: by name, below, never another team's
+        const q = `assignment_group=${team}^start_date>${cur.start_date}^ORDERBYstart_date`;
         const next = await api(`/api/now/table/rm_sprint?sysparm_query=${encodeURIComponent(q)}&sysparm_limit=1&sysparm_fields=${F}&sysparm_exclude_reference_link=true`);
-        const hits = sprintsAfter(next, cur.start_date, cur.assignment_group);
+        const hits = sprintsAfter(next, cur.start_date, team);
         if (hits[0]) return { id: hits[0].sys_id, name: hits[0].short_description, from: curName };
       }
     }
     const guess = nameplus14(curName);
     if (guess) {
       const hit = await api(`/api/now/table/rm_sprint?sysparm_query=${encodeURIComponent("short_description=" + guess)}&sysparm_limit=1&sysparm_fields=${F}`);
-      if (hit && hit[0] && hit[0].short_description === guess) return { id: hit[0].sys_id, name: hit[0].short_description, from: curName };
+      if (hit && hit[0] && hit[0].short_description === guess && (!team || !uvVal(hit[0].assignment_group) || uvVal(hit[0].assignment_group) === team)) return { id: hit[0].sys_id, name: hit[0].short_description, from: curName };
     }
     return null;
   };
@@ -1936,10 +1938,14 @@
       .catch((err) => finish(/HTTP 404/.test(err.message)));
   };
 
+  // Counted in passes, not seconds: a browser slows a background tab down to a pass a minute
+  let lastBeat = "", stillPasses = 0;
   const reapRefPopup = (force) => {
     const rp = document.getElementById("sn-spm-ref-popup");
     if (!rp) return;
-    if (force || Date.now() - Number(rp.dataset.beat || 0) > 4000) {
+    stillPasses = rp.dataset.beat === lastBeat ? stillPasses + 1 : 0;
+    lastBeat = rp.dataset.beat;
+    if (force || stillPasses >= 8) {
       rp.remove();
       restorePopups(document);
     }
@@ -2198,24 +2204,31 @@
     if (!hasPending()) return true;
     const note = noteBox.value.trim();
     banner("saving your notes as a work note…");
+    noteBox.readOnly = true;   // what's typed from here on wouldn't be in the note
     try { await apiPatch(recordId(), { [CFG.notesField]: note }); } catch (err) {
       banner(`your notes couldn't be saved (${err.message}), so nothing was saved. Try Update again.`);
+      noteBox.readOnly = false;
       return false;
     }
     logEvent(`${num} work note added (${note.length} characters)`);
     noteBox.value = "";
+    noteBox.readOnly = false;
     return true;
   };
+  let noteSaving = false;
   const interceptUpdate = (num) => {
-    const upd = updateButton();
-    if (!upd || upd.dataset.snSpmIntercept) return;
-    upd.dataset.snSpmIntercept = "1";
-    upd.addEventListener("click", (e) => {
-      if (bypassSave || !isOn() || !hasPending()) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      saveNote(num).then((ok) => { if (!ok) return; bypassSave = true; upd.click(); bypassSave = false; });
-    }, { capture: true });
+    for (const upd of updateButtons()) {
+      if (upd.dataset.snSpmIntercept) continue;
+      upd.dataset.snSpmIntercept = "1";
+      upd.addEventListener("click", (e) => {
+        if (bypassSave || !isOn() || !hasPending()) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (noteSaving) return;   // clicked again while the note is on its way
+        noteSaving = true;
+        saveNote(num).then((ok) => { if (!ok) return; bypassSave = true; upd.click(); bypassSave = false; }).finally(() => { noteSaving = false; });
+      }, { capture: true });
+    }
   };
   const NOTES_LABEL = "Notes on progress or actions taken";
   const notesControl = () => { try { return gf().getControl(CFG.notesField); } catch { return null; } };
@@ -2418,7 +2431,6 @@
     if (wf.origDone) return;   // saved here already: nothing more to change
 
     const save = document.getElementById("sysverb_update_and_stay");
-    const upd = updateButton();
     if (save) {
       highlight(save, "yellow");
       save.addEventListener("click", () => {
@@ -2435,7 +2447,7 @@
           if (now.step === "COPY_OPEN" && now.orig === num) setWf({ ...now, origSaving: false });
         });
       }, { capture: true });
-      if (upd) {
+      for (const upd of updateButtons()) {
         upd.addEventListener("click", (e) => {   // Update would leave this popup: save instead
           if (!isOn()) return;
           e.preventDefault();
@@ -2479,7 +2491,8 @@
   // Runs in the board frame. Cards are found by their STRY number text, so it doesn't depend on
   // the board's markup. Points: double-click to edit, Enter saves to the story, Esc cancels.
   // The ⇥ icon opens the card and starts Copy Story there (not shown on Complete/Closed/Cancelled).
-  const KEY_AUTOCOPY = "sn_spm_autocopy";   // { num, ts }: copy this story when its form opens
+  const KEY_AUTOCOPY = "sn_spm_autocopy";   // { num, ts, by }: copy this story when its form opens
+  const KEY_CLAIM = "sn_spm_claim";          // { num, by }: the latest ⇥ click in any tab
   const cardInfo = {};                       // number -> { id, points, state, stateLabel }
   const askedAt = {};                        // number -> when it was last asked for (some can't be read)
   let cardFetchAt = 0, cardFetching = false;
@@ -2676,7 +2689,9 @@
     if (!isOn()) return;   // ⇥ is disabled while Sprint planning is off
     const prev = copiedAt(num);
     if (prev && !confirm(`${num} was already copied at ${new Date(prev).toLocaleTimeString()}. Copy it again?`)) return;
-    sessionStorage.setItem(KEY_AUTOCOPY, JSON.stringify({ num, ts: Date.now() }));
+    const by = `${INSTANCE}${Date.now()}`;
+    sessionStorage.setItem(KEY_AUTOCOPY, JSON.stringify({ num, ts: Date.now(), by }));
+    localStorage.setItem(KEY_CLAIM, JSON.stringify({ num, by }));   // clicked in two tabs at once: the last click copies
     logEvent(`Copy to next sprint clicked on ${num} (board)`);
     // Open the story's form the way its STRY number link does. On the board that link has
     // ng-click="openClassicFormDialog($event)" (bound through jQuery), while the card itself has a
@@ -3035,7 +3050,8 @@
   let checksAt = 0, checksBusy = false, checksOff = false;
   // Tick or untick one checklist item from the card's drawer: one PATCH of its "complete" field,
   // as the user, the same change as ticking it on the story form
-  const setCheckItem = (itemId, done) => fetch(`/api/now/table/${CFG.checklistItemTable}/${itemId}`, {
+  const checkSaving = new Set();   // items whose save is still running: their boxes stay off
+  const setCheckItem = (itemId, done) => checkSaving.add(itemId) && fetch(`/api/now/table/${CFG.checklistItemTable}/${itemId}`, {
     method: "PATCH", credentials: "same-origin",
     headers: { Accept: "application/json", "Content-Type": "application/json", "X-UserToken": W.g_ck || "" },
     body: JSON.stringify({ complete: done ? "true" : "false" })
@@ -3043,7 +3059,7 @@
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const saved = await answer(r);
     if (!saved || ("complete" in saved && String(uvVal(saved.complete)) !== String(done))) throw new Error("ServiceNow didn't save it");
-  }).finally(boardChanged);
+  }).finally(() => { checkSaving.delete(itemId); boardChanged(); });
   const fetchChecklists = (ids) => {
     ids = ids.filter((id) => /^\w+$/.test(id));
     if (checksOff || checksBusy || !ids.length) return;
@@ -3094,10 +3110,13 @@
       api(`/api/now/table/${CFG.table}?sysparm_query=${encodeURIComponent(`sys_idIN${chunk.join(",")}`)}` +
         `&sysparm_fields=sys_id,${CFG.notesField}&sysparm_display_value=true&sysparm_exclude_reference_link=true&sysparm_limit=${chunk.length}`)
         .then((rows) => {
+          const got = new Map();
           for (const r of rows || []) {
             const id = r.sys_id, e = newestJournalEntry(r[CFG.notesField]);
-            if (id) noteTexts[id] = { text: e ? e.text : "", by: e ? e.by : "", at: (noteInfo[id] && noteInfo[id].last) || Date.now() };
+            if (id) got.set(id, e);
           }
+          // a story that didn't come back can't be read: not asked for again until it has a newer note
+          for (const id of chunk) { const e = got.get(id); noteTexts[id] = { text: e ? e.text : "", by: e ? e.by : "", at: (noteInfo[id] && noteInfo[id].last) || Date.now() }; }
         }))
       .catch((err) => noteOnce("note-texts", `Couldn't read the latest work notes for the cards (${err.message}); the note line shows the age only`))
       .finally(() => { noteTextsBusy = false; });
@@ -4147,7 +4166,8 @@
   };
   const drawPanels = (side, modal, num, info) => {
     let box = side.parentElement && side.parentElement.querySelector(":scope > .spm-uv-panels");
-    if (!box) { box = mk(document, "div"); box.className = "spm-ui spm-uv-panels"; stopCardEvents(box);
+    if (box && box.dataset.num !== num) { box.remove(); box = null; }
+    if (!box) { box = mk(document, "div"); box.className = "spm-ui spm-uv-panels"; box.dataset.num = num; stopCardEvents(box);
       for (const ev of ["keydown", "keyup", "keypress"]) box.addEventListener(ev, (e) => e.stopPropagation()); }
     if (box.previousElementSibling !== side) side.after(box);
     if (!(info.id in checkInfo) && settings().checklists !== false) fetchChecklists([info.id]);
@@ -4157,7 +4177,7 @@
     const labels = card ? [...card.querySelectorAll(".sn-card-component_labels .sn-card-component-label")].map((e) => ({
       name: (e.getAttribute("aria-label") || e.getAttribute("data-original-title") || e.getAttribute("title") || "").trim(), bg: e.style.backgroundColor || getComputedStyle(e).backgroundColor })).filter((l) => l.name) : [];
     const native = modal.classList.contains("spm-uv-native");
-    const key = [items.map((i) => `${i.id}:${i.done ? 1 : 0}:${i.name}`).join(","), checkLists[info.id] || "", settings().checklists, labels.map((l) => l.name).join(","),
+    const key = [items.map((i) => `${i.id}:${i.done ? 1 : 0}${checkSaving.has(i.id) ? "s" : ""}:${i.name}`).join(","), checkLists[info.id] || "", settings().checklists, labels.map((l) => l.name).join(","),
       nativeLabels(modal).map((l) => `${l.name}${l.active ? 1 : 0}`).join(","),
       Array.isArray(att) ? att.map((a) => a.id).join(",") : att && (att.error || "loading"), native].join("|");
     const at = box.contains(document.activeElement) && document.activeElement.tagName === "INPUT" ? document.activeElement : null;
@@ -4175,13 +4195,14 @@
       const list = mk(document, "div"); list.className = "spm-uv-cklist";
       for (const it of items) {
         const row = mk(document, "label"); row.className = "spm-sk-ckrow" + (it.done ? " spm-sk-ckdone" : "");
-        const b = mk(document, "input"); b.type = "checkbox"; b.checked = it.done; b.disabled = !it.id; b.dataset.item = it.id;
+        const b = mk(document, "input"); b.type = "checkbox"; b.checked = it.done; b.disabled = !it.id || checkSaving.has(it.id); b.dataset.item = it.id;
         b.addEventListener("change", () => {
           const want = b.checked; it.done = want; checkEdited[info.id] = Date.now(); row.classList.toggle("spm-sk-ckdone", want);
-          const had = document.activeElement === b; b.disabled = true;   // disabling drops the focus
+          const had = document.activeElement === b; let failed = ""; b.disabled = true;   // disabling drops the focus
           setCheckItem(it.id, want).then(() => logEvent(`${num} checklist item ${want ? "checked" : "unchecked"} in the card view`))
-            .catch((err) => { it.done = !want; b.checked = !want; row.classList.toggle("spm-sk-ckdone", !want); list.append(Object.assign(mk(document, "div", `Not saved (${err.message}).`), { className: "spm-uv-msg" })); })
-            .finally(() => { b.disabled = false; box.dataset.key = "";
+            .catch((err) => { it.done = !want; failed = `Not saved (${err.message}).`; })
+            .finally(() => { if (box.isConnected) { box.dataset.key = ""; drawPanels(side, modal, num, info); }   // (gone: another story is shown now)
+              if (failed) box.querySelector(".spm-uv-cklist")?.append(Object.assign(mk(document, "div", failed), { className: "spm-uv-msg" }));
               if (had && document.activeElement === document.body) box.querySelector(`input[data-item="${it.id}"]`)?.focus(); const c = card && card.querySelector(".spm-sk-check"); if (c) c.dataset.key = ""; });
         });
         row.append(b, mk(document, "span", it.name || "Item"));
@@ -4950,7 +4971,7 @@
     const aside = modal.querySelector(".sn-aside-wrapper");
     let side = modal.querySelector(".spm-uv-side"), crit = modal.querySelector(".spm-uv-crit");
     modal.classList.toggle("spm-uv-on", settings().cvDetails !== false && !!info && !!aside);
-    if (settings().cvDetails === false || !info || !aside) { side?.remove(); crit?.remove(); modal.classList.remove("spm-uv-native"); }
+    if (settings().cvDetails === false || !info || !aside) { side?.remove(); crit?.remove(); modal.querySelector(".spm-uv-panels")?.remove(); modal.classList.remove("spm-uv-native"); }
     else {
       if (!uvData[info.id] || (side && side.dataset.num !== num)) { if (!uvData[info.id] || !uvData[info.id].loading) fetchDetails(info.id); }
       if (!side || side.dataset.num !== num) { side?.remove(); side = mk(document, "div"); side.className = "spm-ui spm-uv-side"; side.dataset.num = num; stopCardEvents(side); }
@@ -5114,7 +5135,7 @@
     const meta = card.querySelector(".vtb-card-component-meta-wrapper");
     if (meta && dr.previousElementSibling !== meta) meta.after(dr);
     const items = checkInfo[info.id] || [];
-    const key = items.map((i) => `${i.id}:${i.done ? 1 : 0}:${i.name}`).join("\u0001") + `|${checksOff}`;
+    const key = items.map((i) => `${i.id}:${i.done ? 1 : 0}${checkSaving.has(i.id) ? "s" : ""}:${i.name}`).join("\u0001") + `|${checksOff}`;
     if (!force && dr.dataset.key === key) return;
     dr.dataset.key = key;
     const list = dr.querySelector(".spm-sk-cklist"), count = dr.querySelector(".spm-sk-ckhead > span:nth-child(2)");
@@ -5129,6 +5150,7 @@
     list.replaceChildren(...items.map((it, i) => {
       const row = mk(document, "label"); row.className = "spm-sk-ckrow" + (it.done ? " spm-sk-ckdone" : "");
       const box = mk(document, "input"); box.type = "checkbox"; box.checked = it.done; box.dataset.item = it.id || `n${i}`;
+      if (checkSaving.has(it.id)) { box.disabled = true; row.classList.add("spm-sk-ckbusy"); }
       if (!it.id) { box.disabled = true; row.title = "This item can't be changed here; open the story"; }
       const name = mk(document, "span", it.name || `Item ${i + 1}`);
       row.append(box, name);
@@ -5142,9 +5164,12 @@
         setCheckItem(it.id, want).then(() => {
           logEvent(`${num} checklist item ${want ? "checked" : "unchecked"} from the card`);
         }).catch((e) => {
-          it.done = !want; box.checked = !want; row.classList.toggle("spm-sk-ckdone", !want); refresh();
+          it.done = !want; refresh();
           err.textContent = `Not saved (${e.message}). Try again, or change it in the story.`; err.hidden = false;
-        }).finally(() => { row.classList.remove("spm-sk-ckbusy"); box.disabled = false; if (dr.isConnected && !dr.contains(document.activeElement)) box.focus(); });
+        }).finally(() => {   // (drawn again meanwhile, maybe: the box shown now)
+          drawerFill(card, num, info, ckState, true);
+          if (dr.isConnected && (document.activeElement === document.body || dr.contains(document.activeElement))) list.querySelector(`input[data-item="${it.id}"]`)?.focus();
+        });
       });
       return row;
     }));
@@ -6310,7 +6335,8 @@
       const a = JSON.parse(sessionStorage.getItem(KEY_AUTOCOPY) || "null");
       if (!a || a.num !== num || Date.now() - a.ts > 20000) return false;   // only right after the ⇥ click
       sessionStorage.removeItem(KEY_AUTOCOPY);   // one copy per click, never again
-      return true;
+      const c = JSON.parse(localStorage.getItem(KEY_CLAIM) || "null");
+      return (c && c.num === num && c.by !== a.by) || copiedAt(num) > a.ts ? "elsewhere" : "copy";
     } catch { return false; }
   };
 
@@ -6369,7 +6395,9 @@
         link.click();
       });
 
-      if (takeAutoCopy(num)) {   // came from the board's "Copy to next sprint"
+      const auto = takeAutoCopy(num);
+      if (auto === "elsewhere") { banner(`nothing. ${num} is being copied in another tab, so it isn't copied here.`); return; }
+      if (auto) {   // came from the board's "Copy to next sprint"
         arm();
         banner(`copying ${num}…`);
         link.click();
@@ -6437,8 +6465,7 @@
         { role: "ORIGINAL", num: wf.orig, sd: wf.origSd, id: wf.origId });
       const pts = gf().getControl(CFG.pointsField);
       if (pts) { highlight(pts, "yellow"); pts.focus(); pts.select?.(); }
-      const upd = updateButton();
-      if (upd) {
+      for (const upd of updateButtons()) {
         highlight(upd, "yellow");
         upd.addEventListener("click", () => {
           if (!isOn() || hasPending()) return;   // card still saving: the Update is re-sent after
@@ -6507,8 +6534,7 @@
       fillFromCopy(num, wf.copyFields);   // empty Theme / Product / … filled from the copy
       showStory("ORIGINAL", num, gf().getValue("short_description") || "",
         { role: "COPY", num: wf.copy, sd: wf.copySd, id: wf.copyId });
-      const upd = updateButton();
-      if (upd) {
+      for (const upd of updateButtons()) {
         highlight(upd, "yellow");
         upd.addEventListener("click", () => {
           if (!isOn() || hasPending()) return;   // card still saving: the Update is re-sent after
@@ -6645,9 +6671,11 @@
   // The sprints after this one for the same group, soonest first: the first is the default
   const planLoadNext = async (s) => {
     if (!s || !s.startRaw) return [];
-    const q = `${/^\w+$/.test(s.group) ? `assignment_group=${s.group}^` : ""}start_date>${s.startRaw}^ORDERBYstart_date`;
-    const rows = await api(`/api/now/table/rm_sprint?sysparm_query=${encodeURIComponent(q)}&sysparm_fields=sys_id,short_description,start_date,assignment_group&sysparm_exclude_reference_link=true&sysparm_limit=12`);
-    return sprintsAfter(rows, s.startRaw, /^\w+$/.test(s.group) ? s.group : "").map((r) => ({ id: r.sys_id, name: r.short_description }));
+    const team = /^\w+$/.test(s.group) ? s.group : "", family = (n) => String(n || "").replace(/\d{4}-\d{2}-\d{2}$/, "").trim();
+    const q = `${team ? `assignment_group=${team}^` : ""}start_date>${s.startRaw}^ORDERBYstart_date`;
+    const rows = await api(`/api/now/table/rm_sprint?sysparm_query=${encodeURIComponent(q)}&sysparm_fields=sys_id,short_description,start_date,assignment_group&sysparm_exclude_reference_link=true&sysparm_limit=${team ? 12 : 100}`);
+    // without a team the list has every team's sprints: only one named like this one is suggested
+    return sprintsAfter(rows, s.startRaw, team).map((r) => ({ id: r.sys_id, name: r.short_description, other: !team && (!family(s.name) || family(r.short_description) !== family(s.name)) }));
   };
   // links: also what its linked records are called, for the fields' names and hovers (nice to have: a refusal shows ServiceNow's own display value)
   const planLoadRec = async (num, links) => {
@@ -6663,7 +6691,7 @@
   const PLAN_MODES = [["split", "Delivered part (continue)"], ["move", "No progress (move)"], ["done", "Finished"], ["cancel", "Cancelled"]];
   const planCancelled = () => ((Array.isArray(uvChoices.state) ? uvChoices.state : []).find((c) => CFG.skipStates.test(c.label)) || {}).value || "";
   const planSetMode = (d, mode, rec) => {
-    const next = (plan.next[plan.sprint] || [])[0], stays = mode === "done" || mode === "cancel";
+    const next = (plan.next[plan.sprint] || []).find((x) => !x.other), stays = mode === "done" || mode === "cancel";
     d.mode = mode;
     d.orig.state = mode === "done" ? planClosed() : mode === "cancel" ? planCancelled() : uvVal(rec.state);
     d.orig.sprint = stays ? uvVal(rec.sprint) : next ? next.id : "";
@@ -6679,6 +6707,13 @@
     const done = d.copy.story_points;
     if (!d.pointsTouched) d.orig.story_points = d.mode !== "split" || (off && (!done || !was)) ? was : off ? String(Math.max(0, +(was - done).toFixed(2))) : done;
     return d;
+  };
+  // Closed, or moved to another sprint, after the queue was made: said once before it can be submitted
+  const planGone = (rec) => (CFG.noRolloverStates.test(uvDisp(rec.state)) ? `is already ${uvDisp(rec.state)}` : uvVal(rec.sprint) !== plan.sprint ? `is ${uvVal(rec.sprint) ? `already in ${uvDisp(rec.sprint)}` : "no longer in a sprint"}` : "");
+  const planSayGone = (num) => {
+    const rec = plan.recs[num], gone = num === planCurrent() && rec && !(plan.results[num] || {}).done && planGone(rec);
+    if (gone) { plan.msg = `This story ${gone}: it was changed after this list was made. Use Skip to leave it as it is.`; plan.bad = true; }
+    return !!gone;
   };
   const planStateName = (v) => ((Array.isArray(uvChoices.state) ? uvChoices.state : []).find((c) => c.value === v) || {}).label || "";
   // What Submit will do, with the numbers, kept in step with the choices below it
@@ -6708,7 +6743,7 @@
     const shared = {};
     for (const [f, , where] of PLAN_FIELDS) if (where === "both") shared[f] = f === "acceptance_criteria" ? htmlToText(uvVal(rec[f])) : uvVal(rec[f]);
     // Not started yet, or its work was recorded already: no work to record unless asked for
-    const mode = CFG.toDoStates.test(uvDisp(rec.state)) || copiedAt(num) || !planClosed() ? "move" : "split";
+    const mode = CFG.toDoStates.test(uvDisp(rec.state)) || copiedAt(num) || !planClosed() || planGone(rec) ? "move" : "split";
     const d = { mod, title: uvVal(rec.short_description), shared, base: { ...shared }, names: {}, note: "", copyNote: "", pointsTouched: false, copyTouched: false,
       copy: side({ state: planClosed(), sprint: uvVal(rec.sprint) }), orig: side({}) };
     if (was) Object.assign(d, { note: was.note, copyNote: was.copyNote, noted: was.noted, noteTried: was.noteTried, triedShared: was.triedShared, part: was.part, before: was.before, made: was.made, copyTried: was.copyTried, copyDone: was.copyDone, dirty: true }, was.made ? { copy: was.copy, copyTouched: true } : {});
@@ -6726,6 +6761,7 @@
   // What completes the copy. ServiceNow's copy has the story's fields, but not its work notes, so the update goes on it here
   const planCopyBody = (d, rec) => {
     const out = { short_description: d.title.trim(), state: d.copy.state, story_points: d.copy.story_points, sprint: d.copy.sprint };
+    if (!out.story_points && !("story_points" in rec)) delete out.story_points;   // can't be read: the copy keeps what ServiceNow gave it
     if (d.copy.assigned_to !== uvVal(rec.assigned_to)) out.assigned_to = d.copy.assigned_to;
     const note = (settings().planOneNote ? d.note : d.copyNote).trim();
     if (note) out[CFG.notesField] = note;
@@ -6770,6 +6806,7 @@
     if (!d.richOk && d.shared.acceptance_criteria !== d.base.acceptance_criteria && RICH_HTML.test(uvVal(plan.recs[num].acceptance_criteria))) { d.richOk = true; say(RICH_LOSS, true); planDraw(); return; }
     if (!d.orig.sprint && !d.noSprintOk) { d.noSprintOk = true; say("No sprint is picked for this story. Pick one, or submit again to leave it without a sprint.", true); planDraw(); return; }
     const split = d.mode === "split", began = d.noted || d.made || d.part;
+    if (!began && !d.goneOk && planSayGone(num)) { d.goneOk = true; plan.msg += " Submit again to change it anyway."; planDraw(); return; }
     if (split && !d.made && planSubtracts() && !d.copy.story_points && uvVal(plan.recs[num].story_points)) {
       say("How many points were completed? Enter 0 if there were none.", true); planDraw(); planRoot().querySelector("[data-points='copy']")?.focus(); return;
     }
@@ -6937,11 +6974,12 @@
     planLoadStep();
   };
   const planLoadStep = () => {
+    planSayGone(planCurrent());
     planDraw(true);
     const want = [plan.queue[plan.at], plan.queue[plan.at + 1]].filter((n) => n && !plan.recs[n]);   // and the one after, so Submit moves on at once
     for (const num of want) {
       planLoadRec(num, true).then((rec) => { plan.recs[num] = plan.recs[num] || rec; }, (err) => { if (num === planCurrent()) { plan.msg = `Couldn't read ${num} (${err.message}). Skip it, or close and try again.`; plan.bad = true; } })
-        .then(() => { if (num === planCurrent()) planDraw(true); });
+        .then(() => { if (num === planCurrent()) { planSayGone(num); planDraw(true); } });
     }
   };
   const planSetSprint = async (id) => {

@@ -33,7 +33,9 @@ On the Agile board's **Sprint Planning** tab, **As a list / By person** at the t
 - **Click a person** for their stories, or **Open all**. A story's number opens it in ServiceNow's own window
 - **Cancelled stories** are left out, as in the sprint's own total
 - **The page's search** applies here too
-- **To drag stories,** switch back to **As a list**
+- **Drag a story** onto a person to assign it to them, or onto a sprint's header to move it there with the same person. Onto a person in another sprint does both. It saves right away, and **Undo** at the bottom puts it back. If someone else changed its sprint or person meanwhile, nothing is saved
+- **Someone with no stories in the sprint** has no row to drop on: click the story's number and change Assigned to
+- **To reorder stories, or drag them to and from the backlog,** switch to **As a list**
 
 ## Card styles
 

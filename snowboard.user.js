@@ -2,7 +2,7 @@
 // @name         ServiceNow Sprint Plan Mode
 // @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.90.0
+// @version      3.91.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -36,7 +36,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.90.0";
+  const VERSION = "3.91.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -437,7 +437,15 @@
       .spm-by-bar > .spm-over{background:${C.red}}
       .spm-by-sum{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.spm-by-sum b{font-size:20px;font-weight:700}
       .spm-by-flag{font-size:13px;font-weight:600;color:#7a4300}.spm-by-flag.spm-over{color:${C.red}}
-      .spm-by-story{display:grid;grid-template-columns:100px minmax(200px,1fr) 150px 70px;align-items:center;gap:12px;padding:7px 16px 7px 80px}
+      .spm-by-story{display:grid;grid-template-columns:12px 100px minmax(200px,1fr) 150px 70px;align-items:center;gap:12px;padding:7px 16px 7px 56px;background:${SP.bg}}
+      .spm-by-story[draggable=true]{cursor:grab}.spm-by-story[draggable=true]:hover{background:${SP.soft}}
+      .spm-by-held,.spm-by-saving{opacity:.45}
+      .spm-by-group.spm-by-drop{box-shadow:inset 0 0 0 2px ${SP.link}}.spm-by-group.spm-by-drop > *{background:color-mix(in srgb,${SP.link} 10%,${SP.bg})}
+      .panel.spm-by-drop > *{box-shadow:0 0 0 2px ${SP.link}}
+      #sn-spm-by-toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:2147483600;display:flex;align-items:center;gap:16px;max-width:min(640px,90vw);
+        padding:8px 12px;border-radius:4px;background:${C.navy};color:#fff;font-size:14px;box-shadow:0 4px 14px rgba(3,45,66,.3)}
+      #sn-spm-by-toast.spm-bad{background:${C.red}}
+      #sn-spm-by-toast button{border:0;background:none;padding:4px;color:#fff;font:inherit;font-weight:600;cursor:pointer}#sn-spm-by-toast button:hover{text-decoration:underline}
       .spm-by-story a{color:${SP.link}}
       .spm-by-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .spm-by-pts,.spm-by-none{justify-self:start;min-width:26px;text-align:center;border-radius:10px;padding:0 8px;font-size:13px;font-weight:700;line-height:18px;background:${SP.link};color:#fff}
@@ -7978,7 +7986,7 @@
   // ---- Sprint Planning page (Agile board): each sprint's stories by person -----------------
   // ServiceNow's own list stays in the page, hidden, while a sprint is shown by person: its rows say
   // which stories match the page's search, and its links open a story in the page's own popup.
-  // Read-only: planning by dragging is done in the list.
+  // A story can be dragged to another person, another sprint, or both: that saves it, with an Undo.
   const isAgilePage = /^\/(\$|%24)?agile_board\.do$/i.test(location.pathname);
   const planningRoot = () => (isAgilePage ? document.querySelector(".ag_sprint_planning") : null);
   const BY_LIMIT = 1000, BY_PAGE = 100;   // stories read per sprint; rows ServiceNow's list shows at first
@@ -7992,13 +8000,14 @@
   const byRead = (id, sig) => {
     const was = byReads[id];
     if (was && (was.busy || (was.sig === sig && (document.hidden || Date.now() - was.at < 60000)))) return;
-    const now = byReads[id] = { ...was, busy: true };
+    const now = byReads[id] = { ...was, busy: true }, moves = byMoves;
     api(`/api/now/table/${CFG.table}?sysparm_query=${encodeURIComponent(`${CFG.sprintField}=${id}^ORDERBYglobal_rank`)}` +
       `&sysparm_fields=sys_id,number,short_description,state,assigned_to,${CFG.pointsField},${CFG.sprintField}&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=${BY_LIMIT}`, true)
       .then((rows) => {
         if (!rows) throw new Error("no answer");
         if (rows.length && !rows.some((r) => CFG.pointsField in r && "assigned_to" in r)) throw new Error("the points or the assignee can't be read");
         if (rows.length >= BY_LIMIT) throw new Error(`more than ${BY_LIMIT} stories`);
+        if (moves !== byMoves) { sig = null; return; }   // a story was dragged meanwhile: this answer may be from before
         now.rows = rows.filter((r) => uvVal(r[CFG.sprintField]) === id).map((r) => ({ id: uvVal(r.sys_id), num: uvVal(r.number), title: uvVal(r.short_description), state: uvDisp(r.state),
           who: uvVal(r.assigned_to), name: uvDisp(r.assigned_to), points: uvVal(r[CFG.pointsField]) }));
       })
@@ -8020,6 +8029,7 @@
     a.href = `/${CFG.table}.do?sys_id=${r.id}`;
     a.dataset.by = r.id;
     a.target = "_blank";
+    a.draggable = false;   // the whole line is dragged, not the link
     a.addEventListener("click", (e) => {
       const own = document.getElementById(`sn_ag_id_${r.id}`)?.querySelector(`a[href*="${CFG.table}.do"]`);
       if (!own || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;   // a new tab, as the browser does it
@@ -8027,6 +8037,82 @@
       own.click();
     });
     return a;
+  };
+  // Dragging. What's shown changes at once; the save follows, and ServiceNow's own lists and sprint totals
+  // are then asked to load again
+  let byDrag = null, byTarget = null, byMoves = 0;   // the story being dragged, the place it's over, saves begun or ended
+  const byMoved = new Map(), bySaving = new Set();   // story -> the sprint it went to, until ServiceNow's list has it
+  const bySprintOf = (panel) => { const a = panel && panel.querySelector(".edit-sprint-link"); return a ? { id: (/sys_id=(\w{32})/.exec(a.getAttribute("href") || "") || [])[1], name: a.textContent.trim() } : null; };
+  const byPanelOf = (id) => [...document.querySelectorAll(".ag_sprint_planning .edit-sprint-link")].map((a) => a.closest(".panel")).find((p) => p && bySprintOf(p).id === id);
+  const byReloadList = (id) => {
+    try {
+      const panel = byPanelOf(id), ng = W.angular;
+      const list = ng.element(panel.querySelector(".sn-ag-table")).isolateScope(), head = ng.element(panel.querySelector(".edit-sprint-link")).scope().hdr;
+      list.$evalAsync(() => list.getTableData());
+      head.getStoryPoints();
+    } catch (err) { noteOnce("by-reload", `ServiceNow's own list couldn't be loaded again after a story was moved (${err.message}). The move is saved; reload the page to see it there`); }
+  };
+  const byToast = (text, { undo, bad } = {}) => {
+    document.getElementById("sn-spm-by-toast")?.remove();
+    if (!text) return;
+    const box = mk(document, "div"), say = mk(document, "span", text); box.id = "sn-spm-by-toast"; box.className = "spm-ui" + (bad ? " spm-bad" : "");
+    box.setAttribute("role", bad ? "alert" : "status");
+    const x = mk(document, "button", "✕"); x.type = "button"; x.setAttribute("aria-label", "Close"); x.addEventListener("click", () => byToast());
+    box.append(say);
+    if (undo) { const u = mk(document, "button", "Undo"); u.type = "button"; u.addEventListener("click", undo); box.append(u); }
+    box.append(x);
+    document.body.append(box);
+  };
+  const byPut = (r, to) => {   // in what's shown here
+    for (const read of Object.values(byReads)) if (read.rows) read.rows = read.rows.filter((x) => x.id !== r.id);
+    if (byReads[to.sprint]?.rows) byReads[to.sprint].rows.push({ ...r, who: to.who, name: to.name });
+    byMoved.set(r.id, to.sprint);
+    byMoves++;
+  };
+  const byMove = async (r, was, to, undoing) => {
+    if (bySaving.has(r.id)) return;
+    bySaving.add(r.id);
+    byPut(r, to);
+    byToast(`${undoing ? "Undoing the move of" : "Moving"} ${r.num}…`);
+    byPerson();
+    const what = [to.sprint !== was.sprint ? `moved to ${to.sprintName}` : "", to.who !== was.who ? (to.who ? `assigned to ${to.name}` : "unassigned") : ""].filter(Boolean).join(" and ");
+    try {
+      const at = await api(`/api/now/table/${CFG.table}/${r.id}?sysparm_fields=${CFG.sprintField},assigned_to&sysparm_exclude_reference_link=true`, true);
+      if (!at || uvVal(at[CFG.sprintField]) !== was.sprint || uvVal(at.assigned_to) !== was.who) throw Object.assign(new Error("its sprint or assignee was changed by someone else meanwhile"), { other: true });
+      await apiPatch(r.id, { ...(to.sprint !== was.sprint && { [CFG.sprintField]: to.sprint }), ...(to.who !== was.who && { assigned_to: to.who }) });
+      byToast(undoing ? `${r.num} is back where it was` : `${r.num} ${what}`, { undo: undoing ? null : () => byMove({ ...r, who: to.who, name: to.name }, to, was, true) });
+    } catch (err) {
+      byPut(r, was);
+      byToast(`${r.num} wasn't moved: ${err.message}${err.other ? ". The latest is loading" : ""}`, { bad: true });
+    }
+    bySaving.delete(r.id);
+    byMoves++;
+    for (const id of new Set([was.sprint, to.sprint])) { if (byReads[id]) byReads[id].sig = null; byReloadList(id); }
+    byPerson();
+  };
+  // Over a person: that person, in that sprint. Anywhere else on a sprint, open or not: the same person, there
+  const byPlace = (e) => {
+    const panel = e.target.closest?.(".ag_sprint_planning .panel"), sprint = bySprintOf(panel);
+    if (!byDrag || !sprint || !sprint.id) return null;
+    const group = e.target.closest(".spm-by-group"), { r, was } = byDrag;
+    const to = { sprint: sprint.id, sprintName: sprint.name, who: group ? group.dataset.who : r.who, name: group ? group.dataset.name : r.name };
+    return to.sprint === was.sprint && to.who === was.who ? null : { to, el: group || panel };
+  };
+  const byMark = (el) => { if (byTarget === el) return; byTarget?.classList.remove("spm-by-drop"); byTarget = el; el?.classList.add("spm-by-drop"); };
+  const byDragEnd = () => { if (!byDrag) return; byDrag.line.classList.remove("spm-by-held"); byDrag = null; byMark(null); byPerson(); };
+  const byDragging = () => {
+    // Before the page's own handlers, which can keep these to themselves
+    for (const ev of ["dragenter", "dragover"]) document.addEventListener(ev, (e) => { if (!byDrag) return; const place = byPlace(e); byMark(place && place.el); if (place) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }, true);
+    document.addEventListener("drop", (e) => {
+      const place = byPlace(e);
+      if (!place || !e.isTrusted) return;
+      e.preventDefault();
+      const { r, was } = byDrag;
+      byDragEnd();
+      byMove(r, was, place.to);
+    }, true);
+    document.addEventListener("dragend", byDragEnd, true);
+    document.addEventListener("pointermove", byDragEnd);   // none come during a drag, so one that never said it ended is over
   };
   const byDraw = (box, sprint, groups, notes) => {
     const cap = capacity(), parts = [];
@@ -8044,13 +8130,25 @@
       const flags = [over ? `${byRound(points - cap)} over` : "", g.blank ? `${byCount(g.blank, "story", "stories")} without points` : ""].filter(Boolean).join(", ");
       row.append(arrow, face, cell("spm-by-name", g.name), cell("", byCount(g.rows.length, "story", "stories")), bar, sum, cell("spm-by-flag" + (over ? " spm-over" : ""), flags));
       row.addEventListener("click", () => { if (!byFlipped.delete(key)) byFlipped.add(key); byPerson(); });
-      parts.push(row);
+      const group = mk(document, "div"); group.className = "spm-by-group"; group.dataset.who = g.who; group.dataset.name = g.name;
+      group.append(row); parts.push(group);
       if (!open) continue;
       for (const r of g.rows) {
         const line = mk(document, "div"); line.className = "spm-by-story";
-        const title = cell("spm-by-title", r.title); title.title = r.title;
-        line.append(byStoryLink(r), title, cell("", r.state), r.points === "" ? cell("spm-by-none", "no points") : cell("spm-by-pts", String(byRound(Number(r.points)))));
-        parts.push(line);
+        const title = cell("spm-by-title", r.title);
+        title.addEventListener("pointerenter", () => { if (!title.title && title.scrollWidth > title.clientWidth) title.title = r.title; });   // only one that's cut short
+        line.draggable = !bySaving.has(r.id);
+        line.classList.toggle("spm-by-saving", !line.draggable);
+        line.addEventListener("dragstart", (e) => {
+          const at = bySprintOf(line.closest(".panel"));
+          byDrag = { r, line, was: { sprint, sprintName: at ? at.name : "", who: r.who, name: r.name } };
+          e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", r.num);
+          line.classList.add("spm-by-held");
+          try { W.jQuery(title).tooltip("hide"); } catch {}   // the page's own tooltip would stay behind
+        });
+        const grip = cell("spm-by-grip", "≡"); grip.setAttribute("aria-hidden", "true");
+        line.append(grip, byStoryLink(r), title, cell("", r.state), r.points === "" ? cell("spm-by-none", "no points") : cell("spm-by-pts", String(byRound(Number(r.points)))));
+        group.append(line);
       }
     }
     if (notes.length) { const n = mk(document, "div", notes.join(". ")); n.className = "spm-by-note"; parts.push(n); }
@@ -8081,21 +8179,23 @@
     if (all.textContent !== text) all.textContent = text;
   };
   const byToList = (panel) => { panel.classList.remove("spm-by-on"); panel.querySelector(".spm-by")?.remove(); };
-  const byClear = () => { document.querySelectorAll(".spm-by-on").forEach(byToList); document.querySelectorAll(".spm-by-switch").forEach((n) => n.remove()); };
+  const byClear = () => { document.querySelectorAll(".spm-by-on").forEach(byToList); document.querySelectorAll(".spm-by-switch").forEach((n) => n.remove()); byToast(); };
   CLEANUPS.byPerson = byClear;
   let byWatching = false;
   function byPerson() {
     const root = planningRoot();
-    if (!root) return;
+    if (!root) { if (isAgilePage) byToast(); return; }
+    if (byDrag) return;   // drawing would take the dragged line away
     if (!settings().spPeople) { byClear(); return; }
     if (!byWatching) {   // a sprint that is opened changes at once, not on the next tick
       byWatching = true;
       document.addEventListener("click", () => setTimeout(() => safely("byPerson", byPerson), 60), true);
+      byDragging();
     }
     ensureStyles();
     bySwitch(root);
     for (const link of root.querySelectorAll(".edit-sprint-link")) {
-      const panel = link.closest(".panel"), id = (/sys_id=(\w{32})/.exec(link.getAttribute("href") || "") || [])[1];
+      const panel = link.closest(".panel"), id = panel && bySprintOf(panel).id;
       if (!panel || !id) continue;
       const list = panel.querySelector(".sn-ag-table"), body = panel.querySelector(`tbody[id="${id}"]`);
       // nothing in ServiceNow's list (loading, empty, or no match for the search): it says so itself
@@ -8104,7 +8204,8 @@
       byRead(id, body.textContent);
       const read = byReads[id];
       if (!read.rows) { byToList(panel); continue; }
-      const ids = new Set(own.map((r) => r.id.slice(9))), listed = own.length >= BY_PAGE ? read.rows : read.rows.filter((r) => ids.has(r.id));
+      const ids = new Set(own.map((r) => r.id.slice(9))), listed = own.length >= BY_PAGE ? read.rows : read.rows.filter((r) => ids.has(r.id) || byMoved.get(r.id) === id);
+      for (const [story, sprint] of byMoved) if (sprint === id && ids.has(story) && !bySaving.has(story)) byMoved.delete(story);
       const rows = listed.filter((r) => !CFG.skipStates.test(r.state)), cancelled = listed.length - rows.length;
       const notes = [read.rows.length > listed.length ? `Showing ${listed.length} of the sprint's ${read.rows.length} stories, the ones in the list for your search` : "",
         cancelled ? `${byCount(cancelled, "cancelled story", "cancelled stories")} left out` : ""].filter(Boolean);
@@ -8114,7 +8215,7 @@
         list.before(box);
       }
       panel.classList.add("spm-by-on");
-      const sig = JSON.stringify([rows, notes, capacity(), byAllOpen, [...byFlipped]]);
+      const sig = JSON.stringify([rows, notes, capacity(), byAllOpen, [...byFlipped], [...bySaving]]);
       if (box.bySig === sig) continue;
       box.bySig = sig;
       byDraw(box, id, byGroups(rows), notes);

@@ -101,4 +101,93 @@ module.exports = async (check) => {
     check("switched off in ⚙: nothing is added", await seen(".sn-ag-table"));
     check("no page errors", h.log.errors.length === 0, h.log.errors);
   } finally { await h.close(); }
+  await dragging(check);
 };
+
+// Dragging a story saves its person, its sprint or both; Undo puts it back
+async function dragging(check) {
+  const h = await start({ settings: { spBy: "person" } });
+  try {
+    const p = h.page, stories = seed(), saves = [];
+    let refuse = false, slow = 0;
+    const f = (value, display_value = value) => ({ value, display_value }), names = (id) => (id || "").replace("id ", "");
+    const rec = (s) => ({ sys_id: f(s.id), number: f(s.num), short_description: f(s.title), state: f("1", s.state), assigned_to: f(s.who && `id ${s.who}`, s.who), story_points: f(s.points), sprint: f(s.sprint) });
+    const flat = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.value]));
+    const send = (r, result, status = 200) => r.fulfill({ status, contentType: "application/json", body: JSON.stringify({ result }) });
+    await p.context().route(/agile_board\.do/, (r) => r.fulfill({ contentType: "text/html", body: HTML }));
+    await p.context().route(/\/api\/now\/table\/rm_story\?.*sprint%3D/, (r) => {
+      const id = /sprint=(\w+)/.exec(new URL(r.request().url()).searchParams.get("sysparm_query"))[1];
+      return send(r, stories.filter((s) => s.sprint === id).map(rec));
+    });
+    await p.context().route(/\/api\/now\/table\/rm_story\/\w+/, async (r) => {
+      const s = stories.find((x) => r.request().url().includes(x.id));
+      if (r.request().method() !== "PATCH") return send(r, flat(rec(s)));
+      const body = r.request().postDataJSON();
+      saves.push({ num: s.num, ...body });
+      if (slow) await h.wait(slow);
+      if (refuse) return send(r, null, 403);
+      if ("sprint" in body) s.sprint = body.sprint;
+      if ("assigned_to" in body) s.who = names(body.assigned_to);
+      return send(r, flat(rec(s)));
+    });
+    await p.exposeFunction("mockRows", (id) => stories.filter((s) => s.sprint === id).map((s) => `<tr id="sn_ag_id_${s.id}"><td><a href="/rm_story.do?sys_id=${s.id}">${s.num}</a></td><td>${s.points} ${s.who}</td></tr>`).join(""));
+    await p.goto(new URL("/$agile_board.do", p.url()).href);
+    await p.evaluate(() => {   // the page's own lists and totals, as far as the script asks them to load again
+      window.heads = [];
+      const load = async (t) => { t.innerHTML = await window.mockRows(t.id); };
+      window.angular = { element: (e) => ({ isolateScope: () => ({ $evalAsync(fn) { fn(); }, getTableData() { load(e.querySelector("tbody")); } }), scope: () => ({ hdr: { getStoryPoints() { window.heads.push(e.textContent); } } }) }) };
+      return Promise.all([...document.querySelectorAll("tbody")].map(load));
+    });
+    await p.evaluate(() => document.querySelectorAll(".panel-heading").forEach((n) => { for (const ev of ["dragenter", "dragover", "drop"]) n.addEventListener(ev, (e) => e.stopPropagation()); }));
+    await p.waitForSelector(".spm-by-switch");
+    await p.click(".panel >> nth=0 >> .toggle-icon"); await p.click(".panel >> nth=1 >> .toggle-icon");
+    await p.waitForSelector(".panel >> nth=1 >> .spm-by-who");
+    await p.click(".spm-by-all");
+    const totals = (n) => p.evaluate((i) => [...document.querySelectorAll(".panel")[i].querySelectorAll(".spm-by-group")].map((g) => `${g.dataset.name} ${g.querySelector(".spm-by-sum b").textContent}`).join(), n);
+    const toast = () => p.evaluate(() => document.querySelector("#sn-spm-by-toast span")?.textContent || "");
+    const line = (num) => p.locator(".spm-by-story", { hasText: num }), group = (n, name) => p.locator(".panel").nth(n).locator(`.spm-by-group[data-name="${name}"] .spm-by-who`);
+    const said = (re) => h.until(async () => re.test(await toast()), 4000, `${re}`);
+
+    await line("STRY0090012").dragTo(group(0, "Casey Brooks"));
+    await said(/assigned to/);
+    check("dropped on a person: only the assignee is saved", JSON.stringify(saves) === JSON.stringify([{ num: "STRY0090012", assigned_to: "id Casey Brooks" }]) && (await toast()) === "STRY0090012 assigned to Casey Brooks", saves);
+    check("...and both people's points follow", (await totals(0)) === "Alex Rivera 86.5,Casey Brooks 20,Jordan Lee 0,Unassigned 3", await totals(0));
+    await p.click("#sn-spm-by-toast >> text=Undo");
+    await said(/back where it was/);
+    check("Undo puts it back", saves[1].assigned_to === "id Jordan Lee" && (await totals(0)) === "Alex Rivera 86.5,Jordan Lee 20,Casey Brooks 0,Unassigned 3", [saves, await totals(0)]);
+
+    await line("STRY0090011").dragTo(p.locator(".panel-heading").nth(1));
+    await said(/moved to/);
+    check("dropped on a sprint: only the sprint is saved, the person stays", JSON.stringify(saves[2]) === JSON.stringify({ num: "STRY0090011", sprint: B }) && (await totals(1)) === "Alex Rivera 36.5,Sam Patel 8", [saves[2], await totals(1)]);
+    check("ServiceNow's lists and totals of both sprints load again", (await p.evaluate(() => window.heads.slice(-2).join())) === "EX 1,EX 2");
+    await line("STRY0090014").dragTo(group(1, "Sam Patel"));
+    await said(/moved to EX 2 and assigned to Sam Patel/);
+    check("dropped on a person in another sprint: both, in one save", JSON.stringify(saves[3]) === JSON.stringify({ num: "STRY0090014", sprint: B, assigned_to: "id Sam Patel" }), saves[3]);
+    await line("STRY0090016").dragTo(p.locator(".panel-heading").nth(2));
+    await said(/0090016 moved to EX 3/);
+    check("a closed or empty sprint takes a story too", saves[4].sprint === E);
+
+    const n = saves.length;
+    await line("STRY0090012").dragTo(group(0, "Jordan Lee"));
+    await line("STRY0090012").dragTo(p.locator(".panel-heading").nth(3));
+    await h.wait(400);
+    check("dropped where it was, or off the sprints: nothing is saved", saves.length === n, saves.slice(n));
+
+    stories.find((s) => s.num === "STRY0090012").who = "Sam Patel";   // a teammate, meanwhile
+    await line("STRY0090012").dragTo(group(0, "Alex Rivera"));
+    await said(/changed by someone else/);
+    await h.until(async () => /Sam Patel 20/.test(await totals(0)), 4000, "the latest");
+    check("changed by someone else meanwhile: not saved, and the latest shows", saves.length === n, saves.slice(n));
+
+    refuse = true;
+    await line("STRY0090012").dragTo(group(0, "Alex Rivera"));
+    await said(/wasn't moved: HTTP 403/);
+    check("a refused save goes back, and says so", /Alex Rivera 50/.test(await totals(0)) && /Sam Patel 20/.test(await totals(0)) && !(await p.isVisible("#sn-spm-by-toast >> text=Undo")), await totals(0));
+    refuse = false; slow = 700;
+    const drop = line("STRY0090012").dragTo(group(0, "Alex Rivera"));
+    await said(/Moving/);
+    check("it shows in its new place while it's being saved", /Alex Rivera 70/.test(await totals(0)) && (await line("STRY0090012").getAttribute("draggable")) === "false", await totals(0));
+    await drop; await said(/assigned to Alex/);
+    check("dragging: no page errors", h.log.errors.length === 0, h.log.errors);
+  } finally { await h.close(); }
+}

@@ -15,7 +15,7 @@ module.exports = async (check) => {
     const tabs = await h.page.evaluate(() => [...document.querySelectorAll("#sn-spm-settings .spm-tab")].map((t) => t.textContent));
     check("five tabs: Cards, Totals, Card view, Rollover, Plan", tabs.join() === "Cards,Totals,Card view,Rollover,Plan", tabs);
     const want = { cards: ["cardStyle", "og_points", "og_note", "og_step", "og_check", "og_labels", "og_project", "og_enh", "og_desc", "og_blocked", "og_alert", "sizeBar", "rollover", "wrapTitle"],
-      totals: ["totals", "sprintTotal", "capacityRings", "capacity", "teamCapacity"], view: ["cvOn", "cvFacts", "cvDetails", "cvSplit"], rollover: ["sideBySide", "condensed"] };
+      totals: ["totals", "sprintTotal", "capacityRings", "capacity", "teamCapacity"], view: ["cvOn", "cvFacts", "cvDetails", "cvOrder", "cvSplit"], rollover: ["sideBySide", "condensed"] };
     const got = {};
     for (const id of ["cards", "totals", "view", "rollover"]) {
       await h.page.click(`#sn-spm-settings .spm-tab[data-tab='${id}']`);

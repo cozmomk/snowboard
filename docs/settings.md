@@ -30,6 +30,7 @@ Click **⚙** at the bottom right of the board. Hover **ⓘ** beside an option f
 | **Card view** | Restyle the card view (all of the below; also the All fields / Board card switch in its top bar) | on |
 | | Key facts strip | on |
 | | Story details (one story view: every field, editable in place; the #number and note line open it) | on |
+| | Section order: the right column's sections, as you arranged them there, with **Reset** | standard |
 | | Story tabs (Summary, Work notes, Field changes, Related, with status dots) | on |
 | **Rollover** | Side-by-side copy and original | on |
 | | Condensed story form | on |

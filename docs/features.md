@@ -76,6 +76,7 @@ Click a card's number or its note line to open it. The switch at the top goes be
 ### Editing fields
 
 - **Side column:** Status, People, Planning, Classification and More fields, then the checklist, labels and attachments
+- **Arrange the side column:** hover a section, hold the dots at its top left corner and drag. All sections shrink to their titles until you let go; Esc cancels. Without a mouse, Tab to the dots and press ↑ or ↓. The order applies to every story
 - **Click a value to edit it.** Enter or **Save** saves that one field, Esc cancels
 - **Linked fields** (sprint, project, assignee and so on) offer a short list first: the team's current and next sprints, its members, and what the group used lately. Type to search everything, by number or description
 - **Search in ServiceNow…**, last in each list, opens ServiceNow's own search window. If nothing opens, allow pop-ups for the site

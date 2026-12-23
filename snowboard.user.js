@@ -2,7 +2,7 @@
 // @name         ServiceNow Sprint Plan Mode
 // @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.85.0
+// @version      3.86.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -36,7 +36,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.85.0";
+  const VERSION = "3.86.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -669,11 +669,29 @@
       .spm-cv-relmsg{font-size:13px;color:color-mix(in srgb, currentColor 55%, transparent);padding:6px 0 10px}
       .spm-cv-due{color:color-mix(in srgb, rgb(var(--spm-warn)) 45%, currentColor)}
       .spm-uv-side,.spm-uv-crit{--spm-crit:var(--now-color_alert--critical-2, 198, 40, 40);--spm-warn:var(--now-color_alert--warning-2, 224, 168, 0);--spm-info:var(--now-color_alert--info-2, 21, 101, 192);font-size:13px}
-      .spm-uv-side{padding:12px 12px 2px}
-      .spm-uv-panels{padding:0 12px 12px;font-size:13px;--spm-info:var(--now-color_alert--info-2, 21, 101, 192);--spm-crit:var(--now-color_alert--critical-2, 198, 40, 40)}
+      .spm-uv-panels{font-size:13px;--spm-info:var(--now-color_alert--info-2, 21, 101, 192);--spm-crit:var(--now-color_alert--critical-2, 198, 40, 40)}
       .vtb-card-details-modal.spm-uv-on .sn-aside-wrapper{overflow-y:auto}
       .vtb-card-details-modal.spm-uv-on:not(.spm-uv-native) .sn-aside-wrapper > :not(.spm-uv-side):not(.spm-uv-panels){display:none !important}
       .vtb-card-details-modal.spm-uv-on.spm-uv-native .sn-aside-wrapper > .spm-uv-side{display:none !important}
+      .spm-uv-native .spm-uv-panels{padding:0 12px 12px}
+      /* the sections sit in one column, whichever of the two boxes they are in, in the person's own order */
+      .vtb-card-details-modal.spm-uv-on:not(.spm-uv-native) .sn-aside-wrapper{display:flex;flex-direction:column}
+      .vtb-card-details-modal.spm-uv-on:not(.spm-uv-native) .sn-aside-wrapper::before{content:"";display:block;flex:0 0 var(--spm-pad, 12px);order:-1}
+      .vtb-card-details-modal.spm-uv-on:not(.spm-uv-native) .sn-aside-wrapper::after{content:none}
+      .spm-uv-on:not(.spm-uv-native) :is(.spm-uv-side,.spm-uv-panels){display:contents}
+      .spm-uv-on:not(.spm-uv-native) :is(.spm-uv-side,.spm-uv-panels) > *{flex:0 0 auto;margin-left:12px;margin-right:12px}
+      .spm-uv-on:not(.spm-uv-native) .spm-uv-native-bar{order:99;margin-bottom:12px}
+      .spm-uv-grip{position:absolute;left:-12px;top:7px;width:24px;height:24px;padding:0;border:0;background:none;color:inherit;cursor:grab;opacity:0;touch-action:none;transition:opacity .12s}
+      .spm-uv-grip::before{content:"";position:absolute;left:14px;top:7px;width:6px;height:10px;background:radial-gradient(circle, currentColor 1px, transparent 1.4px) 0 0/3px 3.33px}
+      .spm-uv-grp:hover > .spm-uv-grip{opacity:.45}.spm-uv-grp > .spm-uv-grip:is(:hover,:focus-visible){opacity:1}
+      .spm-uv-grip:focus-visible{outline:2px solid #278efc;border-radius:4px}.spm-uv-native .spm-uv-grip{display:none}
+      @media (hover:none){.spm-uv-grip{opacity:.45}}
+      /* while one is held: titles only */
+      .sn-aside-wrapper.spm-uv-arr,.spm-uv-arr .spm-uv-grip{cursor:grabbing}.spm-uv-arr{user-select:none}
+      .sn-aside-wrapper.spm-uv-arr .spm-uv-grp{height:32px;padding:0;margin-bottom:6px;overflow:hidden;box-sizing:border-box}
+      .sn-aside-wrapper.spm-uv-arr .spm-uv-grp > :not(.spm-uv-gh):not(.spm-uv-grip),.sn-aside-wrapper.spm-uv-arr .spm-uv-gh > :not(:first-child),.sn-aside-wrapper.spm-uv-arr .spm-uv-native-bar{display:none !important}
+      .sn-aside-wrapper.spm-uv-arr .spm-uv-grp > .spm-uv-gh{height:100%;display:flex;align-items:center;padding:0 12px !important}
+      .sn-aside-wrapper.spm-uv-arr .spm-uv-grp.spm-uv-held{z-index:2;border-color:var(--spm-cv-accent, rgb(var(--spm-info)));box-shadow:0 4px 12px rgba(3,45,66,.22)}
       .spm-uv-gh .spm-uv-count{margin-left:6px;text-transform:none;letter-spacing:0;font-weight:400}
       .spm-uv-cklist{padding:2px 12px 0}.spm-uv-cklist .spm-sk-ckrow{font-size:13px}
       .spm-uv-ckadd{padding:2px 12px 6px}.spm-uv-ckadd input{width:calc(100% + 12px);font:inherit;border:1px solid transparent;border-radius:4px;padding:3px 6px;margin-left:-6px;background:none;color:inherit}
@@ -696,7 +714,7 @@
       .spm-uv-look{position:absolute;right:4px;top:2px;border:0;background:none;cursor:pointer;font-size:13px;line-height:20px;padding:0 4px;border-radius:3px}
       .spm-uv-look:hover{background:color-mix(in srgb, currentColor 8%, transparent)}
       .spm-uv-editor{position:relative;margin:0 -6px}.spm-uv-editor input[type=search]{padding-right:28px}
-      .spm-uv-grp{background:#fff;border:1px solid color-mix(in srgb, currentColor 12%, transparent);border-radius:6px;margin-bottom:10px;padding:4px 0 6px}
+      .spm-uv-grp{position:relative;background:#fff;border:1px solid color-mix(in srgb, currentColor 12%, transparent);border-radius:6px;margin-bottom:10px;padding:4px 0 6px}
       .spm-uv-gh{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:color-mix(in srgb, currentColor 58%, transparent);padding:6px 12px 3px}
       .spm-uv-f{display:grid;grid-template-columns:104px minmax(0,1fr);gap:8px;align-items:start;padding:3px 12px}
       .spm-uv-k{color:color-mix(in srgb, currentColor 60%, transparent);font-size:13px;padding-top:3px}
@@ -813,7 +831,6 @@
       .spm-cv-on .modal-content > *{flex:0 0 auto}
       .spm-cv-on .modal-content > .modal-body{flex:1 1 auto;min-height:0;height:auto !important}
       /* side column: 12px inside groups, 28px rows */
-      .spm-cv-on .spm-uv-side{padding:12px 12px 0}.spm-cv-on .spm-uv-panels{padding:0 12px 12px}
       .spm-cv-on .spm-uv-grp{padding:4px 0 8px;margin-bottom:12px}
       .spm-cv-on .spm-uv-grp > .spm-uv-gh,.spm-cv-on .spm-uv-fold{padding:8px 12px 4px !important}
       .spm-cv-on .spm-uv-f{padding:0 12px;min-height:28px;align-items:center}
@@ -1105,7 +1122,7 @@
   const TABS = [
     { id: "cards", title: "Cards", groups: [["Card style", ["cardStyle"]], ["Pick what to add", ["og_points", "og_note", "og_step", "og_check", "og_labels", "og_project", "og_enh", "og_desc", "og_blocked", "og_alert"]], ["On every card", ["points", "sizeBar", "enhTitle", "projectOnCards", "checklists", "rollover", "wrapTitle", "wrapNote", "ageColors"]], ["", ["missing"]]] },
     { id: "totals", title: "Totals", groups: [["On the board", ["totals", "sprintTotal", "capacityRings"]], ["Capacity", ["@capacity"]]] },
-    { id: "view", title: "Card view", groups: [["", ["cvOn"]], ["When you open a card", ["cvFacts", "cvDetails", "cvSplit"]]] },
+    { id: "view", title: "Card view", groups: [["", ["cvOn"]], ["When you open a card", ["cvFacts", "cvDetails", "@order", "cvSplit"]]] },
     { id: "rollover", title: "Rollover", groups: [["While rolling a story over", ["sideBySide", "condensed"]]] },
     { id: "plan", title: "Plan", groups: [["Fields in the planning queue", PLAN_FIELDS.map(([f]) => `plan_${f}`)], ["Partly done", ["planOneNote", "planSubtract"]]] }
   ];
@@ -1256,6 +1273,16 @@
     box.append(row, trow);
     return box;
   };
+  // The order of the story view's right column: set there, put back here
+  const orderRow = () => {
+    const row = el("div", "", "display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid #f0f3f5"), own = !!settings().cvOrder;
+    row.dataset.key = "cvOrder";
+    const reset = smallButton("Reset", () => { setSetting("cvOrder", undefined); row.replaceWith(orderRow()); });
+    reset.disabled = !own; reset.setAttribute("aria-label", "Reset the section order");
+    row.append(el("span", "Section order", "flex:1"), el("span", own ? "yours" : "standard", `color:${C.muted};font-size:13px`), reset,
+      infoDot("The sections at the right of an open card. To move one, hold the dots at its top left corner and drag, or press the up and down arrow keys on them. The order is the same for every story.", "Section order"));
+    return row;
+  };
   // Problems: one banner when there are any; Details opens the list with Copy details
   const healthSection = () => {
     const list = healthList(), problems = list.filter((x) => x.level === "problem");
@@ -1400,6 +1427,7 @@
         if (title) body.append(el("div", title, `font-size:11px;font-weight:700;color:${C.muted};text-transform:uppercase;letter-spacing:.05em;margin:7px 0 4px`));
         for (const k of keys) {
           if (k === "@capacity") { body.append(capacityGroup()); continue; }
+          if (k === "@order") { body.append(orderRow()); continue; }
           const d = SETTINGS.find((x) => x.key === k);
           if (!d) continue;
           body.append(d.type === "choice" ? styleRow(d) : k === "missing" || k === "og_alert" ? requiredFieldsBox() : d.type === "pick" ? pickRow(d) : switchRow(d));
@@ -4075,7 +4103,143 @@
     input?.focus();
     if (input && input.select && kind !== "ref") input.select();
   };
+  // The right column's order: one for every story, saved with the settings. A section has a grip in its
+  // top left corner. Holding it shrinks them all to their titles, to drag one; letting go brings them back.
+  // Only the CSS order changes, so nothing is redrawn and text being typed stays.
+  const UV_SECTIONS = [...UV_GROUPS.map(([title]) => title), "Checklist", "Labels", "Attachments"].map((t) => t.toLowerCase());
+  const uvOrder = () => {
+    const saved = settings().cvOrder, out = [...new Set(Array.isArray(saved) ? saved : [])].filter((id) => UV_SECTIONS.includes(id));
+    UV_SECTIONS.forEach((id, i) => { if (!out.includes(id)) out.splice(i ? out.indexOf(UV_SECTIONS[i - 1]) + 1 : 0, 0, id); });   // one added since: after its usual neighbour
+    return out;
+  };
+  let uvHeld = null;   // the section being dragged; the column isn't redrawn meanwhile
+  const uvSections = (aside) => [...aside.querySelectorAll(".spm-uv-grp[data-grp]")].sort((a, b) => a.style.order - b.style.order);
+  const uvPlace = (aside) => {
+    if (uvHeld) return;
+    const order = uvOrder();
+    for (const g of aside.querySelectorAll(".spm-uv-grp[data-grp]")) { const at = String(order.indexOf(g.dataset.grp) + 1); if (g.style.order !== at) g.style.order = at; }
+  };
+  // Tab follows the order on show too (the browser would go by the page's): between sections, and in and out of the column
+  const uvTabOrder = (aside) => {
+    if (aside.dataset.spmTab) return;
+    aside.dataset.spmTab = "1";
+    const stops = (shown) => {
+      if (!settings().cvOrder || !aside.querySelector(":scope > .spm-uv-side") || aside.closest(".spm-uv-native")) return [];
+      const all = [...aside.querySelectorAll(":is(.spm-uv-side,.spm-uv-panels) :is(a[href],button,input,select,textarea):not(:disabled)")].filter((x) => x.tabIndex >= 0 && x.getClientRects().length);
+      const at = (x) => Number(x.closest(".spm-uv-grp")?.style.order || 99);
+      return shown ? all.map((x) => [at(x), x]).sort((a, b) => a[0] - b[0]).map(([, x]) => x) : all;
+    };
+    aside.addEventListener("keydown", (e) => {
+      if (e.key !== "Tab" || e.ctrlKey || e.altKey || e.metaKey) return;
+      const shown = stops(true), i = shown.indexOf(e.target), to = shown[i + (e.shiftKey ? -1 : 1)];
+      if (i < 0) return;
+      if (to) { e.preventDefault(); to.focus(); } else { const page = stops(false); page[e.shiftKey ? 0 : page.length - 1].focus(); }   // then the browser moves on from the column's end
+    }, true);
+    aside.addEventListener("focusin", (e) => {
+      if (!e.relatedTarget || aside.contains(e.relatedTarget) || !e.target.matches(":focus-visible")) return;
+      const page = stops(false), i = page.indexOf(e.target), shown = stops(true);
+      const to = i < 0 ? null : i === 0 ? shown[0] : i === page.length - 1 ? shown[i] : null;
+      if (to && to !== e.target) to.focus();
+    });
+  };
+  // ids: the sections on show, in their new order. Those this story doesn't show keep their place
+  const uvSaveOrder = (ids, id) => {
+    const all = uvOrder().filter((x) => x !== id), next = ids[ids.indexOf(id) + 1];
+    all.splice(next ? all.indexOf(next) : all.indexOf(ids[ids.length - 2]) + 1, 0, id);
+    setSetting("cvOrder", all.join() === UV_SECTIONS.join() ? undefined : all);
+  };
+  // Makes a change, then slides each section from where it was
+  const uvSlide = (groups, change) => {
+    const was = groups.map((g) => g.getBoundingClientRect().top);
+    change();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches || !groups[0].animate) return;
+    groups.forEach((g) => g.getAnimations().forEach((a) => a.cancel()));
+    const now = groups.map((g) => g.getBoundingClientRect().top);
+    groups.forEach((g, i) => { if (Math.abs(was[i] - now[i]) > 1) g.animate([{ transform: `translateY(${was[i] - now[i]}px)` }, { transform: "none" }], { duration: 160, easing: "ease-out" }); });
+  };
+  const uvDrag = (e, g) => {
+    const aside = g.closest(".sn-aside-wrapper");
+    if (e.button || uvHeld || !aside) return;
+    hideNoteTip();
+    const box = aside.getBoundingClientRect(), hi = Math.max(box.top, 0), lo = Math.min(box.bottom, innerHeight), scrolled = aside.scrollTop, from = uvSections(aside), start = e.clientY;
+    const minHeight = aside.style.minHeight;
+    let now = [...from], y = start, moved = false, pad = 12, pitch = 38, h = 32;
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(Math.max(lo, hi), v));
+    const follow = () => {
+      const first = box.top + aside.clientTop + pad - aside.scrollTop, top = clamp(y - h / 2, hi, lo - h);
+      const at = moved ? clamp(Math.round((top - first) / pitch), 0, now.length - 1) : now.indexOf(g);
+      if (at !== now.indexOf(g)) uvSlide(from.filter((x) => x !== g), () => { now = now.filter((x) => x !== g); now.splice(at, 0, g); now.forEach((x, i) => { x.style.order = String(i + 1); }); });
+      g.style.translate = `0 ${top - first - at * pitch}px`;
+    };
+    const move = (ev) => {
+      if (ev.pointerId !== e.pointerId) return;
+      if (!g.isConnected) { end(false); return; }
+      y = ev.clientY; moved = moved || Math.abs(y - start) > 4;
+      if (aside.scrollHeight > aside.clientHeight) aside.scrollTop += y < hi + 24 ? -12 : y > lo - 24 ? 12 : 0;   // a window too short for all the titles
+      follow();
+    };
+    const up = (ev) => { if (ev.pointerId === e.pointerId) end(ev.type === "pointerup"); };
+    const key = (ev) => {   // Esc puts it back, and doesn't close the story
+      if (ev.key !== "Escape") return;
+      ev.preventDefault(); ev.stopImmediatePropagation();
+      if (ev.type === "keyup") removeEventListener("keyup", key, true); else if (uvHeld) end(false);
+    };
+    const blur = () => end(false);
+    const end = (keep) => {
+      if (!uvHeld) return;
+      uvHeld = null;
+      removeEventListener("pointermove", move, true); removeEventListener("pointerup", up, true); removeEventListener("pointercancel", up, true); removeEventListener("blur", blur);
+      removeEventListener("keydown", key, true); setTimeout(() => removeEventListener("keyup", key, true), 1000);
+      const changed = keep && g.isConnected && now.indexOf(g) !== from.indexOf(g), top = g.getBoundingClientRect().top;
+      if (changed) uvSaveOrder(now.map((x) => x.dataset.grp), g.dataset.grp);
+      uvSlide(from, () => {
+        aside.classList.remove("spm-uv-arr"); aside.style.removeProperty("--spm-pad"); aside.style.minHeight = minHeight; g.classList.remove("spm-uv-held"); g.style.translate = "";
+        uvPlace(aside);
+        if (!changed) { aside.scrollTop = scrolled; return; }
+        aside.scrollTop += g.getBoundingClientRect().top - top;   // where it was let go, and all of it in view if it fits
+        const r = g.getBoundingClientRect();
+        aside.scrollTop += clamp(r.bottom + 12 - box.bottom, 0, r.top - box.top - 12);
+        g.scrollIntoView({ block: "nearest" });   // where the whole story scrolls instead of the column
+      });
+      if (!changed) return;
+      g.classList.add("spm-uv-here"); setTimeout(() => g.classList.remove("spm-uv-here"), 1600);
+    };
+    uvSlide(from.filter((x) => x !== g), () => {
+      aside.classList.add("spm-uv-arr"); g.classList.add("spm-uv-held"); aside.scrollTop = 0;
+      aside.style.minHeight = `${box.height}px`;   // where only its sections give it a height, it would shrink away from the pointer
+      h = g.offsetHeight; if (from[1]) pitch = from[1].getBoundingClientRect().top - from[0].getBoundingClientRect().top;
+      pad = clamp(start - h / 2 - from.indexOf(g) * pitch - box.top - aside.clientTop, hi - box.top + 12, lo - box.top - from.length * pitch - 6);   // its title under the pointer
+      aside.style.setProperty("--spm-pad", `${pad}px`);
+    });
+    uvHeld = g;
+    follow();
+    try { e.target.setPointerCapture(e.pointerId); } catch {}
+    addEventListener("pointermove", move, true); addEventListener("pointerup", up, true); addEventListener("pointercancel", up, true); addEventListener("blur", blur);
+    addEventListener("keydown", key, true); addEventListener("keyup", key, true);
+  };
+  const uvGrip = (g, title) => {
+    g.dataset.grp = title.toLowerCase();
+    g.style.order = String(uvOrder().indexOf(g.dataset.grp) + 1);
+    const grip = mk(document, "button"); grip.type = "button"; grip.className = "spm-uv-grip"; grip.setAttribute("aria-label", `Move ${title}. Up and down arrow keys, or drag`);
+    hoverTip(grip, () => { if (!uvHeld) showListTip(grip, `Move ${title}`, ["Hold and drag, or press ↑ ↓"]); });
+    grip.addEventListener("pointerdown", (e) => uvDrag(e, g));
+    grip.addEventListener("focus", () => {   // what the arrow keys did, for screen readers
+      const modal = g.closest(".vtb-card-details-modal");
+      if (modal && !modal.querySelector(".spm-uv-said")) { const s = mk(document, "div"); s.className = "spm-ui spm-uv-said spm-visually-hidden"; s.setAttribute("role", "status"); modal.append(s); }
+    });
+    grip.addEventListener("keydown", (e) => {
+      const by = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0, aside = g.closest(".sn-aside-wrapper");
+      if (!by || uvHeld || !aside) return;
+      e.preventDefault(); e.stopPropagation(); hideNoteTip();
+      const all = uvSections(aside), at = all.indexOf(g), to = at + by;
+      if (to < 0 || to >= all.length) return;
+      uvSlide(all, () => { const ids = all.map((x) => x.dataset.grp); ids.splice(at, 1); ids.splice(to, 0, g.dataset.grp); uvSaveOrder(ids, g.dataset.grp); uvPlace(aside); g.scrollIntoView({ block: "nearest" }); });
+      const said = g.closest(".vtb-card-details-modal")?.querySelector(".spm-uv-said"); if (said) said.textContent = `${title}: ${to + 1} of ${all.length}`;
+    });
+    g.prepend(grip);
+  };
   const drawDetails = (side, num, info) => {
+    if (uvHeld) return;
     const data = uvData[info.id];
     const required = new Set([...(CFG.requiredFields || []), ...cardFields().map((m) => m.field)]);
     const key = !data || data.loading && !data.f ? "loading" : data.error ? `e|${data.error}` :
@@ -4091,7 +4255,7 @@
     for (const [title, fields, opts] of UV_GROUPS) {
       const rows = fields.filter(([f]) => f in data.f && (f !== "blocked_reason" || isBlocked || uvVal(data.f.blocked_reason)));
       if (!rows.length) continue;
-      const g = mk(document, "div"); g.className = "spm-uv-grp";
+      const g = mk(document, "div"); g.className = "spm-uv-grp"; uvGrip(g, title);
       if (opts && opts.fold) {
         const filled = rows.filter(([f]) => uvVal(data.f[f])).length;
         const hb = mk(document, "button"); hb.type = "button"; hb.className = "spm-uv-gh spm-uv-fold"; hb.setAttribute("aria-expanded", String(uvFoldOpen));
@@ -4207,6 +4371,7 @@
     input.click();
   };
   const drawPanels = (side, modal, num, info) => {
+    if (uvHeld) return;
     let box = side.parentElement && side.parentElement.querySelector(":scope > .spm-uv-panels");
     if (box && box.dataset.num !== num) { box.remove(); box = null; }
     if (!box) { box = mk(document, "div"); box.className = "spm-ui spm-uv-panels"; box.dataset.num = num; stopCardEvents(box);
@@ -4229,7 +4394,7 @@
     box.dataset.key = key;
     const grp = (title, count, ...body) => { const g = mk(document, "div"); g.className = "spm-uv-grp";
       const h = mk(document, "div"); h.className = "spm-uv-gh"; h.append(mk(document, "span", title), ...(count !== "" ? [Object.assign(mk(document, "span", String(count)), { className: "spm-uv-count" })] : []));
-      g.append(h, ...body); return g; };
+      g.append(h, ...body); uvGrip(g, title); return g; };
     const link = (text, fn) => { const a = mk(document, "button", text); a.type = "button"; a.className = "spm-uv-link"; a.addEventListener("click", (e) => { e.preventDefault(); fn(); }); return a; };
     const parts = [];
     // Checklist
@@ -4274,7 +4439,7 @@
         add.append(inp);
       } else add.append(link(items.length ? "Add items in the board's panel" : "+ Start a checklist", () => { wantChecklist = { num, at: Date.now(), add: true }; nativeView(modal, "checklist"); }));
       const cg = grp("Checklist", items.length ? `${items.filter((i) => i.done).length} of ${items.length}` : "", list, add);
-      cg.dataset.grp = "checklist"; cg.tabIndex = -1;
+      cg.tabIndex = -1;
       parts.push(cg);
     }
     // Labels: every board label with a switch, working the board's own labels panel (loaded out of
@@ -4834,7 +4999,7 @@
   const openCardView = () => [...document.getElementsByClassName("vtb-card-details-modal")].find((m) => m.matches(".in, [style*='block']")) || null;
   // Back to the board's own card view
   const cardViewOff = (modal) => {
-    modal.querySelectorAll(".spm-cv-facts, .spm-cv-tabs, .spm-cv-empty, .spm-cv-relpanel, .spm-cv-sum, .spm-uv-side, .spm-uv-panels, .spm-uv-crit, .spm-uv-ttl").forEach((n) => n.remove());
+    modal.querySelectorAll(".spm-cv-facts, .spm-cv-tabs, .spm-cv-empty, .spm-cv-relpanel, .spm-cv-sum, .spm-uv-side, .spm-uv-panels, .spm-uv-crit, .spm-uv-ttl, .spm-uv-said").forEach((n) => n.remove());
     summaryOff(modal);
     modal.classList.remove("spm-uv-on", "spm-uv-titled", "spm-uv-native", "spm-cv-tabbed", "spm-cv-story");
     modal.querySelectorAll(".sn-stream").forEach((st) => st.classList.remove("spm-cv-notes", "spm-cv-changes", "spm-cv-rel"));
@@ -5020,6 +5185,7 @@
       if (aside.firstElementChild !== side) aside.prepend(side);
       drawDetails(side, num, info);
       drawPanels(side, modal, num, info);
+      uvPlace(aside); uvTabOrder(aside);
       const after = modal.querySelector(".vtb-card-details-description") || modal.querySelector(".vtb-card-details-title");
       if (after) {
         if (!crit || crit.dataset.num !== num) { crit?.remove(); crit = mk(document, "div"); crit.className = "spm-ui spm-uv-crit"; crit.dataset.num = num; stopCardEvents(crit); }

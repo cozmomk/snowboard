@@ -5,8 +5,11 @@ const { start } = require("./lib/harness");
 const JQ = require.resolve("jquery"), UI = require.resolve("jquery-ui-dist/jquery-ui.js");
 
 const CARD = "[id='STRY0000001_id']";
-const text = { og_points: "text", og_note: "text", og_step: "text", og_project: "text", og_missing: "text" };
+const text = { og_points: "text", og_note: "text", og_step: "text", og_project: "text", og_check: "text", og_alert: "text" };
 const circle = Object.fromEntries(["points", "note", "step", "project", "check", "alert", "labels"].map((k) => [`og_${k}`, "circle"]));
+
+const rail = Object.fromEntries(["points", "note", "step", "project", "check", "alert", "labels", "blocked"].map((k) => [`og_${k}`, "rail"]));
+const mixed = { qt_points: "circle", qt_note: "rail", qt_step: "circle", qt_check: "text", qt_project: "icon", qt_labels: "rail" };
 
 const sortable = async (b) => {
   await b.addScriptTag({ path: JQ }); await b.addScriptTag({ path: UI });
@@ -20,7 +23,8 @@ const opened = (b) => b.evaluate(() => window.quickViews + window.formsOpened + 
 
 module.exports = async (check) => {
   for (const [name, settings] of [["quiet", { cardStyle: "quiet" }], ["metric rail", { cardStyle: "metric" }],
-    ["original, text", { cardStyle: "original", ...text }], ["original, circles", { cardStyle: "original", ...circle }]]) {
+    ["original, text", { cardStyle: "original", ...text }], ["original, circles", { cardStyle: "original", ...circle }],
+    ["original, rail", { cardStyle: "none", ...rail }], ["quiet, mixed", { cardStyle: "quiet", ...mixed }]]) {
     const h = await start({ settings });
     try {
       const b = h.board();

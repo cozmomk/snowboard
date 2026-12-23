@@ -33,7 +33,8 @@ const db = () => {
     li.vtb-card:not(.spm-sketch) .vtb-compact-sla-checklist { min-width:12px; min-height:12px; }`;
   return d;
 };
-const patch = (src) => src.replace("  const boardPass = () => {", "  window.__spmDraw = (saved) => { localStorage.setItem(KEY_SETTINGS, JSON.stringify(saved)); settingsCache = null; boardCards(); };\n  const boardPass = () => {");
+// (all fields are read from the start: a choice that needs another one would otherwise wait for the server, and the mix not be drawn)
+const patch = (src) => src.replace("const statusFields = () => ", "const statusFields = () => [\"project.status\", \"project.overall_health\", \"blocked\", \"blocked_reason\"] || ").replace("  const boardPass = () => {", "  window.__spmDraw = (saved) => { localStorage.setItem(KEY_SETTINGS, JSON.stringify(saved)); settingsCache = null; boardCards(); };\n  const boardPass = () => {");
 
 // Runs in the board: draws each mix and returns what is wrong with it
 const inPage = ({ mixes, width }) => {
@@ -47,11 +48,14 @@ const inPage = ({ mixes, width }) => {
   for (const saved of mixes) {
     window.__spmDraw(saved);
     const say = (card, what) => bad.push({ card: card.id.replace(/\D+0*/, "").replace("_id", ""), what, saved });
+    // the mix is what's on the cards: how many circles and rail parts there are, and the style
+    const as = (how) => Object.entries(saved).filter(([k, v]) => /^(og|qt|mr)_/.test(k) && v === how).length;
     const rails = new Set(), numberAt = new Set();
     for (const card of document.querySelectorAll("li.vtb-card:not(.ng-hide)")) {
       const c = card.getBoundingClientRect(), rail = card.querySelector(":scope > .spm-rail"), railLeft = rail ? rail.getBoundingClientRect().left : c.right;
       // (a line of text is taller than its letters: 2 px less above and below for the title)
       const boxOf = (e) => { const r = e.getBoundingClientRect(), t = e.matches(".sn-card-component_headline") ? 2.5 : 0; return { left: r.left, right: r.right, top: r.top + t, bottom: r.bottom - t, width: r.width, height: r.height }; };
+      if (card.querySelectorAll(".spm-cx-row > .spm-cx").length !== as("circle") || card.classList.contains("spm-quiet") !== (saved.cardStyle !== "none")) say(card, "not drawn with this mix");
       const seen = [...card.querySelectorAll(PARTS)].map((e) => ({ e, r: boxOf(e) })).filter(({ e, r }) => r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden" && getComputedStyle(e).opacity !== "0");
       const name = (e) => e.dataset?.k ? `${e.closest(".spm-rail") ? "rail" : "circle"} ${e.dataset.k}` : (e.getAttribute("class") || "").replace(/spm-ui |sn-card-component /g, "").split(" ")[0];
       for (const { e, r } of seen) {

@@ -2864,9 +2864,16 @@
   const FACT_WIDTH = { points: 56, check: 72, step: 54, alert: 48, project: 24 };   // px, with the gap after it
   const RAIL_WIDTH = 52, CIRCLE_WIDTH = 40;
   let cardPlan = { circles: [], rail: [], facts: [], plain: true };
-  const planCards = (width) => {
+  // Whether a card has anything for the rail: with nothing in it on the whole board there's no empty column
+  const railHas = ({ card, num }) => {
+    const info = cardInfo[num], rail = (k) => shown(k) === "rail";
+    return !!info && (rail("points") || rail("note") || rail("step") || (rail("blocked") && isBlocked(info)) || (rail("alert") && missingList(num, info).length > 0) ||
+      (rail("project") && !!(info.projectText || "").trim()) || (rail("labels") && !!card.querySelector(".sn-card-component-label")) || (rail("check") && !!checklistState(card, info)));
+  };
+  const planCards = (cards) => {
+    const width = cards.find((c) => c.card.clientWidth)?.card.clientWidth || 280;
     const own = !settings().sketchCards, are = (how) => CX_ORDER.filter((k) => shown(k) === how);
-    const circles = are("circle"), rail = are("rail");
+    const circles = are("circle"), rail = cards.some(railHas) ? are("rail") : [];
     const facts = [...["points", "check", "step", "alert"].filter((k) => shown(k) === "text" && (own || k !== "step")), ...(shown("project") === "icon" ? ["project"] : [])];
     const room = width - 24 - 32 - (rail.length ? RAIL_WIDTH : 0), text = facts.reduce((w, k) => w + FACT_WIDTH[k], 0), rings = circles.length * CIRCLE_WIDTH;
     // Original's checklist as text is the board's own count, left where it is while nothing else is in the footer
@@ -2970,7 +2977,7 @@
     else if (Date.now() - cardFetchAt > 20000 && cards.length) fetchCardInfo([...new Set(cards.map((c) => c.num))]);
     passColumns = null;
     cardMiddles = new Map(settings().quietCards ? cards.map((c) => [c.card, middleOf(c.card)]) : []);
-    cardPlan = planCards(cards.find((c) => c.card.clientWidth)?.card.clientWidth || 280);
+    cardPlan = planCards(cards);
     // What is measured is read for all cards before anything is drawn: a read after each card's changes
     // makes the browser work the page out again for every card
     const lines = ["enh", "desc", "project", "blocked"].some((k) => shown(k) === "text");

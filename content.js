@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.86.0";
+  const VERSION = "3.87.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -610,6 +610,25 @@
       .spm-cv-cmthead{display:flex;gap:12px;align-items:baseline}.spm-cv-cmthead b{font-weight:600}
       .spm-cv-cmthead > :last-child{margin-left:auto;color:color-mix(in srgb, currentColor 62%, transparent)}
       .spm-cv-cmttext{font-size:14px;line-height:20px;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+      /* The activity as a timeline: one line down the left, a flag for each comment and a dot for each change.
+         Beside the board's own note box stands the next flag, an outline until something is typed. */
+      .spm-cv-story{--spm-ac:var(--spm-cv-accent, #1f8476);--spm-tl:color-mix(in srgb, var(--spm-ac) 38%, #d5dcdf);--spm-flag:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 2v12.5' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M4.6 2.6h8l-2.2 2.9 2.2 2.9h-8z'/%3E%3C/svg%3E") center/12px no-repeat}
+      .spm-cv-acts{position:relative;padding-left:32px}.spm-cv-acts:empty{padding:0}
+      .spm-cv-acts:not(:empty)::before{content:"";position:absolute;left:10px;top:-4px;bottom:0;width:2px;background:linear-gradient(var(--spm-tl) calc(100% - 26px), transparent)}
+      .spm-cv-act{position:relative}
+      .spm-cv-act::before{content:"";position:absolute;left:-25px;top:10px;width:8px;height:8px;border-radius:50%;background:#9aa7ae;outline:2px solid #f4f6f7}
+      .spm-cv-act.spm-cv-cmt::before{left:-33px;top:7px;width:22px;height:22px;background:var(--spm-ac)}
+      .spm-cv-act.spm-cv-cmt::after{content:"";position:absolute;left:-33px;top:7px;width:22px;height:22px;background:#fff;-webkit-mask:var(--spm-flag);mask:var(--spm-flag)}
+      .spm-cv-on.spm-cv-story .sn-stream > .record-inputs{position:relative;padding-left:calc(var(--spm-gut, 16px) + 32px) !important}
+      .spm-cv-story .sn-stream:has(.spm-cv-act) > .record-inputs{background:linear-gradient(var(--spm-tl) 0 0) calc(var(--spm-gut, 16px) + 10px) 27px / 2px 100% no-repeat}
+      .spm-cv-story .sn-stream > .record-inputs::before,.spm-cv-story .sn-stream > .record-inputs::after{content:"";display:block;position:absolute;left:var(--spm-gut, 16px);top:5px;box-sizing:border-box;width:22px;height:22px;pointer-events:none}
+      .spm-cv-story .sn-stream > .record-inputs::before{border:1.5px dashed var(--spm-ac);border-radius:50%;background:#f4f6f7}
+      .spm-cv-story .sn-stream > .record-inputs::after{background:var(--spm-ac);-webkit-mask:var(--spm-flag);mask:var(--spm-flag)}
+      .spm-cv-story .sn-stream > .record-inputs:has(textarea:not(:placeholder-shown))::before{border-style:solid;background:var(--spm-ac)}
+      .spm-cv-story .sn-stream > .record-inputs:has(textarea:not(:placeholder-shown))::after{background:#fff}
+      @media (prefers-reduced-motion:no-preference){.spm-cv-story .sn-stream > .record-inputs:has(textarea:placeholder-shown:not(:focus))::after{animation:spm-cv-wait 3s ease-in-out infinite}}
+      @keyframes spm-cv-wait{50%{opacity:.4}}
+      .spm-cv-on.spm-cv-story .record-inputs:has(textarea:placeholder-shown:not(:focus)) textarea#activity-stream-textarea{border:1px dashed color-mix(in srgb, var(--spm-ac) 65%, transparent) !important;border-radius:4px;box-shadow:none;resize:none}
       .spm-cv-sumhead{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:color-mix(in srgb, currentColor 62%, transparent);margin:12px 0 4px}
       .spm-cv-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:16px}
       .spm-cv-stat{background:#fff;border:1px solid color-mix(in srgb, currentColor 14%, transparent);border-radius:4px;padding:8px 12px;min-width:0}
@@ -4903,7 +4922,7 @@
       box.append(acts, stats);
     }
     const list = summaryEntries(entries, info), key = `${num}|${JSON.stringify(list)}`;
-    if (entries.length) noteHint(stream, list.some((e) => e.kind === "comment") ? "Add a comment (work note)…" : "Write the first comment (work note)…");
+    if (entries.length) noteHint(stream, list.some((e) => e.kind === "comment") ? "What's new? Add an update…" : "Add the first update…");
     if (acts.dataset.key !== key) {
       acts.dataset.key = key;
       acts.replaceChildren(...list.flatMap((e) => {

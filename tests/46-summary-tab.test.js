@@ -66,15 +66,25 @@ module.exports = (check) => Promise.all([
     // the board's own note box: one quiet line until used
     const box = () => b.evaluate(() => { const t = document.querySelector("#activity-stream-textarea"); return { h: t.getBoundingClientRect().height, hint: t.placeholder, post: document.querySelector(".activity-submit").getClientRects().length > 0 }; });
     const q = await box();
-    check("the note box is one line, without Post, and says what it's for", q.h === 32 && !q.post && q.hint === "Add a comment (work note)…", q);
+    check("the note box is one line, without Post, and says what it's for", q.h === 32 && !q.post && q.hint === "What's new? Add an update…", q);
+    // the timeline: every dot, and the empty point beside the box, sit on one line
+    const line = () => b.evaluate(() => {
+      const r = document.querySelector(".record-inputs"), a = document.querySelector(".spm-cv-acts"), mid = (e, p) => { const c = getComputedStyle(e, p); return e.getBoundingClientRect().left + e.clientLeft + parseFloat(c.left) + parseFloat(c.width) / 2; };
+      return { mids: [mid(a, "::before"), mid(r, "::before"), ...[...document.querySelectorAll(".spm-cv-act")].map((e) => mid(e, "::before"))].map((x) => Math.round(x * 2) / 2), gap: a.getBoundingClientRect().top - r.getBoundingClientRect().bottom,
+        point: getComputedStyle(r, "::before").borderTopStyle, pulse: getComputedStyle(r, "::after").animationName }; });
+    const l = await line();
+    check("the timeline: the flags, dots and waiting flag sit on one line, without a break", l.mids.length === 6 && l.mids.every((x) => Math.abs(x - l.mids[0]) <= 0.5) && l.gap <= 4, l);
+    check("the next flag is an outline, waiting", l.point === "dashed" && l.pulse === "spm-cv-wait", l);
     await b.click("#activity-stream-textarea");
     check("clicked: Post shows", (await box()).post, await box());
     await b.fill("#activity-stream-textarea", "Half a thought");
     await b.evaluate(() => document.activeElement.blur());
+    const f = await line();
+    check("something typed: the flag fills in and stops waiting", f.point === "solid" && f.pulse === "none", f);
     check("a comment not posted yet stays open", (await box()).post, await box());
     await b.click(".spm-cv-tab[data-k='changes']");
     await b.click(".spm-cv-tab[data-k='notes']");
-    check("on Work notes the box has its own hint again", (await box()).hint === "" && await b.evaluate(() => !document.querySelector(".spm-cv-sum")), await box());
+    check("on Work notes the box has its own hint again", (await box()).hint === "" && (await b.evaluate(() => getComputedStyle(document.querySelector(".record-inputs"), "::before").content)) === "none" && await b.evaluate(() => !document.querySelector(".spm-cv-sum")), await box());
   }),
   // A comment among the three: no fourth. Short texts: shown whole
   run(check, { story: { ac: "Done when it works", project: "" }, extra: { progressDenied: true, activity: [C(20, "State", "Work in progress"), N(19, "Ann Lee", LONG.join("<br>")), C(18, "Points", "5"), N(10, "Kim Kay", "Started")] } }, async (h, b) => {
@@ -96,5 +106,5 @@ module.exports = (check) => Promise.all([
     check("the board's own Show more is opened for you: one Show all, with the whole text behind it", o.desc === 30 && await b.evaluate(() => !document.querySelector(".vtb-card-details-description .btn-link").getClientRects().length), o); }),
   // Never a comment
   run(check, { story: { journal: null }, extra: { activity: [C(20, "State", "Draft")] } }, async (h, b) => {
-    check("no comment ever: the box asks for the first one", await b.evaluate(() => document.querySelector("#activity-stream-textarea").placeholder === "Write the first comment (work note)…") && (await acts(b)).length === 1, await acts(b)); })
+    check("no comment ever: the box asks for the first one", await b.evaluate(() => document.querySelector("#activity-stream-textarea").placeholder === "Add the first update…") && (await acts(b)).length === 1, await acts(b)); })
 ]);

@@ -92,4 +92,4 @@ const BOARD_CSS = `
   #checklist-view { background-image:${icon("<path d='M15.5 10v5.5h-11v-11h8M7 9l3 3 6.5-7'/>")}; }
 `;
 
-module.exports = { BOARD_CSS, FONTS, icon };
+module.exports = { BOARD_CSS, FONTS, LATO, icon };

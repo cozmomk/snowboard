@@ -98,11 +98,11 @@ The code is all here to read. For the detail, see [every table it reads and writ
 | **Folder** | The project's status, phase and dates, on hover | Click to open the project |
 | **Red E, T or P** | Enhancement, Theme or Product is empty | Choose which fields to flag in ⚙ |
 
-**Three card styles,** in ⚙: **Metric rail** (shown here, and what you start with), **Quiet** (the same without the points column) and **Original**.
+**Three card styles,** in ⚙: **Metric rail** (shown here, and what you start with), **Quiet** (the same without the points column) and **Original**. Each is a starting point: set anything on the card to off, text, a circle or the column on the right.
 
 ### Card style: Original, with circles
 
-ServiceNow's own cards, with nothing added until you pick it. Each extra can be text or a small circle.
+ServiceNow's own cards, with nothing added until you pick it. Here most of it is shown as small circles.
 
 <img src="docs/images/circles-after.png" alt="The same board with its own cards, the description and enhancement under each title, and small rings beside the avatar for blocked, missing fields, labels, project, checklist, time in step, days since the last comment, and points">
 

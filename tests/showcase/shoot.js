@@ -28,7 +28,7 @@ const LABELS = { urgent: ["Urgent", "rgb(39, 142, 252)", "rgb(31, 113, 201)"], o
 const story = (o) => ({ sprint: "S1", theme: "T1", product: "P1", project: "", enhancement: "E1", ...o });
 
 // The look of a live board and ServiceNow's own typeface
-const { BOARD_CSS, FONTS, icon } = require("../lib/look");
+const { BOARD_CSS, FONTS, LATO, icon } = require("../lib/look");
 // The story form as a live one: two columns of fields, Lato, search buttons on reference fields.
 // Copy Story is among the related links, below the form's fields and tabs (you scroll to it).
 const FORM_CSS = `

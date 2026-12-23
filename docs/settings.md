@@ -11,17 +11,13 @@ Click **⚙** at the bottom right of the board. Hover **ⓘ** beside an option f
 | Tab | Setting | Default |
 | --- | --- | --- |
 | **Cards** | Card style: Original (the board's own cards), Quiet, or Metric rail | Metric rail on first load; anyone with saved settings keeps their style (Original if they never chose one) |
-| | Original, **Pick what to add**: Points, Last comment, Time in step, Labels, Project, Missing fields and Blocked (off, text or circle), Checklist (off or circle), Enhancement and Description (off or text) | all off; anyone already using that style before 3.77.0 keeps what they had |
-| | Points | on |
+| | **Pick what to add**, for each style: Points, Last comment, Time in step, Checklist, Labels, Blocked and Missing fields (off, text, circle or rail), Project (also as an icon), Enhancement and Description (off or text). Checklist off: nothing is read from checklists for the cards. **Reset** puts a style's choices back | the style's own; what you had switched off before 3.89.0 stays off |
+| | Missing fields, as chips: Enhancement (E), Theme (T), Product (P). Click a chip to switch it off, **+ Field** to add your own (field name, letter, label), **×** to remove it | E, T, P |
 | | Story size bar | on |
-| | Enhancement line | on |
-| | Project (a folder after the title in Quiet) | on |
-| | Checklists (the checklist bar, its drawer and the add-checklist icon; off for teams that don't use checklists, and nothing is read from checklists then) | on |
 | | ⇥ Copy to next sprint (while Sprint planning is on) | on |
 | | Wrap long titles (the whole title, on as many lines as it needs) | off |
-| | Wrap the note (the latest work note on up to three lines; Quiet and Metric rail) | off |
-| | Highlight overdue ages (the note's age and the time in step turn amber when overdue; off keeps them grey; Quiet and Metric rail) | on |
-| | Flag when empty, with the fields as chips: Enhancement (E), Theme (T), Product (P). Click a chip to switch it off, **+ Field** to add your own (field name, letter, label), **×** to remove it | on; E, T, P |
+| | Wrap the note (the latest work note on up to three lines) | off |
+| | Highlight overdue ages (the note's age and the time in step turn amber when overdue; off keeps them grey) | on |
 | **Totals** | Column and swimlane totals | on |
 | | Sprint total by the title | on |
 | | Capacity rings on people | on |

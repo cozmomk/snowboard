@@ -13,6 +13,7 @@
 // @updateURL    https://raw.githubusercontent.com/cozmomk/snowboard/main/snowboard.user.js
 // @downloadURL  https://raw.githubusercontent.com/cozmomk/snowboard/main/snowboard.user.js
 // @homepageURL  https://github.com/cozmomk/snowboard
+// @license      MIT
 // ==/UserScript==
 // Generated from content.js: edit content.js, then rebuild this file (see README).
 

@@ -223,4 +223,4 @@ The rollover (copy, close the copy, move the original) could become a **button i
 - Your own form rules, data policies and access rules
 - Tampermonkey itself
 
-**One thing to settle before others copy it:** the repository has no licence, so it doesn't say what others may do with the code. Adding a licence file fixes that.
+**Licence:** [MIT](LICENSE). Anyone may use, change and share the code if they keep the notice. It comes with no warranty.

@@ -128,6 +128,7 @@ module.exports = async (check) => {
     check("switched off in ⚙: nothing is added", await seen(".sn-ag-table"));
     check("no page errors", h.log.errors.length === 0, h.log.errors);
   } finally { await h.close(); }
+  await pages(check);
   await dragging(check);
   await columns(check);
 };
@@ -393,5 +394,45 @@ async function columns(check) {
     await p.evaluate(() => { const s = JSON.parse(localStorage.getItem("sn_spm_settings")); localStorage.setItem("sn_spm_settings", JSON.stringify({ ...s, spPeople: false })); });
     await h.until(() => p.evaluate(() => !document.querySelector("th[aria-sort], .spm-by-switch")), 4000, "the headings");
     check("switched off in ⚙: the headings are ServiceNow's again; no page errors", h.log.errors.length === 0, h.log.errors);
+  } finally { await h.close(); }
+}
+
+// More stories than one page of ServiceNow's list: a search counts all it found, on whichever page they are
+async function pages(check) {
+  const h = await start({ settings: { spBy: "person" } });
+  try {
+    const p = h.page, asked = [], f = (value, display_value = value) => ({ value, display_value });
+    const all = Array.from({ length: 260 }, (_, i) => story(100 + i, A, i % 2 ? "Alex Rivera" : "Jordan Lee", "Ready", "1", i < 150 ? "Report" : "Other"));
+    await p.context().route(/agile_board\.do/, (r) => r.fulfill({ contentType: "text/html", body: HTML }));
+    let deny = false;
+    await p.context().route(/\/api\/now\/table\/rm_story\?.*sprint%3D/, (r) => {
+      const url = new URL(r.request().url()).searchParams, search = url.get("sysparm_query").includes("LIKEReport");
+      if (search) { asked.push(url.get("sysparm_fields")); if (deny) return r.fulfill({ status: 403, body: "{}" }); }
+      return r.fulfill({ contentType: "application/json", body: JSON.stringify({ result: all.filter((s) => !search || s.title === "Report").map((s) => ({ sys_id: f(s.id), number: f(s.num), short_description: f(s.title),
+        state: f("1", s.state), assigned_to: f(`id ${s.who}`, s.who), story_points: f(s.points), sprint: f(s.sprint) })) }) });
+    });
+    await p.goto(new URL("/$agile_board.do", p.url()).href);
+    const list = (search, from) => p.evaluate(([ids, q, total]) => {
+      const body = document.querySelector("tbody"), s = { query: q, pagination: { totalItems: total }, items: [], displayColumns: [] };
+      window.angular = { element: (e) => ({ isolateScope: () => (e.contains(body) ? s : undefined), scope: () => ({}) }) };
+      body.innerHTML = ids.map((id) => `<tr id="sn_ag_id_${id}"><td>${id}</td></tr>`).join("");
+    }, [all.filter((s) => !search || s.title === "Report").slice(from, from + 100).map((s) => s.id), `^ORDERBYglobal_rank^sprint=${A}${search ? "^short_descriptionLIKEReport" : ""}`, search ? 150 : 260]);
+    const totals = () => p.evaluate(() => [...document.querySelectorAll(".spm-by-sum b")].map((n) => n.textContent).join());
+    const is = async (want, what) => { await h.until(async () => (await totals()) === want, 4000, what).catch(() => {}); return (await totals()) === want; };
+    await list(false, 0);
+    await p.waitForSelector(".spm-by-switch"); await p.click(".panel >> nth=0 >> .toggle-icon"); await p.waitForSelector(".spm-by-who");
+    check("a sprint of several pages counts in full, without asking twice", await is("130,130", "all") && !asked.length, [await totals(), asked]);
+    await list(false, 200);
+    await h.wait(900);
+    check("...also with the list on its last, shorter page", await is("130,130", "the last page"), await totals());
+    await list(true, 0);
+    check("a search that finds more than a page counts all it found, not the whole sprint", await is("75,75", "the search") && /Showing 150 of the sprint's 260 stories/.test(await p.textContent(".spm-by-note")), await totals());
+    await list(true, 100);
+    await h.wait(900);
+    check("...on its second page too", await is("75,75", "the second page"), await totals());
+    deny = true; await list(true, 1);
+    await h.until(() => p.evaluate(() => !document.querySelector(".spm-by")), 4000, "the list");
+    check("what it found can't be read: ServiceNow's list shows, not a wrong total", h.log.warnings.some((w) => /stays a list/.test(w)));
+    check("pages: no page errors", h.log.errors.length === 0, h.log.errors);
   } finally { await h.close(); }
 }

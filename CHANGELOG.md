@@ -6,6 +6,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.93.2 | By person: when ServiceNow's list has more than one page, a search counts every story it found, no longer the whole sprint or only the page on show |
 | 3.93.1 | By person: a move or new order saved only in part, changed by a ServiceNow rule, or whose answer got lost now says what really happened, with Undo; errors stay until closed; an assignee you can't read is never cleared. Story view: a checklist item being typed is kept when the column is drawn again |
 | 3.93.0 | By person: shows **the columns you chose in ServiceNow**, in your order, with ServiceNow's gear to change them, and **drag to reorder** a person's stories, with an Undo. **As a list** and the backlog can be sorted by clicking a column heading |
 | 3.92.0 | By person: **sort by column**. Click Number, Title, State or Points; it only changes the view. Also fixed: a story's title could disappear after you pointed at it, which moved its state and points into the wrong columns |

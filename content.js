@@ -219,6 +219,7 @@
   // Saved in this browser for this ServiceNow instance (localStorage), shared by all frames.
   const KEY_SETTINGS = "sn_spm_settings";
   // Grouped by where each one shows up; the ⚙ panel shows a heading per section, in this order
+  /** @type {{ section: string, key: string, label: string, def: any, hint?: string, type?: string, options?: string[][] }[]} */
   const SETTINGS = [
     { section: "cards", key: "cardStyle", type: "choice", label: "Card style", def: "none",
       hint: "Each one fills in the choices below, and you can change any of them",
@@ -240,6 +241,7 @@
     { section: "form", key: "condensed", label: "Condensed story form", hint: "Main fields only (Show all fields still works)", def: true }
   ];
   // The planning queue's fields: [field, label, shown side by side ("each") or once for both, on by default]
+  /** @type {[field: string, label: string, where: string, on?: boolean][]} */
   const PLAN_FIELDS = [["state", "State", "each", true], ["story_points", "Points", "each", true], ["sprint", "Sprint", "each", true],
     ["assigned_to", "Assigned to", "each"], ["enhancement", "Enhancement", "both"], ["epic", "Epic", "both"], ["project", "Project", "both"],
     ["theme", "Theme", "both"], ["product", "Product", "both"], ["release", "Release", "both"], ["description", "Description", "both"], ["acceptance_criteria", "Acceptance criteria", "both"]];
@@ -285,7 +287,7 @@
   let settingsCache = null, settingsAt = 0;
   const settings = () => {
     if (!settingsCache || Date.now() - settingsAt > 400) {
-      let saved = {}, stored = null;
+      let /** @type {Record<string, any>} */ saved = {}, stored = null;
       try { stored = localStorage.getItem(KEY_SETTINGS); saved = JSON.parse(stored) || {}; } catch {}
       // First load (nothing saved yet): Metric rail. Anyone with saved settings keeps what they had,
       // so an update never restyles an existing board.
@@ -1210,6 +1212,7 @@
     rollover: "⇥ Copy to next sprint", wrapTitle: "Wrap long titles", wrapNote: "Wrap the note", ageColors: "Highlight overdue ages", totals: "Column and swimlane totals",
     sprintTotal: "Sprint total by the title", spPeople: "By person switch", capacityRings: "Capacity rings on people",
     sideBySide: "Side-by-side copy and original", condensed: "Condensed story form" };
+  /** @type {{ id: string, title: string, groups: [title: string, keys: string[]][] }[]} */
   const TABS = [
     { id: "cards", title: "Cards", groups: [["Card style", ["cardStyle"]], ["Pick what to add", ["@picks"]], ["On every card", ["sizeBar", "rollover", "wrapTitle", "wrapNote", "ageColors"]]] },
     { id: "totals", title: "Totals", groups: [["On the board", ["totals", "sprintTotal", "capacityRings"]], ["On the Sprint Planning page", ["spPeople"]], ["Capacity", ["@capacity"]]] },
@@ -1965,7 +1968,7 @@
     // The bar's top edge, in the coordinates of the document that holds the popup
     const pw = pop.ownerDocument.defaultView;
     let limit = Math.min(d.getBoundingClientRect().top, shown ? corner.top : Infinity) - BAR_GAP;
-    for (let w = pw; w !== w.top && w.frameElement; w = w.parent) limit -= w.frameElement.getBoundingClientRect().top;
+    for (let /** @type {any} */ w = pw; w !== w.top && w.frameElement; w = w.parent) limit -= w.frameElement.getBoundingClientRect().top;
     const popTop = pop.getBoundingClientRect().top;
     if (pop.id === "sn-spm-solo-popup") {   // our own popup: its form fills what's left
       pop.style.maxHeight = `${Math.max(MIN_FORM, Math.floor(limit - popTop))}px`;
@@ -2281,7 +2284,7 @@
     const g = gf();
     let id = "", dbox = null;
     try { id = g.getValue("enhancement") || ""; dbox = g.getDisplayBox("enhancement"); } catch {}
-    let add = document.getElementById("sn-spm-enh-new");
+    let add = /** @type {HTMLButtonElement} */ (document.getElementById("sn-spm-enh-new"));
     if (!isOn() || id || !dbox || dbox.readOnly || dbox.disabled) { add?.remove(); return; }
     const anchor = dbox.closest(".input-group") || dbox;
     if (!add) {
@@ -3855,6 +3858,7 @@
   // "Classic form" (the header's STRY link) is one click away for anything else.
   // Every field on the story form (captured from the live "scrum" view), placed by what it's for;
   // short description, description and work notes are the card view's own
+  /** @type {[title: string, fields: string[][], opts?: { fold: boolean }][]} */
   const UV_GROUPS = [
     ["Status", [["state", "State", "choice"], ["story_points", "Story points", "number"], ["sprint", "Sprint", "ref"], ["release", "Release", "ref"],
       ["blocked", "Blocked", "bool"], ["blocked_reason", "Blocked reason", "line"]]],
@@ -4597,7 +4601,7 @@
     const key = [items.map((i) => `${i.id}:${i.done ? 1 : 0}${checkSaving.has(i.id) ? "s" : ""}:${i.name}`).join(","), checkLists[info.id] || "", inStory("check"), labels.map((l) => l.name).join(","),
       nativeLabels(modal).map((l) => `${l.name}${l.active ? 1 : 0}`).join(","),
       Array.isArray(att) ? att.map((a) => a.id).join(",") : att && (att.error || "loading"), native].join("|");
-    const at = box.contains(document.activeElement) && document.activeElement.tagName === "INPUT" ? document.activeElement : null;
+    const /** @type {any} */ at = box.contains(document.activeElement) && document.activeElement.tagName === "INPUT" ? document.activeElement : null;
     if (modal.dataset.spmAttaching === num && box.dataset.key) return;   // the labels panel is away meanwhile
     if (box.dataset.key === key || at && at.type !== "checkbox") return;   // never redraw under typing
     const ticked = at && at.dataset.item, draft = box.querySelector(".spm-uv-ckadd input:not(:disabled)")?.value;
@@ -5623,7 +5627,7 @@
   const inkOn = (color) => {
     const m = /(\d+)\D+(\d+)\D+(\d+)/.exec(String(color || ""));
     if (!m) return C.text;
-    const [r, g, b] = m.slice(1, 4).map((v) => { v = Number(v) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    const [r, g, b] = m.slice(1, 4).map((/** @type {any} */ v) => { v = Number(v) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
     return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? C.text : "#fff";
   };
   const shortNum = (num) => num.replace(/^\D+0*/, "") || "0";
@@ -5676,7 +5680,7 @@
     while (svg.childElementCount > segs.length + 1) svg.lastChild.remove();
     while (svg.childElementCount < segs.length + 1) {
       const c = document.createElementNS(NS_SVG, "circle");
-      for (const [k, v] of [["cx", 18], ["cy", 18], ["r", 16], ["pathLength", 100]]) c.setAttribute(k, v);
+      for (const [k, v] of /** @type {[string, any][]} */ ([["cx", 18], ["cy", 18], ["r", 16], ["pathLength", 100]])) c.setAttribute(k, v);
       svg.append(c);
     }
     svg.firstChild.style.strokeDasharray = dashed ? "3.25 3" : "none";
@@ -5715,7 +5719,7 @@
   };
   const barIcon = () => {
     const svg = folderIcon();
-    svg.firstChild.setAttribute("d", "M1 4H15V9H1Z");
+    /** @type {Element} */ (svg.firstChild).setAttribute("d", "M1 4H15V9H1Z");
     return svg;
   };
   const CX_MIDDLES = { project: folderIcon, blocked: barIcon };
@@ -6717,7 +6721,7 @@
       const name = nameEl.textContent.trim(), t = by[name.toLowerCase()] || { done: 0, doing: 0, todo: 0, n: 0 };
       const total = t.done + t.doing + t.todo;
       // the board's own name tooltips step aside while the ring's details show on hover
-      for (const [n, attr] of [[chip.querySelector(".vtb-filter-pill-wrapper"), "data-original-title"], [av, "title"]]) {
+      for (const [n, attr] of /** @type {[Element, string][]} */ ([[chip.querySelector(".vtb-filter-pill-wrapper"), "data-original-title"], [av, "title"]])) {
         const v = n && n.getAttribute(attr);
         if (v) { n.dataset.spmSavedTitle = v; n.dataset.spmSavedAttr = attr; n.setAttribute(attr, ""); }
       }
@@ -6831,7 +6835,7 @@
         : tc.why === "selected" ? ` (${tc.people} people × ${capacity()})` : " (one person)"), share > 100 ? `color:${C.red};font-weight:600` : share > 90 ? "color:#a15c00;font-weight:600" : "opacity:.75");
     box.replaceChildren(
       mk(document, "span", "", ""), bar, pct);
-    box.firstChild.append(big(String(stories.length)), muted(stories.length === 1 ? " story " : " stories "), big(String(pts)), muted(` ${unit(pts)}`));
+    /** @type {Element} */ (box.firstChild).append(big(String(stories.length)), muted(stories.length === 1 ? " story " : " stories "), big(String(pts)), muted(` ${unit(pts)}`));
     if (silent > 0) box.append(Object.assign(mk(document, "span", `· ${silent} in progress with no notes`, "color:#a15c00"), { className: "spm-sprint-silent" }));
     if (hidden > 0) box.append(muted(`(filtered: ${hidden} hidden)`));
     box.title = `${pts} ${unit(pts)} on ${stories.length} visible stor${stories.length === 1 ? "y" : "ies"}: ${Math.round(share)}% of ` +
@@ -7448,7 +7452,7 @@
     const a = card.getBoundingClientRect(), b = to.getBoundingClientRect(), from = getComputedStyle(card).transform;
     card.classList.remove("spm-lift"); card.classList.add("spm-fly");
     const move = card.animate([{ transform: from }, { transform: `translate(${b.left - slot.getBoundingClientRect().left}px,${b.top - a.top}px)` }], { duration: a.width ? 320 : 0, easing: "cubic-bezier(.3,.7,.2,1)", fill: "forwards" });
-    return new Promise((done) => {
+    return new Promise((/** @type {(done?: any) => void} */ done) => {
       const end = () => { clearTimeout(timer); document.removeEventListener("keydown", end, true); document.removeEventListener("pointerdown", end, true); move.finish(); done(); };
       const timer = setTimeout(end, 450);
       document.addEventListener("keydown", end, true); document.addEventListener("pointerdown", end, true);
@@ -7967,7 +7971,7 @@
     let covered = false;
     try { covered = !!board && ["sn-spm-plan", "sn-spm-new"].some((id) => board.win.document.getElementById(id)); } catch {}
     if (!covered) planCover(false);   // e.g. the board was left with the dialog open
-    let b = document.getElementById("sn-spm-plan-btn");
+    let b = /** @type {HTMLButtonElement} */ (document.getElementById("sn-spm-plan-btn"));
     if (!board || !isOn()) { b?.remove(); return; }
     if (b) return;
     b = mk(document, "button", "▶ Plan the sprint", `padding:8px 16px;border-radius:18px;border:0;color:#fff;background:${C.original};font:600 13px ${FONT};cursor:pointer;box-shadow:0 4px 14px rgba(3,45,66,.3)`);
@@ -8011,6 +8015,7 @@
   const bySorted = (rows, cols) => {
     const by = bySort(cols);
     if (!by) return rows;
+    // @ts-expect-error: true and false subtract as 1 and 0
     return rows.map((r) => ({ r, k: byKey(r.cells[by.name]) })).sort((a, b) => (a.k === "") - (b.k === "") ||   // blanks last, both ways
       by.dir * (typeof a.k === "number" && typeof b.k === "number" ? a.k - b.k : String(a.k).localeCompare(String(b.k), undefined, { numeric: true }))).map((x) => x.r);
   };
@@ -8058,6 +8063,7 @@
       p.rows.push(r); p.points += Number(r.points) || 0;
       if (r.points === "") p.blank++;
     }
+    // @ts-expect-error: true and false subtract as 1 and 0
     return [...people.values()].sort((a, b) => !a.who - !b.who || b.points - a.points || a.name.localeCompare(b.name));
   };
   const byStoryLink = (r) => {
@@ -8090,7 +8096,7 @@
   };
   // The latest move's message, whichever is answered first; what went wrong with another story stays until it's closed
   let byLast = "";   // the story moved last
-  const byToast = (text, { undo, bad, num = "" } = {}) => {
+  const byToast = (text, { undo, bad, num = "" } = /** @type {{ undo?: () => void, bad?: boolean, num?: string }} */ ({})) => {
     let stack = document.getElementById("sn-spm-by-toasts");
     if (!text) { stack?.remove(); return; }
     if (!stack) { stack = mk(document, "div"); stack.id = "sn-spm-by-toasts"; stack.className = "spm-ui"; document.body.append(stack); }
@@ -8227,7 +8233,7 @@
   const byDragEnd = () => { if (!byDrag) return; byDrag.line.classList.remove("spm-by-held"); byDrag = null; byMark(null); byPerson(); };
   const byDragging = () => {
     // Before the page's own handlers, which can keep these to themselves
-    for (const ev of ["dragenter", "dragover"]) document.addEventListener(ev, (e) => { if (!byDrag) return; const place = byPlace(e); byMark(place?.el || null, place?.mark); if (place) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }, true);
+    for (const ev of ["dragenter", "dragover"]) document.addEventListener(ev, (/** @type {DragEvent} */ e) => { if (!byDrag) return; const place = byPlace(e); byMark(place?.el || null, place?.mark); if (place) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }, true);
     document.addEventListener("drop", (e) => {
       const place = byPlace(e);
       if (!place || !e.isTrusted) return;
@@ -8504,7 +8510,7 @@
       const letGo = () => { if (boardHeld) { boardHeld = false; boardChanged(); } };
       addEventListener("mousedown", (e) => { if (e.button === 0) boardHeld = true; }, true);
       addEventListener("mouseup", letGo, true); addEventListener("blur", letGo);
-      for (const ev of ["mousemove", "dragend"]) addEventListener(ev, (e) => { if (ev === "dragend" || !(e.buttons & 1)) letGo(); }, true);
+      for (const ev of ["mousemove", "dragend"]) addEventListener(ev, (/** @type {MouseEvent} */ e) => { if (ev === "dragend" || !(e.buttons & 1)) letGo(); }, true);
     }
     if (boardHeld) return;
     const sig = [localStorage.getItem(KEY_SETTINGS), localStorage.getItem(KEY_DISMISS), isOn(), innerWidth, innerHeight].join("|");

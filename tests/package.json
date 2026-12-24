@@ -3,13 +3,15 @@
   "private": true,
   "description": "Browser tests for SNOWboard against a ServiceNow mock",
   "scripts": {
-    "test": "node run.js"
+    "test": "npm run types && node run.js",
+    "types": "tsc"
   },
   "devDependencies": {
     "@fontsource/lato": "^5.3.1",
     "@fontsource/source-sans-pro": "^5.3.1",
     "jquery": "^3.8.0",
     "jquery-ui-dist": "^1.13.3",
-    "playwright": "^1.63.0"
+    "playwright": "^1.63.0",
+    "typescript": "^7.1.2"
   }
 }

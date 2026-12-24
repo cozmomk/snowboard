@@ -212,3 +212,5 @@ Updates arrive by themselves, usually within a day.
 - [Version history](CHANGELOG.md)
 
 SNOWboard was called **Sprint Plan Mode** until December 2026.
+
+**License:** [MIT](LICENSE). You may use, change and share it, and it comes with no warranty.

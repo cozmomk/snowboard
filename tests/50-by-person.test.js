@@ -10,6 +10,7 @@ const seed = () => [
   story(12, A, "Jordan Lee", "Ready", "20"), story(13, A, "Jordan Lee", "Draft", ""), story(14, A, "", "Draft", "3"),
   story(15, A, "Sam Patel", "Cancelled", "40"), story(16, A, "Casey Brooks", "Ready", "0"), story(20, B, "Sam Patel", "Ready", "8")
 ];
+const STATES = { Draft: "-6", Ready: "1", "Work in progress": "2", Complete: "3", Cancelled: "4" };
 const HTML = `<!doctype html><body style="margin:0;font:14px Lato,Arial"><script>
   window.opened = [];
   function toggle(b) { b.closest(".panel").querySelector(".panel-collapse").classList.toggle("in"); }
@@ -32,7 +33,7 @@ module.exports = async (check) => {
       reads.push(id);
       if (deny) return r.fulfill({ status: 403, body: "{}" });
       return r.fulfill({ contentType: "application/json", body: JSON.stringify({ result: stories.filter((s) => s.sprint === id).map((s) => ({ sys_id: f(s.id), number: f(s.num), short_description: f(s.title),
-        state: f("1", s.state), assigned_to: f(s.who && `id ${s.who}`, s.who), story_points: f(s.points), sprint: f(s.sprint) })) }) });
+        state: f(STATES[s.state], s.state), assigned_to: f(s.who && `id ${s.who}`, s.who), story_points: f(s.points), sprint: f(s.sprint) })) }) });
     });
     const list = (match = () => true) => p.evaluate((all) => document.querySelectorAll("tbody").forEach((t) => {
       t.innerHTML = all.filter((s) => s.sprint === t.id).map((s) => `<tr id="sn_ag_id_${s.id}"><td><a href="/rm_story.do?sys_id=${s.id}" onclick="editRecord(event)">${s.num}</a></td><td>${s.points}</td></tr>`).join("");
@@ -68,7 +69,7 @@ module.exports = async (check) => {
     await p.click(".spm-by-who");
     check("one person can still be closed", (await nums()) === "12,13,16,14", await nums());
     await p.click(".spm-by-all");
-    check("Close all: no stories, and no column headings", (await nums()) === "" && !(await seen(".spm-by-head")));
+    check("Close all: no stories, the column headings stay", (await nums()) === "" && await seen(".spm-by-head"));
 
     await p.click(".spm-by-all");
     const sort = (n) => p.click(`.spm-by-head button >> nth=${n}`);
@@ -77,7 +78,7 @@ module.exports = async (check) => {
     const up = await nums();
     check("sorted by points within each person, highest first, then lowest; without points stays last", down === "10,11,12,13,16,14" && up === "11,10,12,13,16,14", [down, up]);
     await sort(3); await sort(2);
-    check("sorted by state", (await nums()) === "11,10,13,12,16,14", await nums());
+    check("sorted by state, in ServiceNow's order of states", (await nums()) === "10,11,13,12,16,14", await nums());
     await sort(2);
     check("the sort is saved, keeps the focus and says which way", await p.evaluate(() => JSON.parse(localStorage.getItem("sn_spm_settings")).spBySort === "state:-1" && document.activeElement.getAttribute("aria-label") === "Sort by state, now descending"));
     await sort(2);
@@ -128,6 +129,7 @@ module.exports = async (check) => {
     check("no page errors", h.log.errors.length === 0, h.log.errors);
   } finally { await h.close(); }
   await dragging(check);
+  await columns(check);
 };
 
 // Dragging a story saves its person, its sprint or both; Undo puts it back
@@ -137,7 +139,7 @@ async function dragging(check) {
     const p = h.page, stories = seed(), saves = [];
     let refuse = false, slow = 0;
     const f = (value, display_value = value) => ({ value, display_value }), names = (id) => (id || "").replace("id ", "");
-    const rec = (s) => ({ sys_id: f(s.id), number: f(s.num), short_description: f(s.title), state: f("1", s.state), assigned_to: f(s.who && `id ${s.who}`, s.who), story_points: f(s.points), sprint: f(s.sprint) });
+    const rec = (s) => ({ sys_id: f(s.id), number: f(s.num), short_description: f(s.title), state: f(STATES[s.state], s.state), assigned_to: f(s.who && `id ${s.who}`, s.who), story_points: f(s.points), sprint: f(s.sprint) });
     const flat = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.value]));
     const send = (r, result, status = 200) => r.fulfill({ status, contentType: "application/json", body: JSON.stringify({ result }) });
     await p.context().route(/agile_board\.do/, (r) => r.fulfill({ contentType: "text/html", body: HTML }));
@@ -215,5 +217,132 @@ async function dragging(check) {
     check("it shows in its new place while it's being saved", /Alex Rivera 70/.test(await totals(0)) && (await line("STRY0090012").getAttribute("draggable")) === "false", await totals(0));
     await drop; await said(/assigned to Alex/);
     check("dragging: no page errors", h.log.errors.length === 0, h.log.errors);
+  } finally { await h.close(); }
+}
+
+
+// Each person's own list columns, reordering one person's stories, and sorting ServiceNow's own lists
+async function columns(check) {
+  const h = await start({ settings: { spBy: "person", spBySort: "points:-1" } });   // the sort as 3.92 saved it
+  try {
+    const p = h.page, moves = [], reads = [];
+    let stories = [["Work in progress", "5", "3"], ["Draft", "8", "1"], ["Ready", "2", "2"], ["Ready", "1", "4"]].map(([state, points, priority], i) => ({ ...story(30 + i, A, i === 1 ? "Jordan Lee" : "Alex Rivera", state, points), priority }));
+    stories.push({ ...story(40, B, "Sam Patel", "Ready", "8"), priority: "2" });
+    let refuse = false;
+    const f = (value, display_value = value) => ({ value, display_value });
+    const rec = (s) => ({ sys_id: f(s.id), number: f(s.num), short_description: f(s.title), state: f(STATES[s.state], s.state), assigned_to: f(`id ${s.who}`, s.who), story_points: f(s.points), sprint: f(s.sprint),
+      original_task: f(s.id, s.num), "original_task.short_description": f(s.title), priority: f(s.priority, `${s.priority} - Level`), work_notes: f("", `notes on ${s.num}`), global_rank: f(String(stories.indexOf(s))) });
+    await p.context().route(/agile_board\.do/, (r) => r.fulfill({ contentType: "text/html", body: HTML }));
+    await p.context().route(/\/api\/now\/table\/rm_story\?.*sprint%3D/, (r) => {
+      const url = new URL(r.request().url()).searchParams; reads.push(url.get("sysparm_fields"));
+      const id = /sprint=(\w+)/.exec(url.get("sysparm_query"))[1];
+      return r.fulfill({ contentType: "application/json", body: JSON.stringify({ result: stories.filter((s) => s.sprint === id).map(rec) }) });
+    });
+    await p.context().route(/\/api\/now\/table\/rm_story\/\w+/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ result: { sprint: stories.find((x) => r.request().url().includes(x.id)).sprint } }) }));
+    await p.context().route(/\/api\/now\/rm_story\/move/, (r) => {
+      const b = r.request().postDataJSON(); moves.push(b);
+      if (refuse) return r.fulfill({ status: 403, body: "{}" });
+      const s = stories.find((x) => x.id === b.sysparm_sys_ids), rest = stories.filter((x) => x !== s);
+      const at = b.sysparm_move_before_story ? rest.findIndex((x) => x.id === b.sysparm_move_before_story) : rest.findIndex((x) => x.id === b.sysparm_move_after_story) + 1;
+      stories = [...rest.slice(0, at), s, ...rest.slice(at)];
+      return r.fulfill({ contentType: "application/json", body: JSON.stringify({ result: JSON.stringify([{ valid: true, sysId: s.id, global_rank: 1 }]) }) });
+    });
+    await p.exposeFunction("mockItems", (id, query) => {
+      const list = stories.filter((s) => s.sprint === id).map(rec), by = /ORDERBY(DESC)?([\w.]+)/.exec(query);
+      return list.sort((a, b) => (by[1] ? -1 : 1) * a[by[2]].value.localeCompare(b[by[2]].value, undefined, { numeric: true }));
+    });
+    await p.goto(new URL("/$agile_board.do", p.url()).href);
+    await p.evaluate(async () => {
+      const col = (name, label, width) => ({ name, label, width });
+      window.cols = [col("priority", "Priority", 2), col("original_task", "Number", 3), col("original_task.short_description", "Short description", 8), col("story_points", "Points", 1), col("work_notes", "Work notes", 2)];
+      window.queries = []; window.drops = []; window.cogs = 0;
+      const scopes = new Map();
+      for (const t of document.querySelectorAll(".sn-ag-table")) {
+        const body = t.querySelector("tbody"); if (!body) continue;
+        const head = document.createElement("thead"); t.querySelector("table").prepend(head);
+        const s = {
+          displayColumns: window.cols, items: [], query: `^ORDERBYglobal_rank^sprint=${body.id}`, pagination: { totalItems: 2 }, $evalAsync: (fn) => fn(), $apply: (fn) => { fn(); s.draw(); },
+          draw() {
+            head.innerHTML = `<tr><th><i ng-click="handleColumnConfiguration()" onclick="window.cogs++">c</i></th>${s.displayColumns.map((c) => `<th>${c.label}</th>`).join("")}</tr>`;
+            [...head.querySelectorAll("th")].slice(1).forEach((th, i) => scopes.set(th, { column: s.displayColumns[i] }));
+            body.innerHTML = s.items.map((x) => `<tr id="sn_ag_id_${x.sys_id.value}"><td><a href="/rm_story.do?sys_id=1">${x.number.value}</a></td><td>${x.story_points.value}</td></tr>`).join("");
+          },
+          async getTableData() { window.queries.push(s.query); s.items = await window.mockItems(body.id, s.query); s.draw(); },
+          sameListDrop() { window.drops.push("same"); }, onBulkMove(m) { window.drops.push(m.$data.prevTableId === m.$data.currentTableId ? "bulk same" : "bulk other"); }
+        };
+        scopes.set(t, s);
+        await s.getTableData();
+      }
+      window.scopeOf = (id) => scopes.get(document.getElementById(id).closest(".sn-ag-table"));
+      window.angular = { element: (e) => ({ isolateScope: () => scopes.get(e), scope: () => scopes.get(e) || { hdr: { getStoryPoints() {} } } }) };
+    });
+    await p.waitForSelector(".spm-by-switch");
+    await p.click(".panel >> nth=0 >> .toggle-icon"); await p.waitForSelector(".spm-by-who"); await p.click(".spm-by-all");
+    const head = () => p.evaluate(() => [...document.querySelectorAll(".spm-by-head")[0].children].map((c) => c.textContent).join("|"));
+    const nums = () => p.evaluate(() => [...document.querySelectorAll(".spm-by-story a")].map((a) => a.textContent.slice(-2)).join());
+    const toast = () => p.evaluate(() => [...document.querySelectorAll("[id^='sn-spm-by-toast'] span")].map((x) => x.textContent).join() || "");
+    const said = (re) => h.until(async () => re.test(await toast()), 4000, `${re}`).catch(async (e) => { throw new Error(`${e.message}: ${await toast()}`); });
+    const line = (num) => p.locator(".spm-by-story", { hasText: num }), sort = (name) => p.locator(".spm-by-head button", { hasText: name }).first().click();
+
+    check("the columns are the ones set up in ServiceNow's list, in that order", (await head()) === "⚙|Priority|Number|Short description|Points ▼|Work notes", await head());
+    check("...with their values", (await line("STRY0090030").evaluate((l) => [...l.children].map((c) => c.textContent).join("|"))) === "≡|3 - Level|STRY0090030|Story 30|5|notes on STRY0090030");
+    check("a sort saved by 3.92 still counts", (await nums()) === "31,30,32,33" || (await nums()) === "30,32,33,31", await nums());
+    await sort("Priority");
+    check("sorted by one of those columns", (await nums()) === "31,32,30,33" || (await nums()) === "32,30,33,31", await nums());
+    await p.click(".spm-by-head button >> nth=0");
+    check("⚙ above the stories opens ServiceNow's own column settings", (await p.evaluate(() => window.cogs)) === 1);
+    await line("STRY0090033").dragTo(line("STRY0090032"));
+    await said(/sorted by Priority/);
+    check("sorted: a drop beside another story says why the order stays", !moves.length);
+
+    await p.evaluate(() => { const s = window.scopeOf("a".repeat(32)); s.displayColumns = [window.cols[1], { name: "state", label: "State", width: 2 }]; s.draw(); });
+    await h.until(async () => (await head()) === "⚙|Number|State", 4000, "the new columns");
+    check("columns changed in ServiceNow show at once; a sort by one that's gone rests", (await nums()) === "30,32,33,31" && /state/.test(reads[reads.length - 1]) && !/priority/.test(reads[reads.length - 1]), [await nums(), reads[reads.length - 1]]);
+
+    await line("STRY0090033").dragTo(line("STRY0090030"), { targetPosition: { x: 300, y: 4 } });
+    await said(/right above STRY0090030/);
+    const id = (n) => String(n).padStart(32, "0");
+    check("dropped above another of the person's stories: right above it in the sprint", JSON.stringify(moves[0]) === JSON.stringify({ sysparm_sys_ids: id(33), sysparm_old_sprint_id: A, sysparm_new_sprint_id: A, sysparm_move_after_story: null, sysparm_move_before_story: id(30) }) && (await nums()) === "33,30,32,31", [moves[0], await nums()]);
+    await p.locator("[id^='sn-spm-by-toast'] >> text=Undo").first().click();
+    await said(/back where it was/);
+    check("Undo puts the order back", moves[1].sysparm_move_after_story === id(32) && stories.map((s) => s.num.slice(-2)).join() === "30,31,32,33,40" && (await nums()) === "30,32,33,31", [moves[1], await nums()]);
+    await line("STRY0090033").dragTo(line("STRY0090030"), { targetPosition: { x: 300, y: 28 } });
+    await said(/right below STRY0090030/);
+    check("dropped below: other people's stories keep their places", stories.map((s) => s.num.slice(-2)).join() === "30,33,31,32,40", stories.map((s) => s.num.slice(-2)));
+    const n = moves.length;
+    await line("STRY0090033").dragTo(line("STRY0090030"), { targetPosition: { x: 300, y: 28 } });
+    await h.wait(300);
+    check("dropped where it already is: nothing is saved", moves.length === n);
+    refuse = true;
+    await line("STRY0090032").dragTo(line("STRY0090030"), { targetPosition: { x: 300, y: 4 } });
+    await said(/wasn't moved: HTTP 403/);
+    await h.until(async () => (await nums()) === "30,33,32,31", 4000, "the old order");
+    check("a refused order goes back, and says so", true);
+
+    await p.click("[data-mode=list]");
+    const rows = (sprint) => p.evaluate((x) => [...document.getElementById(x).rows].map((r) => r.textContent.slice(9, 11)).join(), sprint);
+    const th = (name) => p.locator(".panel >> nth=0 >> .sn-ag-table th", { hasText: name });
+    await p.waitForSelector(".panel >> nth=0 >> th[aria-sort]");
+    await th("State").click();
+    await h.until(async () => (await rows(A)) === "31,33,32,30" || (await rows(A)) === "31,32,33,30", 4000, "the sorted list");
+    await h.until(async () => (await th("State").getAttribute("aria-sort")) === "ascending", 4000, "the arrow");   // the mock draws new headings
+    check("As a list: a click on a heading has the server sort that list only", (await th("State").getAttribute("aria-sort")) === "ascending" && /^\^ORDERBYstate\^ORDERBYglobal_rank\^sprint=/.test(await p.evaluate(() => window.queries[window.queries.length - 1])));
+    check("...and leaves the list's own query alone", (await p.evaluate((x) => window.scopeOf(x).query, A)) === `^ORDERBYglobal_rank^sprint=${A}`);
+    await p.evaluate((x) => window.scopeOf(x).getTableData(), A);
+    await h.until(async () => (await rows(A)).startsWith("31"), 4000, "the sort again");
+    check("loaded again by the page: it's sorted again", true);
+    await p.evaluate((x) => { const s = window.scopeOf(x); s.sameListDrop({}); s.onBulkMove({ $data: { prevTableId: x, currentTableId: x } }); s.onBulkMove({ $data: { prevTableId: x, currentTableId: "other" } }); }, A);
+    check("sorted: a drop inside the list isn't saved, one into another list is", (await p.evaluate(() => window.drops.join())) === "bulk other" && /sorted by State/.test(await toast()), await toast());
+    await p.click(".panel >> nth=1 >> .toggle-icon");
+    await h.wait(700);
+    const box = await p.locator(".panel >> nth=1 >> tbody tr").boundingBox();
+    await p.mouse.move(box.x + 20, box.y + 5); await p.mouse.down(); await p.mouse.move(box.x + 30, box.y + 9); await p.mouse.up();
+    check("a drag that begins in another list puts this one back in order first", (await rows(A)) === "30,33,31,32" && (await th("State").getAttribute("aria-sort")) === "none", await rows(A));
+    await th("Number").focus(); await p.keyboard.press("Enter"); await h.wait(300); await th("Number").click(); await h.wait(300);
+    const desc = await th("Number").getAttribute("aria-sort"); await th("Number").click(); await h.wait(300);
+    check("by keyboard too; a third time is ServiceNow's order", desc === "descending" && (await rows(A)) === "30,33,31,32" && (await th("Number").getAttribute("aria-sort")) === "none", [desc, await rows(A)]);
+    await p.evaluate(() => { const s = JSON.parse(localStorage.getItem("sn_spm_settings")); localStorage.setItem("sn_spm_settings", JSON.stringify({ ...s, spPeople: false })); });
+    await h.until(() => p.evaluate(() => !document.querySelector("th[aria-sort], .spm-by-switch")), 4000, "the headings");
+    check("switched off in ⚙: the headings are ServiceNow's again; no page errors", h.log.errors.length === 0, h.log.errors);
   } finally { await h.close(); }
 }

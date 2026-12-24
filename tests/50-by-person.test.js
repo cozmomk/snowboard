@@ -135,7 +135,7 @@ async function dragging(check) {
   const h = await start({ settings: { spBy: "person" } });
   try {
     const p = h.page, stories = seed(), saves = [];
-    let refuse = false, slow = 0;
+    let refuse = false, slow = 0, keepWho = false, lose = false;
     const f = (value, display_value = value) => ({ value, display_value }), names = (id) => (id || "").replace("id ", "");
     const rec = (s) => ({ sys_id: f(s.id), number: f(s.num), short_description: f(s.title), state: f("1", s.state), assigned_to: f(s.who && `id ${s.who}`, s.who), story_points: f(s.points), sprint: f(s.sprint) });
     const flat = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.value]));
@@ -153,7 +153,8 @@ async function dragging(check) {
       if (slow) await h.wait(slow);
       if (refuse) return send(r, null, 403);
       if ("sprint" in body) s.sprint = body.sprint;
-      if ("assigned_to" in body) s.who = names(body.assigned_to);
+      if ("assigned_to" in body && !keepWho) s.who = names(body.assigned_to);
+      if (lose) return r.abort("connectionreset");
       return send(r, flat(rec(s)));
     });
     await p.exposeFunction("mockRows", (id) => stories.filter((s) => s.sprint === id).map((s) => `<tr id="sn_ag_id_${s.id}"><td><a href="/rm_story.do?sys_id=${s.id}">${s.num}</a></td><td>${s.points} ${s.who}</td></tr>`).join(""));
@@ -214,6 +215,20 @@ async function dragging(check) {
     await said(/Moving/);
     check("it shows in its new place while it's being saved", /Alex Rivera 70/.test(await totals(0)) && (await line("STRY0090012").getAttribute("draggable")) === "false", await totals(0));
     await drop; await said(/assigned to Alex/);
+
+    slow = 0; keepWho = true;   // ServiceNow saves the sprint, and a rule keeps the assignee
+    await line("STRY0090010").dragTo(group(1, "Sam Patel"));
+    await said(/0090010 was/);
+    check("saved in part: it says what was saved and what wasn't, and shows it there", /was moved to EX 2, but not assigned to Sam Patel/.test(await toast()) && /Alex Rivera 86.5/.test(await totals(1)), [await toast(), await totals(1)]);
+    keepWho = false; lose = true;   // the save goes through, and its answer is lost
+    await line("STRY0090012").dragTo(group(0, "Unassigned").or(p.locator(".panel-heading").nth(1)).first());
+    await h.until(() => p.evaluate(() => /0090012 (moved|assigned|unassigned)/.test(document.querySelector("#sn-spm-by-toasts").textContent)), 4000, "the second move");
+    check("a lost answer: the story is looked up, and it counts as moved", await p.isVisible("#sn-spm-by-toast >> text=Undo") && !/wasn't/.test(await toast()), await toast());
+    lose = false;
+    check("another story's problem stays on show meanwhile", await p.evaluate(() => [...document.querySelectorAll(".spm-by-toast.spm-bad")].map((n) => n.textContent).join().includes("STRY0090010")));
+    await p.click(".spm-by-toast.spm-bad >> text=Undo");
+    await said(/0090010 is back/);
+    check("Undo of a move saved in part puts back only that part", JSON.stringify(saves.at(-1)) === JSON.stringify({ num: "STRY0090010", sprint: A }) && !(await p.isVisible(".spm-by-toast.spm-bad")), saves.at(-1));
     check("dragging: no page errors", h.log.errors.length === 0, h.log.errors);
   } finally { await h.close(); }
 }

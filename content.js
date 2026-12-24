@@ -428,10 +428,11 @@
       .spm-by-held,.spm-by-saving{opacity:.45}
       .spm-by-group.spm-by-drop{box-shadow:inset 0 0 0 2px ${SP.link}}.spm-by-group.spm-by-drop > *{background:color-mix(in srgb,${SP.link} 10%,${SP.bg})}
       .panel.spm-by-drop > *{box-shadow:0 0 0 2px ${SP.link}}
-      #sn-spm-by-toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:2147483600;display:flex;align-items:center;gap:16px;max-width:min(640px,90vw);
+      #sn-spm-by-toasts{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:2147483600;display:flex;flex-direction:column;align-items:center;gap:8px;width:max-content;max-width:min(640px,90vw)}
+      .spm-by-toast{display:flex;align-items:center;gap:16px;
         padding:8px 12px;border-radius:4px;background:${C.navy};color:#fff;font-size:14px;box-shadow:0 4px 14px rgba(3,45,66,.3)}
-      #sn-spm-by-toast.spm-bad{background:${C.red}}
-      #sn-spm-by-toast button{border:0;background:none;padding:4px;color:#fff;font:inherit;font-weight:600;cursor:pointer}#sn-spm-by-toast button:hover{text-decoration:underline}
+      #sn-spm-by-toasts .spm-bad{background:${C.red}}
+      #sn-spm-by-toasts button{border:0;background:none;padding:4px;color:#fff;font:inherit;font-weight:600;cursor:pointer}#sn-spm-by-toasts button:hover{text-decoration:underline}
       .spm-by-story a{color:${SP.link}}
       .spm-by-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .spm-by-pts,.spm-by-none{justify-self:start;min-width:26px;text-align:center;border-radius:10px;padding:0 8px;font-size:13px;font-weight:700;line-height:18px;background:${SP.link};color:#fff}
@@ -8048,16 +8049,19 @@
       head.getStoryPoints();
     } catch (err) { noteOnce("by-reload", `ServiceNow's own list couldn't be loaded again after a story was moved (${err.message}). The move is saved; reload the page to see it there`); }
   };
-  const byToast = (text, { undo, bad } = {}) => {
-    document.getElementById("sn-spm-by-toast")?.remove();
-    if (!text) return;
-    const box = mk(document, "div"), say = mk(document, "span", text); box.id = "sn-spm-by-toast"; box.className = "spm-ui" + (bad ? " spm-bad" : "");
+  // One message at a time, except that what went wrong with another story stays until it's closed
+  const byToast = (text, { undo, bad, num } = {}) => {
+    let stack = document.getElementById("sn-spm-by-toasts");
+    if (!text) { stack?.remove(); return; }
+    if (!stack) { stack = mk(document, "div"); stack.id = "sn-spm-by-toasts"; stack.className = "spm-ui"; document.body.append(stack); }
+    for (const old of [...stack.children]) { if (old.classList.contains("spm-bad") && old.dataset.num !== num) old.removeAttribute("id"); else old.remove(); }
+    const box = mk(document, "div"), say = mk(document, "span", text); box.id = "sn-spm-by-toast"; box.className = "spm-by-toast" + (bad ? " spm-bad" : ""); box.dataset.num = num;
     box.setAttribute("role", bad ? "alert" : "status");
-    const x = mk(document, "button", "✕"); x.type = "button"; x.setAttribute("aria-label", "Close"); x.addEventListener("click", () => byToast());
+    const x = mk(document, "button", "✕"); x.type = "button"; x.setAttribute("aria-label", "Close"); x.addEventListener("click", () => box.remove());
     box.append(say);
     if (undo) { const u = mk(document, "button", "Undo"); u.type = "button"; u.addEventListener("click", undo); box.append(u); }
     box.append(x);
-    document.body.append(box);
+    stack.append(box);
   };
   const byPut = (r, to) => {   // in what's shown here
     for (const read of Object.values(byReads)) if (read.rows) read.rows = read.rows.filter((x) => x.id !== r.id);
@@ -8069,17 +8073,35 @@
     if (bySaving.has(r.id)) return;
     bySaving.add(r.id);
     byPut(r, to);
-    byToast(`${undoing ? "Undoing the move of" : "Moving"} ${r.num}…`);
+    byToast(`${undoing ? "Undoing the move of" : "Moving"} ${r.num}…`, { num: r.num });
     byPerson();
-    const what = [to.sprint !== was.sprint ? `moved to ${to.sprintName}` : "", to.who !== was.who ? (to.who ? `assigned to ${to.name}` : "unassigned") : ""].filter(Boolean).join(" and ");
+    const what = (at) => [at.sprint !== was.sprint ? `moved to ${at.sprintName}` : "", at.who !== was.who ? (at.who ? `assigned to ${at.name}` : "unassigned") : ""].filter(Boolean).join(" and ");
+    const read = () => api(`/api/now/table/${CFG.table}/${r.id}?sysparm_fields=${CFG.sprintField},assigned_to&sysparm_exclude_reference_link=true`, true)
+      .then((at) => at && { sprint: uvVal(at[CFG.sprintField]), who: uvVal(at.assigned_to) });
+    const same = (a, b) => !!a && a.sprint === b.sprint && a.who === b.who;
+    const undoFrom = (at) => (undoing ? null : () => byMove({ ...r, who: at.who, name: at.name }, at, was, true));
+    const done = () => byToast(undoing ? `${r.num} is back where it was` : `${r.num} ${what(to)}`, { undo: undoFrom(to), num: r.num });
+    let sent = false;
     try {
-      const at = await api(`/api/now/table/${CFG.table}/${r.id}?sysparm_fields=${CFG.sprintField},assigned_to&sysparm_exclude_reference_link=true`, true);
-      if (!at || uvVal(at[CFG.sprintField]) !== was.sprint || uvVal(at.assigned_to) !== was.who) throw Object.assign(new Error("its sprint or assignee was changed by someone else meanwhile"), { other: true });
+      if (!same(await read(), was)) throw Object.assign(new Error("its sprint or assignee was changed by someone else meanwhile"), { other: true });
+      sent = true;
       await apiPatch(r.id, { ...(to.sprint !== was.sprint && { [CFG.sprintField]: to.sprint }), ...(to.who !== was.who && { assigned_to: to.who }) });
-      byToast(undoing ? `${r.num} is back where it was` : `${r.num} ${what}`, { undo: undoing ? null : () => byMove({ ...r, who: to.who, name: to.name }, to, was, true) });
+      done();
     } catch (err) {
-      byPut(r, was);
-      byToast(`${r.num} wasn't moved: ${err.message}${err.other ? ". The latest is loading" : ""}`, { bad: true });
+      // Once sent, a save can have gone through whole or in part all the same: a lost answer, or one field refused
+      const at = sent ? await read().catch(() => null) : null;
+      const part = at && [was, to].some((x) => x.sprint === at.sprint) && [was, to].some((x) => x.who === at.who) && !same(at, was) &&
+        { sprint: at.sprint, sprintName: (at.sprint === to.sprint ? to : was).sprintName, who: at.who, name: (at.who === to.who ? to : was).name };
+      if (same(at, to)) done();
+      else if (part) {
+        byPut(r, part);
+        const not = part.sprint !== to.sprint ? `moved to ${to.sprintName}` : to.who ? `assigned to ${to.name}` : "unassigned";
+        byToast(`${r.num} was ${what(part)}, but not ${not}: ${err.message}`, { bad: true, undo: undoFrom(part), num: r.num });
+      } else {
+        byPut(r, was);
+        byToast(sent && !at ? `Couldn't check whether ${r.num} was moved: ${err.message}. Reload the page to see where it is`
+          : `${r.num} wasn't moved: ${err.message}${err.other ? ". The latest is loading" : ""}`, { bad: true, num: r.num });
+      }
     }
     bySaving.delete(r.id);
     byMoves++;

@@ -137,7 +137,7 @@ async function dragging(check) {
   const h = await start({ settings: { spBy: "person" } });
   try {
     const p = h.page, stories = seed(), saves = [];
-    let refuse = false, slow = 0;
+    let refuse = false, slow = 0, keepWho = false, lose = false, clearWho = false, hideWho = false;
     const f = (value, display_value = value) => ({ value, display_value }), names = (id) => (id || "").replace("id ", "");
     const rec = (s) => ({ sys_id: f(s.id), number: f(s.num), short_description: f(s.title), state: f(STATES[s.state], s.state), assigned_to: f(s.who && `id ${s.who}`, s.who), story_points: f(s.points), sprint: f(s.sprint) });
     const flat = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.value]));
@@ -149,13 +149,14 @@ async function dragging(check) {
     });
     await p.context().route(/\/api\/now\/table\/rm_story\/\w+/, async (r) => {
       const s = stories.find((x) => r.request().url().includes(x.id));
-      if (r.request().method() !== "PATCH") return send(r, flat(rec(s)));
+      if (r.request().method() !== "PATCH") { const now = rec(s); if (hideWho) delete now.assigned_to; return send(r, now); }
       const body = r.request().postDataJSON();
       saves.push({ num: s.num, ...body });
       if (slow) await h.wait(slow);
       if (refuse) return send(r, null, 403);
-      if ("sprint" in body) s.sprint = body.sprint;
-      if ("assigned_to" in body) s.who = names(body.assigned_to);
+      if ("sprint" in body) { s.sprint = body.sprint; if (clearWho) s.who = ""; }
+      if ("assigned_to" in body && !keepWho) s.who = names(body.assigned_to);
+      if (lose) return r.abort("connectionreset");
       return send(r, flat(rec(s)));
     });
     await p.exposeFunction("mockRows", (id) => stories.filter((s) => s.sprint === id).map((s) => `<tr id="sn_ag_id_${s.id}"><td><a href="/rm_story.do?sys_id=${s.id}">${s.num}</a></td><td>${s.points} ${s.who}</td></tr>`).join(""));
@@ -216,6 +217,46 @@ async function dragging(check) {
     await said(/Moving/);
     check("it shows in its new place while it's being saved", /Alex Rivera 70/.test(await totals(0)) && (await line("STRY0090012").getAttribute("draggable")) === "false", await totals(0));
     await drop; await said(/assigned to Alex/);
+
+    slow = 0; keepWho = true;   // ServiceNow saves the sprint, and a rule keeps the assignee
+    await line("STRY0090010").dragTo(group(1, "Sam Patel"));
+    await said(/0090010 was/);
+    check("saved in part: it says what was saved and what wasn't, and shows it there", /was moved to EX 2, but not assigned to Sam Patel/.test(await toast()) && /Alex Rivera 86.5/.test(await totals(1)), [await toast(), await totals(1)]);
+    keepWho = false; lose = true;   // the save goes through, and its answer is lost
+    await line("STRY0090012").dragTo(group(0, "Unassigned").or(p.locator(".panel-heading").nth(1)).first());
+    await h.until(() => p.evaluate(() => /0090012 (moved|assigned|unassigned)/.test(document.querySelector("#sn-spm-by-toasts").textContent)), 4000, "the second move");
+    check("a lost answer: the story is looked up, and it counts as moved", await p.isVisible("#sn-spm-by-toast >> text=Undo") && !/wasn't/.test(await toast()), await toast());
+    lose = false;
+    check("another story's problem stays on show meanwhile", await p.evaluate(() => [...document.querySelectorAll(".spm-by-toast.spm-bad")].map((n) => n.textContent).join().includes("STRY0090010")));
+    await p.click(".spm-by-toast.spm-bad >> text=Undo");
+    await said(/0090010 is back/);
+    check("Undo of a move saved in part puts back only that part", JSON.stringify(saves.at(-1)) === JSON.stringify({ num: "STRY0090010", sprint: A }) && !(await p.isVisible(".spm-by-toast.spm-bad")), saves.at(-1));
+
+    clearWho = true;
+    await line("STRY0090010").dragTo(p.locator(".panel-heading").nth(1));
+    await said(/0090010 was moved/);
+    check("a rule in ServiceNow clears the assignee with the sprint: it says so", /was moved to EX 2 and unassigned\. ServiceNow or someone else changed the assignee/.test(await toast()), await toast());
+    clearWho = false;
+    await p.click("#sn-spm-by-toast >> text=Undo");
+    await said(/is back/);
+    check("...and Undo puts both back", JSON.stringify(saves.at(-1)) === JSON.stringify({ num: "STRY0090010", sprint: A, assigned_to: "id Alex Rivera" }), saves.at(-1));
+    hideWho = true;
+    const kept = saves.length;
+    await line("STRY0090010").dragTo(p.locator(".panel-heading").nth(1));
+    await said(/can't be read/);
+    check("an assignee that can't be read: nothing is saved, so Undo can't clear it", saves.length === kept && /wasn't moved/.test(await toast()), await toast());
+    hideWho = false;
+
+    // two at once: the first one's answer comes after the second's
+    let release; const wait = new Promise((r) => { release = r; });
+    await p.context().route(/rm_story\/0+10/, async (r) => { if (r.request().method() === "PATCH") await wait; return r.fallback(); });
+    await line("STRY0090010").dragTo(p.locator(".panel-heading").nth(1));
+    await said(/Moving STRY0090010/);
+    await line("STRY0090020").dragTo(p.locator(".panel-heading").nth(0));
+    await said(/0090020 moved/);
+    release();
+    await h.until(() => stories.find((s) => s.num === "STRY0090010").sprint === B && p.evaluate(() => !document.querySelector(".spm-by-saving")), 4000, "the first save");
+    check("the later move keeps its Undo when the earlier one is answered after it", (await toast()) === "STRY0090020 moved to EX 1" && await p.isVisible("#sn-spm-by-toast >> text=Undo"), await toast());
     check("dragging: no page errors", h.log.errors.length === 0, h.log.errors);
   } finally { await h.close(); }
 }
@@ -228,7 +269,7 @@ async function columns(check) {
     const p = h.page, moves = [], reads = [];
     let stories = [["Work in progress", "5", "3"], ["Draft", "8", "1"], ["Ready", "2", "2"], ["Ready", "1", "4"]].map(([state, points, priority], i) => ({ ...story(30 + i, A, i === 1 ? "Jordan Lee" : "Alex Rivera", state, points), priority }));
     stories.push({ ...story(40, B, "Sam Patel", "Ready", "8"), priority: "2" });
-    let refuse = false;
+    let refuse = false, lose = false;
     const f = (value, display_value = value) => ({ value, display_value });
     const rec = (s) => ({ sys_id: f(s.id), number: f(s.num), short_description: f(s.title), state: f(STATES[s.state], s.state), assigned_to: f(`id ${s.who}`, s.who), story_points: f(s.points), sprint: f(s.sprint),
       original_task: f(s.id, s.num), "original_task.short_description": f(s.title), priority: f(s.priority, `${s.priority} - Level`), work_notes: f("", `notes on ${s.num}`), global_rank: f(String(stories.indexOf(s))) });
@@ -245,6 +286,7 @@ async function columns(check) {
       const s = stories.find((x) => x.id === b.sysparm_sys_ids), rest = stories.filter((x) => x !== s);
       const at = b.sysparm_move_before_story ? rest.findIndex((x) => x.id === b.sysparm_move_before_story) : rest.findIndex((x) => x.id === b.sysparm_move_after_story) + 1;
       stories = [...rest.slice(0, at), s, ...rest.slice(at)];
+      if (lose) return r.abort("connectionreset");
       return r.fulfill({ contentType: "application/json", body: JSON.stringify({ result: JSON.stringify([{ valid: true, sysId: s.id, global_rank: 1 }]) }) });
     });
     await p.exposeFunction("mockItems", (id, query) => {
@@ -318,6 +360,13 @@ async function columns(check) {
     await said(/wasn't moved: HTTP 403/);
     await h.until(async () => (await nums()) === "30,33,32,31", 4000, "the old order");
     check("a refused order goes back, and says so", true);
+    refuse = false; lose = true;
+    await line("STRY0090032").dragTo(line("STRY0090030"), { targetPosition: { x: 300, y: 4 } });
+    await said(/right above STRY0090030/);
+    check("a new order whose answer is lost is looked up, and counts", (await nums()) === "32,30,33,31" && !/wasn't/.test(await toast()), [await nums(), await toast()]);
+    lose = false;
+    await p.locator("[id^='sn-spm-by-toast'] >> text=Undo").first().click();
+    await said(/back where it was/);
 
     await p.click("[data-mode=list]");
     const rows = (sprint) => p.evaluate((x) => [...document.getElementById(x).rows].map((r) => r.textContent.slice(9, 11)).join(), sprint);

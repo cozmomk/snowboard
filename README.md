@@ -178,7 +178,7 @@ Clicked ⇥ by mistake? Click **Delete** on the copy. The original keeps its old
 | Change a story's points | Double-click the number on its card |
 | Write a work note | Hover over the note on the card and click the speech bubble |
 | See who has too much on | Look at the rings around people at the top of the board; hover for the numbers |
-| See each person's stories and points in a planned sprint | On the Agile board, open **Sprint Planning**, choose **By person** at the top and open a sprint. Drag a story to another person or sprint to move it |
+| See each person's stories and points in a planned sprint | On the Agile board, open **Sprint Planning**, choose **By person** at the top and open a sprint. Drag a story to another person or sprint to move it, or up and down to reorder. The gear picks the columns |
 | Change the sprint, assignee or another field | Click the card's number, then the value |
 | Add an enhancement that doesn't exist yet | Search for it in the story's Enhancement field, then choose **+ New enhancement…** |
 | Set how many points a person can take | ⚙ > **Totals** > **Per person** (80 to start with) |

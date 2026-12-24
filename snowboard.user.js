@@ -2,7 +2,7 @@
 // @name         ServiceNow Sprint Plan Mode
 // @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.92.0
+// @version      3.93.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -36,7 +36,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.92.0";
+  const VERSION = "3.93.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -427,7 +427,8 @@
       .spm-by-switch button:focus-visible,.spm-by-who:focus-visible{outline:2px solid ${SP.link};outline-offset:-2px}
       .spm-by-on .sn-ag-table{display:none !important}
       .spm-ui.spm-by{font-family:inherit;font-size:14px;color:${SP.text};background:${SP.bg};overflow-x:auto}
-      .spm-by-who,.spm-by-story,.spm-by-note{min-width:800px;border:0;border-top:1px solid ${SP.line};font-size:14px;text-align:left}
+      .spm-by-who,.spm-by-story,.spm-by-note,.spm-by-head{min-width:var(--spm-by-min,800px)}
+      .spm-by-who,.spm-by-story,.spm-by-note{border:0;border-top:1px solid ${SP.line};font-size:14px;text-align:left}
       .spm-by-who{display:grid;grid-template-columns:12px 28px minmax(130px,1.2fr) 80px minmax(140px,2fr) 90px minmax(170px,1.2fr);align-items:center;gap:12px;width:100%;min-height:44px;padding:4px 16px;
         font-family:inherit;color:inherit;background:${SP.soft};cursor:pointer}
       .spm-by-who:hover{background:${SP.hover}}
@@ -437,21 +438,26 @@
       .spm-by-bar > .spm-over{background:${C.red}}
       .spm-by-sum{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.spm-by-sum b{font-size:20px;font-weight:700}
       .spm-by-flag{font-size:13px;font-weight:600;color:#7a4300}.spm-by-flag.spm-over{color:${C.red}}
-      .spm-by-story{display:grid;grid-template-columns:12px 100px minmax(200px,1fr) 150px 70px;align-items:center;gap:12px;padding:7px 16px 7px 56px;background:${SP.bg}}
-      .spm-by-head{display:grid;grid-template-columns:12px 100px minmax(200px,1fr) 150px 70px;gap:12px;min-width:800px;padding:4px 16px 4px 56px;border-top:1px solid ${SP.line}}
-      .spm-by-head button{justify-self:start;border:0;padding:2px 0;background:none;color:inherit;font:inherit;font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer}
+      .spm-by-story{display:grid;grid-template-columns:var(--spm-by-cols);align-items:center;gap:12px;padding:7px 16px 7px 56px;background:${SP.bg}}
+      .spm-by-head{display:grid;grid-template-columns:var(--spm-by-cols);align-items:center;gap:12px;padding:4px 16px 4px 56px;border-top:1px solid ${SP.line}}
+      .spm-by-head > span{font-size:13px;font-weight:700}
+      .spm-by-head button{justify-self:start;max-width:100%;border:0;padding:2px 0;background:none;color:inherit;font:inherit;font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer}
       .spm-by-head button:hover{text-decoration:underline}.spm-by-head button:focus-visible{outline:2px solid ${SP.link};outline-offset:2px}
+      .spm-by-head .spm-by-cog{max-width:none;margin-left:-4px;font-size:20px;line-height:1;font-weight:400;color:${SP.link}}.spm-by-head .spm-by-cog:hover{text-decoration:none;color:${SP.text}}
       .spm-by-untitled{font-style:italic}
       .spm-by-story[draggable=true]{cursor:grab}.spm-by-story[draggable=true]:hover{background:${SP.soft}}
       .spm-by-held,.spm-by-saving{opacity:.45}
       .spm-by-group.spm-by-drop{box-shadow:inset 0 0 0 2px ${SP.link}}.spm-by-group.spm-by-drop > *{background:color-mix(in srgb,${SP.link} 10%,${SP.bg})}
+      .spm-by-story.spm-by-above{box-shadow:inset 0 2px 0 ${SP.link}}.spm-by-story.spm-by-below{box-shadow:inset 0 -2px 0 ${SP.link}}
+      .sn-ag-table th[aria-sort]{cursor:pointer}.sn-ag-table th[aria-sort]:hover span{text-decoration:underline}.sn-ag-table th[aria-sort]:focus-visible{outline:2px solid ${SP.link};outline-offset:-2px}
+      .sn-ag-table th[aria-sort=ascending]::after{content:" ▲"}.sn-ag-table th[aria-sort=descending]::after{content:" ▼"}
       .panel.spm-by-drop > *{box-shadow:0 0 0 2px ${SP.link}}
       #sn-spm-by-toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:2147483600;display:flex;align-items:center;gap:16px;max-width:min(640px,90vw);
         padding:8px 12px;border-radius:4px;background:${C.navy};color:#fff;font-size:14px;box-shadow:0 4px 14px rgba(3,45,66,.3)}
       #sn-spm-by-toast.spm-bad{background:${C.red}}
       #sn-spm-by-toast button{border:0;background:none;padding:4px;color:#fff;font:inherit;font-weight:600;cursor:pointer}#sn-spm-by-toast button:hover{text-decoration:underline}
       .spm-by-story a{color:${SP.link}}
-      .spm-by-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .spm-by-text,.spm-by-head > *{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .spm-by-pts,.spm-by-none{justify-self:start;min-width:26px;text-align:center;border-radius:10px;padding:0 8px;font-size:13px;font-weight:700;line-height:18px;background:${SP.link};color:#fff}
       .spm-by-none{padding:0;border-radius:0;background:none;font-weight:600;color:#7a4300;white-space:nowrap}
       .spm-by-note{padding:8px 16px;font-size:13px}
@@ -7999,31 +8005,47 @@
   let byAllOpen = false, byFlipped = new Set();   // everyone open or closed, and the ones switched since
   const byOn = () => settings().spBy === "person";
   const byIsOpen = (key) => byAllOpen !== byFlipped.has(key);
-  // Column sorting changes the view only: "points:-1" is points, highest first; none is ServiceNow's order
-  const BY_COLS = [["num", "Number"], ["title", "Title"], ["state", "State"], ["points", "Points"]];
-  const bySort = () => { const [col, dir] = String(settings().spBySort || "").split(":"); return BY_COLS.some(([c]) => c === col) ? { col, dir: dir === "-1" ? -1 : 1 } : null; };
-  const bySorted = (rows) => {
-    const by = bySort();
+  // The columns are the ones each person has set up for ServiceNow's own list, in their order. That list names some
+  // by way of the original task ("original_task.short_description"): `key` is the story's own field
+  const BY_COLS = [["number", "Number", 3], ["short_description", "Title", 8], ["state", "State", 2], [CFG.pointsField, "Points", 1]].map(([name, label, width]) => ({ name, key: name, label, width }));
+  const BY_TYPED = /(^|\.)(work_notes|comments|comments_and_work_notes)$/;   // text added over time: nothing to sort by
+  const byCols = (id) => {
+    let own = [];
+    try { own = lsScope(byPanelOf(id).querySelector(".sn-ag-table")).displayColumns || []; } catch {}
+    const cols = own.filter((c) => c && /^[\w.]+$/.test(c.name || "")).map((c) => ({ name: c.name, key: c.name === "original_task" ? "number" : c.name.replace(/^original_task\./, ""), label: c.label || c.name, width: Number(c.width) || 2 }));
+    if (!cols.length) return BY_COLS;
+    return cols.some((c) => c.key === "number") ? cols : [BY_COLS[0], ...cols];   // the number opens the story
+  };
+  // Sorting changes the view only: "story_points:-1" is points, highest first; none is ServiceNow's order
+  const bySort = (cols) => {
+    const [key, dir] = String(settings().spBySort || "").split(":"), was = { num: "number", title: "short_description", points: CFG.pointsField };   // 3.92's names
+    const col = cols.find((c) => c.key === (was[key] || key) && !BY_TYPED.test(c.key));
+    return col ? { ...col, dir: dir === "-1" ? -1 : 1 } : null;
+  };
+  // What a cell sorts by: numbers and dates by their value (so states and priorities in ServiceNow's order), the rest as shown
+  const byKey = (c) => { const v = c ? c.v : ""; return v !== "" && !isNaN(v) ? Number(v) : /^\d{4}-\d\d-\d\d/.test(v) ? v : c ? c.d : ""; };
+  const bySorted = (rows, cols) => {
+    const by = bySort(cols);
     if (!by) return rows;
-    const { col, dir } = by;
-    return [...rows].sort((a, b) => (a[col] === "") - (b[col] === "") ||   // blanks last, both ways
-      dir * (col === "points" ? Number(a.points) - Number(b.points) : a[col].localeCompare(b[col], undefined, { numeric: true })));
+    return rows.map((r) => ({ r, k: byKey(r.cells[by.name]) })).sort((a, b) => (a.k === "") - (b.k === "") ||   // blanks last, both ways
+      by.dir * (typeof a.k === "number" && typeof b.k === "number" ? a.k - b.k : String(a.k).localeCompare(String(b.k), undefined, { numeric: true }))).map((x) => x.r);
   };
   const byRound = (v) => Math.round(v * 100) / 100;
   const byCount = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-  const byRead = (id, sig) => {
+  const byRead = (id, sig, cols) => {
     const was = byReads[id];
     if (was && (was.busy || (was.sig === sig && (document.hidden || Date.now() - was.at < 60000)))) return;
     const now = byReads[id] = { ...was, busy: true }, moves = byMoves;
     api(`/api/now/table/${CFG.table}?sysparm_query=${encodeURIComponent(`${CFG.sprintField}=${id}^ORDERBYglobal_rank`)}` +
-      `&sysparm_fields=sys_id,number,short_description,state,assigned_to,${CFG.pointsField},${CFG.sprintField}&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=${BY_LIMIT}`, true)
+      `&sysparm_fields=${[...new Set(["sys_id", "number", "short_description", "state", "assigned_to", CFG.pointsField, CFG.sprintField, ...cols.map((c) => c.name)])].join()}&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=${BY_LIMIT}`, true)
       .then((rows) => {
         if (!rows) throw new Error("no answer");
         if (rows.length && !rows.some((r) => CFG.pointsField in r && "assigned_to" in r)) throw new Error("the points or the assignee can't be read");
         if (rows.length >= BY_LIMIT) throw new Error(`more than ${BY_LIMIT} stories`);
         if (moves !== byMoves) { sig = null; return; }   // a story was dragged meanwhile: this answer may be from before
         now.rows = rows.filter((r) => uvVal(r[CFG.sprintField]) === id).map((r) => ({ id: uvVal(r.sys_id), num: uvVal(r.number), title: uvVal(r.short_description), state: uvDisp(r.state),
-          who: uvVal(r.assigned_to), name: uvDisp(r.assigned_to), points: uvVal(r[CFG.pointsField]) }));
+          who: uvVal(r.assigned_to), name: uvDisp(r.assigned_to), points: uvVal(r[CFG.pointsField]),
+          cells: Object.fromEntries(cols.map((c) => { const f = uvVal(r[c.name]) || uvDisp(r[c.name]) ? r[c.name] : r[c.key]; return [c.name, { v: uvVal(f), d: squash(uvDisp(f)).slice(0, 300) }]; })) }));
       })
       .catch((err) => { delete now.rows; warnOnce("by-person", `Couldn't read a sprint's stories (${err.message}), so it stays a list`); })
       .finally(() => { now.sig = sig; now.at = Date.now(); now.busy = false; safely("byPerson", byPerson); });
@@ -8104,45 +8126,106 @@
     for (const id of new Set([was.sprint, to.sprint])) { if (byReads[id]) byReads[id].sig = null; byReloadList(id); }
     byPerson();
   };
+  // Within one person's stories a drop changes the order, through the call ServiceNow's own list makes: the story
+  // goes right above or below the one it's dropped at, and every other story keeps its place in the sprint
+  const byRank = async (id, sprint, after, before) => {
+    const r = await fetch(`/api/now/${CFG.table}/move`, {
+      method: "PUT", credentials: "same-origin",
+      headers: { Accept: "application/json", "Content-Type": "application/json", "X-UserToken": W.g_ck || "" },
+      body: JSON.stringify({ sysparm_sys_ids: id, sysparm_old_sprint_id: sprint, sysparm_new_sprint_id: sprint, sysparm_move_after_story: after || null, sysparm_move_before_story: before || null })
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    let done = await answer(r);
+    if (typeof done === "string") try { done = JSON.parse(done); } catch {}
+    if (![].concat(done || []).some((x) => x && (x.sysId || x.sys_id) === id)) throw new Error("ServiceNow didn't confirm the new order");
+  };
+  const byOrder = async (r, sprint, { after, before }, say, undoing) => {
+    const read = byReads[sprint];
+    if (bySaving.has(r.id) || !read?.rows) return;
+    const at = read.rows.findIndex((x) => x.id === r.id), old = { after: read.rows[at - 1]?.id, before: read.rows[at + 1]?.id };
+    const rest = read.rows.filter((x) => x.id !== r.id), next = before ? rest.findIndex((x) => x.id === before) : rest.length;
+    if (at < 0 || next < 0) return;
+    bySaving.add(r.id);
+    read.rows = [...rest.slice(0, next), read.rows[at], ...rest.slice(next)];
+    byMoves++;
+    byToast(`${undoing ? "Undoing the move of" : "Moving"} ${r.num}…`);
+    byPerson();
+    try {
+      const now = await api(`/api/now/table/${CFG.table}/${r.id}?sysparm_fields=${CFG.sprintField}&sysparm_exclude_reference_link=true`, true);
+      if (!now || uvVal(now[CFG.sprintField]) !== sprint) throw new Error("it was moved to another sprint meanwhile. The latest is loading");
+      await byRank(r.id, sprint, after, before);
+      byToast(say, { undo: undoing ? null : () => byOrder(r, sprint, old, `${r.num} is back where it was`, true) });
+    } catch (err) { byToast(`${r.num} wasn't moved: ${err.message}`, { bad: true }); }
+    bySaving.delete(r.id);
+    byMoves++;
+    if (byReads[sprint]) byReads[sprint].sig = null;   // ServiceNow's order, whatever came of it
+    byReloadList(sprint);
+    byPerson();
+  };
+  // Where a drop beside another story of the same person puts it in the sprint's whole order
+  const byBeside = (e, sprint) => {
+    const line = e.target.closest(".spm-by-story"), rows = byReads[sprint]?.rows, { r } = byDrag;
+    if (!line || !rows || line.dataset.story === r.id) return null;
+    const box = line.getBoundingClientRect(), below = e.clientY > box.top + box.height / 2;
+    const by = bySort(byCols(sprint));
+    if (by) return { sorted: by.label };
+    const rest = rows.filter((x) => x.id !== r.id), ref = rest.findIndex((x) => x.id === line.dataset.story), next = below ? ref + 1 : ref;
+    const beside = below ? line.nextElementSibling : line.previousElementSibling;
+    if (ref < 0 || beside === byDrag.line) return null;   // that's where it is
+    return { el: line, mark: below ? "spm-by-below" : "spm-by-above", order: { after: rest[next - 1]?.id, before: rest[next]?.id }, say: `${r.num} is now right ${below ? "below" : "above"} ${rest[ref].num}` };
+  };
   // Over a person: that person, in that sprint. Anywhere else on a sprint, open or not: the same person, there
   const byPlace = (e) => {
     const panel = e.target.closest?.(".ag_sprint_planning .panel"), sprint = bySprintOf(panel);
     if (!byDrag || !sprint || !sprint.id) return null;
     const group = e.target.closest(".spm-by-group"), { r, was } = byDrag;
     const to = { sprint: sprint.id, sprintName: sprint.name, who: group ? group.dataset.who : r.who, name: group ? group.dataset.name : r.name };
-    return to.sprint === was.sprint && to.who === was.who ? null : { to, el: group || panel };
+    return to.sprint === was.sprint && to.who === was.who ? byBeside(e, sprint.id) : { to, el: group || panel };
   };
-  const byMark = (el) => { if (byTarget === el) return; byTarget?.classList.remove("spm-by-drop"); byTarget = el; el?.classList.add("spm-by-drop"); };
+  const byMark = (el, mark = "spm-by-drop") => {
+    if (byTarget === el && (!el || el.classList.contains(mark))) return;
+    byTarget?.classList.remove("spm-by-drop", "spm-by-above", "spm-by-below"); byTarget = el; el?.classList.add(mark);
+  };
   const byDragEnd = () => { if (!byDrag) return; byDrag.line.classList.remove("spm-by-held"); byDrag = null; byMark(null); byPerson(); };
   const byDragging = () => {
     // Before the page's own handlers, which can keep these to themselves
-    for (const ev of ["dragenter", "dragover"]) document.addEventListener(ev, (e) => { if (!byDrag) return; const place = byPlace(e); byMark(place && place.el); if (place) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }, true);
+    for (const ev of ["dragenter", "dragover"]) document.addEventListener(ev, (e) => { if (!byDrag) return; const place = byPlace(e); byMark(place?.el || null, place?.mark); if (place) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }, true);
     document.addEventListener("drop", (e) => {
       const place = byPlace(e);
       if (!place || !e.isTrusted) return;
       e.preventDefault();
       const { r, was } = byDrag;
       byDragEnd();
-      byMove(r, was, place.to);
+      if (place.sorted) byToast(`The stories are sorted by ${place.sorted}. Click ${place.sorted} until its arrow is gone, then drag them into order`);
+      else if (place.order) byOrder(r, was.sprint, place.order, place.say);
+      else byMove(r, was, place.to);
     }, true);
     document.addEventListener("dragend", byDragEnd, true);
     document.addEventListener("pointermove", byDragEnd);   // none come during a drag, so one that never said it ended is over
   };
-  const byHead = (sprint) => {
-    const head = mk(document, "div"), now = bySort(); head.className = "spm-by-head";
-    head.append(mk(document, "span"));   // above the grips
-    for (const [col, text] of BY_COLS) {
-      const first = col === "points" ? -1 : 1, dir = now && now.col === col ? now.dir : 0;
-      const b = mk(document, "button", text); b.type = "button"; b.dataset.by = `${sprint}|sort|${col}`;
+  const byHead = (sprint, cols) => {
+    const head = mk(document, "div"), now = bySort(cols); head.className = "spm-by-head";
+    const cog = byPanelOf(sprint)?.querySelector(".sn-ag-table th [ng-click^='handleColumnConfiguration']");
+    if (cog) {   // the list's own, which is hidden with it
+      const b = mk(document, "button", "⚙"); b.type = "button"; b.className = "spm-by-cog"; b.dataset.by = `${sprint}|cols`; b.setAttribute("aria-label", "Choose the columns, in ServiceNow's own list settings");
+      b.addEventListener("click", () => cog.click());
+      head.append(b);
+    } else head.append(mk(document, "span"));   // above the grips
+    for (const col of cols) {
+      if (BY_TYPED.test(col.key)) { head.append(mk(document, "span", col.label)); continue; }
+      const first = col.key === CFG.pointsField ? -1 : 1, dir = now && now.key === col.key ? now.dir : 0;
+      const b = mk(document, "button", col.label); b.type = "button"; b.dataset.by = `${sprint}|sort|${col.key}`;
       if (dir) { const arrow = mk(document, "span", dir > 0 ? " ▲" : " ▼"); arrow.setAttribute("aria-hidden", "true"); b.append(arrow); }
-      b.setAttribute("aria-label", `Sort by ${text.toLowerCase()}${dir ? `, now ${dir > 0 ? "ascending" : "descending"}` : ""}`);
-      b.addEventListener("click", () => { setSetting("spBySort", !dir ? `${col}:${first}` : dir === first ? `${col}:${-first}` : ""); byPerson(); });
+      b.setAttribute("aria-label", `Sort by ${col.label.toLowerCase()}${dir ? `, now ${dir > 0 ? "ascending" : "descending"}` : ""}`);
+      b.addEventListener("click", () => { setSetting("spBySort", !dir ? `${col.key}:${first}` : dir === first ? `${col.key}:${-first}` : ""); byPerson(); });
       head.append(b);
     }
     return head;
   };
-  const byDraw = (box, sprint, groups, notes) => {
-    const cap = capacity(), parts = groups.some((g) => byIsOpen(`${sprint}|${g.who}`)) ? [byHead(sprint)] : [];
+  const byDraw = (box, sprint, groups, notes, cols) => {
+    const cap = capacity(), parts = [byHead(sprint, cols)];
+    box.style.setProperty("--spm-by-cols", `16px ${cols.map((c) => `minmax(${Math.max(56, c.width * 34)}px,${c.width}fr)`).join(" ")}`);
+    box.style.setProperty("--spm-by-min", `${Math.max(800, 88 + cols.reduce((n, c) => n + Math.max(56, c.width * 34) + 12, 0))}px`);
     for (const g of groups) {
       const key = `${sprint}|${g.who}`, open = byIsOpen(key), points = byRound(g.points), over = !!g.who && points > cap;
       const row = mk(document, "button"); row.type = "button"; row.className = "spm-by-who"; row.dataset.by = key;
@@ -8160,10 +8243,16 @@
       const group = mk(document, "div"); group.className = "spm-by-group"; group.dataset.who = g.who; group.dataset.name = g.name;
       group.append(row); parts.push(group);
       if (!open) continue;
-      for (const r of bySorted(g.rows)) {
-        const line = mk(document, "div"); line.className = "spm-by-story";
-        const title = cell("spm-by-title" + (r.title ? "" : " spm-by-untitled"), r.title || "No title");
-        title.addEventListener("pointerenter", () => { if (!title.title && title.scrollWidth > title.clientWidth) title.title = r.title; });   // only one that's cut short
+      for (const r of bySorted(g.rows, cols)) {
+        const line = mk(document, "div"); line.className = "spm-by-story"; line.dataset.story = r.id;
+        const show = (col) => {
+          if (col.key === "number") return byStoryLink(r);
+          if (col.key === CFG.pointsField) return r.points === "" ? cell("spm-by-none", "no points") : cell("spm-by-pts", String(byRound(Number(r.points))));
+          const text = r.cells[col.name]?.d || "", c = cell("spm-by-text", text);
+          if (col.key === "short_description") { c.classList.add("spm-by-title"); if (!text) { c.classList.add("spm-by-untitled"); c.textContent = "No title"; } }
+          c.addEventListener("pointerenter", () => { if (!c.title && c.scrollWidth > c.clientWidth) c.title = text; });   // only one that's cut short
+          return c;
+        };
         line.draggable = !bySaving.has(r.id);
         line.classList.toggle("spm-by-saving", !line.draggable);
         line.addEventListener("dragstart", (e) => {
@@ -8173,7 +8262,7 @@
           line.classList.add("spm-by-held");
         });
         const grip = cell("spm-by-grip", "≡"); grip.setAttribute("aria-hidden", "true");
-        line.append(grip, byStoryLink(r), title, cell("", r.state), r.points === "" ? cell("spm-by-none", "no points") : cell("spm-by-pts", String(byRound(Number(r.points)))));
+        line.append(grip, ...cols.map(show));
         group.append(line);
       }
     }
@@ -8181,6 +8270,94 @@
     const focus = box.contains(document.activeElement) && document.activeElement.dataset.by;
     box.replaceChildren(...parts);
     if (focus) [...box.querySelectorAll("[data-by]")].find((n) => n.dataset.by === focus)?.focus();
+  };
+  // ServiceNow's own lists (each sprint's and the backlog) get sorting by column too. The server sorts, so it covers
+  // every page of a long list. Only that one read is changed: the list's own query keeps ServiceNow's order, which
+  // "Move to top" and the like go by. The order of a sorted list can't be changed by dragging
+  const lsSorts = new Map();   // list (sprint id, or the backlog's) -> { col, name, dir, items, from, at }
+  const lsScope = (table) => { try { return W.angular.element(table).isolateScope(); } catch { return null; } };
+  const lsId = (table) => table.querySelector("tbody")?.id || "";
+  const lsLoad = (table, sort) => {
+    const ng = lsScope(table);
+    if (!ng || typeof ng.getTableData !== "function") return;
+    if (sort) { sort.from = ng.items; sort.items = null; sort.at = Date.now(); }
+    ng.$evalAsync(() => {
+      const own = ng.query, by = sort && `ORDERBY${sort.dir < 0 ? "DESC" : ""}${sort.col}^`;
+      try { if (sort) ng.query = own.includes("ORDERBY") ? own.replace("ORDERBY", `${by}ORDERBY`) : `${by}${own}`; ng.getTableData(); } finally { ng.query = own; }
+    });
+  };
+  const lsClear = (table, reload = true) => { if (lsSorts.delete(lsId(table)) && reload) lsLoad(table, null); lsHeads(table); };
+  const lsHeads = (table) => {
+    const sort = lsSorts.get(lsId(table));
+    for (const th of table.querySelectorAll("th")) {
+      if (th.dataset.spmCol === undefined) {
+        let col = "";
+        try { col = W.angular.element(th).scope().column?.name || ""; } catch {}
+        if (!col || BY_TYPED.test(col)) { th.dataset.spmCol = ""; continue; }
+        th.dataset.spmCol = col; th.tabIndex = 0;
+      }
+      if (!th.dataset.spmCol) continue;
+      const way = sort && sort.col === th.dataset.spmCol ? (sort.dir > 0 ? "ascending" : "descending") : "none";
+      if (th.getAttribute("aria-sort") !== way) th.setAttribute("aria-sort", way);
+    }
+  };
+  const lsClick = (e) => {
+    const th = e.target.closest?.(".ag_sprint_planning .sn-ag-table th"), col = th && th.dataset.spmCol, table = th && th.closest(".sn-ag-table");
+    if (!col || !settings().spPeople || (e.type === "keydown" && e.key !== "Enter" && e.key !== " ")) return;
+    if (e.type === "keydown") e.preventDefault();
+    const was = lsSorts.get(lsId(table)), first = col === CFG.pointsField ? -1 : 1, dir = was?.col === col ? was.dir : 0;
+    if (dir === -first) { lsClear(table); return; }
+    const sort = { col, name: th.textContent.trim(), dir: dir ? -first : first };
+    lsSorts.set(lsId(table), sort);
+    lsHook(table);
+    lsLoad(table, sort); lsHeads(table);
+  };
+  const lsHook = (table) => {
+    const ng = lsScope(table);
+    if (!ng || ng.spmSorts) return;
+    ng.spmSorts = true;
+    const stop = () => {
+      const sort = lsSorts.get(lsId(table));
+      if (!sort) return false;
+      byToast(`This list is sorted by ${sort.name}, so nothing was moved. Click ${sort.name} until its arrow is gone, then drag stories into order`);
+      lsLoad(table, sort);
+      return true;
+    };
+    const { sameListDrop, onBulkMove } = ng;
+    ng.sameListDrop = function () { if (!stop()) return sameListDrop.apply(this, arguments); };
+    ng.onBulkMove = function (move) { if (!(move?.$data && move.$data.prevTableId === move.$data.currentTableId && stop())) return onBulkMove.apply(this, arguments); };
+  };
+  // A story dragged into another list lands between two stories there, so the other lists go back to
+  // ServiceNow's order as the drag begins
+  let lsHeld = null;
+  const lsDrag = (e) => {
+    if (e.type === "mousedown") { lsHeld = e.button === 0 && lsSorts.size ? e.target.closest?.(".ag_sprint_planning .sn-ag-table tbody tr")?.closest(".sn-ag-table") : null; return; }
+    if (!lsHeld) return;
+    const from = lsHeld; lsHeld = null;
+    if (!(e.buttons & 1)) return;
+    for (const table of document.querySelectorAll(".ag_sprint_planning .sn-ag-table")) {
+      const ng = table !== from && lsSorts.has(lsId(table)) && lsScope(table);
+      if (!ng) continue;
+      ng.$apply(() => ng.items.sort((a, b) => Number(uvVal(a.global_rank)) - Number(uvVal(b.global_rank))));
+      const more = ng.pagination && ng.pagination.totalItems > ng.items.length;
+      lsClear(table, false);
+      if (more) setTimeout(() => lsLoad(table, null), 4000);   // a page of the sorted list isn't a page of the ordered one
+    }
+  };
+  const lsTick = (root) => {
+    for (const table of root.querySelectorAll(".sn-ag-table")) {
+      lsHeads(table);
+      const sort = lsSorts.get(lsId(table)), ng = sort && lsScope(table);
+      if (!ng) continue;
+      if (!sort.items) {   // waiting for the sorted list
+        if (ng.items !== sort.from) sort.items = ng.items;
+        else if (Date.now() - sort.at > 15000) { lsClear(table, false); byToast(`ServiceNow didn't answer, so the list isn't sorted by ${sort.name}`, { bad: true }); }
+      } else if (ng.items !== sort.items) lsLoad(table, sort);   // the page loaded it again, in its own order
+    }
+  };
+  const lsOff = () => {
+    for (const table of document.querySelectorAll(".sn-ag-table")) if (lsSorts.has(lsId(table))) lsClear(table);
+    document.querySelectorAll("th[data-spm-col]").forEach((th) => { delete th.dataset.spmCol; th.removeAttribute("aria-sort"); th.removeAttribute("tabindex"); });
   };
   const bySwitch = (root) => {
     const bar = root.querySelector(".filters-left");
@@ -8205,7 +8382,7 @@
     if (all.textContent !== text) all.textContent = text;
   };
   const byToList = (panel) => { panel.classList.remove("spm-by-on"); panel.querySelector(".spm-by")?.remove(); };
-  const byClear = () => { document.querySelectorAll(".spm-by-on").forEach(byToList); document.querySelectorAll(".spm-by-switch").forEach((n) => n.remove()); byToast(); };
+  const byClear = () => { document.querySelectorAll(".spm-by-on").forEach(byToList); document.querySelectorAll(".spm-by-switch").forEach((n) => n.remove()); lsOff(); byToast(); };
   CLEANUPS.byPerson = byClear;
   let byWatching = false;
   function byPerson() {
@@ -8217,9 +8394,12 @@
       byWatching = true;
       document.addEventListener("click", () => setTimeout(() => safely("byPerson", byPerson), 60), true);
       byDragging();
+      for (const ev of ["click", "keydown"]) document.addEventListener(ev, (e) => safely("byPerson", () => lsClick(e)));
+      for (const ev of ["mousedown", "mousemove"]) window.addEventListener(ev, lsDrag, true);
     }
     ensureStyles();
     bySwitch(root);
+    lsTick(root);
     for (const link of root.querySelectorAll(".edit-sprint-link")) {
       const panel = link.closest(".panel"), id = panel && bySprintOf(panel).id;
       if (!panel || !id) continue;
@@ -8227,7 +8407,8 @@
       // nothing in ServiceNow's list (loading, empty, or no match for the search): it says so itself
       const own = byOn() && panel.querySelector(".panel-collapse.in") && list && body ? [...body.querySelectorAll("tr[id^='sn_ag_id_']")] : [];
       if (!own.length) { byToList(panel); continue; }
-      byRead(id, body.textContent);
+      const cols = byCols(id);
+      byRead(id, `${body.textContent}|${cols.map((c) => c.name)}`, cols);
       const read = byReads[id];
       if (!read.rows) { byToList(panel); continue; }
       const ids = new Set(own.map((r) => r.id.slice(9))), listed = own.length >= BY_PAGE ? read.rows : read.rows.filter((r) => ids.has(r.id) || byMoved.get(r.id) === id);
@@ -8244,10 +8425,10 @@
         list.before(box);
       }
       panel.classList.add("spm-by-on");
-      const sig = JSON.stringify([rows, notes, capacity(), settings().spBySort, byAllOpen, [...byFlipped], [...bySaving]]);
+      const sig = JSON.stringify([rows, notes, capacity(), settings().spBySort, cols, byAllOpen, [...byFlipped], [...bySaving]]);
       if (box.bySig === sig) continue;
       box.bySig = sig;
-      byDraw(box, id, byGroups(rows), notes);
+      byDraw(box, id, byGroups(rows), notes, cols);
     }
   }
 

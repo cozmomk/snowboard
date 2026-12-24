@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.93.1";
+  const VERSION = "3.93.2";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -8034,6 +8034,22 @@
       .catch((err) => { delete now.rows; warnOnce("by-person", `Couldn't read a sprint's stories (${err.message}), so it stays a list`); })
       .finally(() => { now.sig = sig; now.at = Date.now(); now.busy = false; safely("byPerson", byPerson); });
   };
+  // The stories ServiceNow's list has for its search. It shows them a page at a time, so when there are more pages
+  // the list's own query is asked for all of them. null: not known yet; false: they can't be read
+  const byMatches = {};   // sprint -> { key, at, busy, ids }
+  const byListed = (id, table, shown, rows, sig) => {
+    const ng = lsScope(table), total = Number(ng?.pagination?.totalItems) || 0;
+    if (total ? total <= shown.size : shown.size < BY_PAGE) return shown;
+    if (!total || !ng.query || total >= rows.length) return new Set(rows.map((r) => r.id));   // no search
+    const key = `${ng.query}|${total}|${sig}`, was = byMatches[id];
+    if (was && was.key === key && (was.busy || document.hidden || Date.now() - was.at < 60000)) return was.ids;
+    const now = byMatches[id] = { key, busy: true, at: Date.now(), ids: was && was.key === key ? was.ids : null };
+    api(`/api/now/table/${CFG.table}?sysparm_query=${encodeURIComponent(ng.query)}&sysparm_fields=sys_id&sysparm_limit=${BY_LIMIT}`, true)
+      .then((found) => { if (!found) throw new Error("no answer"); now.ids = new Set(found.map((r) => uvVal(r.sys_id))); })
+      .catch((err) => { now.ids = false; warnOnce("by-search", `Couldn't read all the stories a search found (${err.message}), so the sprint stays a list`); })
+      .finally(() => { now.busy = false; safely("byPerson", byPerson); });
+    return now.ids;
+  };
   const byGroups = (rows) => {
     const people = new Map();
     for (const r of rows) {
@@ -8430,10 +8446,14 @@
       const own = byOn() && panel.querySelector(".panel-collapse.in") && list && body ? [...body.querySelectorAll("tr[id^='sn_ag_id_']")] : [];
       if (!own.length) { byToList(panel); continue; }
       const cols = byCols(id);
-      byRead(id, `${body.textContent}|${cols.map((c) => c.name)}`, cols);
+      const sig = `${body.textContent}|${cols.map((c) => c.name)}`;
+      byRead(id, sig, cols);
       const read = byReads[id];
       if (!read.rows) { byToList(panel); continue; }
-      const ids = new Set(own.map((r) => r.id.slice(9))), listed = own.length >= BY_PAGE ? read.rows : read.rows.filter((r) => ids.has(r.id) || byMoved.get(r.id) === id);
+      const ids = new Set(own.map((r) => r.id.slice(9))), found = byListed(id, list, ids, read.rows, sig);
+      if (found === false) byToList(panel);
+      if (!found) continue;
+      const listed = read.rows.filter((r) => found.has(r.id) || byMoved.get(r.id) === id);
       for (const [story, sprint] of byMoved) if (sprint === id && ids.has(story) && !bySaving.has(story)) byMoved.delete(story);
       const rows = listed.filter((r) => !CFG.skipStates.test(r.state)), cancelled = listed.length - rows.length;
       const notes = [read.rows.length > listed.length ? `Showing ${listed.length} of the sprint's ${read.rows.length} stories, the ones in the list for your search` : "",
@@ -8447,9 +8467,9 @@
         list.before(box);
       }
       panel.classList.add("spm-by-on");
-      const sig = JSON.stringify([rows, notes, capacity(), settings().spBySort, cols, byAllOpen, [...byFlipped], [...bySaving]]);
-      if (box.bySig === sig) continue;
-      box.bySig = sig;
+      const look = JSON.stringify([rows, notes, capacity(), settings().spBySort, cols, byAllOpen, [...byFlipped], [...bySaving]]);
+      if (box.bySig === look) continue;
+      box.bySig = look;
       byDraw(box, id, byGroups(rows), notes, cols);
     }
   }

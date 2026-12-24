@@ -135,7 +135,7 @@ async function dragging(check) {
   const h = await start({ settings: { spBy: "person" } });
   try {
     const p = h.page, stories = seed(), saves = [];
-    let refuse = false, slow = 0, keepWho = false, lose = false;
+    let refuse = false, slow = 0, keepWho = false, lose = false, clearWho = false, hideWho = false;
     const f = (value, display_value = value) => ({ value, display_value }), names = (id) => (id || "").replace("id ", "");
     const rec = (s) => ({ sys_id: f(s.id), number: f(s.num), short_description: f(s.title), state: f("1", s.state), assigned_to: f(s.who && `id ${s.who}`, s.who), story_points: f(s.points), sprint: f(s.sprint) });
     const flat = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.value]));
@@ -147,12 +147,12 @@ async function dragging(check) {
     });
     await p.context().route(/\/api\/now\/table\/rm_story\/\w+/, async (r) => {
       const s = stories.find((x) => r.request().url().includes(x.id));
-      if (r.request().method() !== "PATCH") return send(r, flat(rec(s)));
+      if (r.request().method() !== "PATCH") { const now = rec(s); if (hideWho) delete now.assigned_to; return send(r, now); }
       const body = r.request().postDataJSON();
       saves.push({ num: s.num, ...body });
       if (slow) await h.wait(slow);
       if (refuse) return send(r, null, 403);
-      if ("sprint" in body) s.sprint = body.sprint;
+      if ("sprint" in body) { s.sprint = body.sprint; if (clearWho) s.who = ""; }
       if ("assigned_to" in body && !keepWho) s.who = names(body.assigned_to);
       if (lose) return r.abort("connectionreset");
       return send(r, flat(rec(s)));
@@ -229,6 +229,32 @@ async function dragging(check) {
     await p.click(".spm-by-toast.spm-bad >> text=Undo");
     await said(/0090010 is back/);
     check("Undo of a move saved in part puts back only that part", JSON.stringify(saves.at(-1)) === JSON.stringify({ num: "STRY0090010", sprint: A }) && !(await p.isVisible(".spm-by-toast.spm-bad")), saves.at(-1));
+
+    clearWho = true;
+    await line("STRY0090010").dragTo(p.locator(".panel-heading").nth(1));
+    await said(/0090010 was moved/);
+    check("a rule in ServiceNow clears the assignee with the sprint: it says so", /was moved to EX 2 and unassigned\. ServiceNow or someone else changed the assignee/.test(await toast()), await toast());
+    clearWho = false;
+    await p.click("#sn-spm-by-toast >> text=Undo");
+    await said(/is back/);
+    check("...and Undo puts both back", JSON.stringify(saves.at(-1)) === JSON.stringify({ num: "STRY0090010", sprint: A, assigned_to: "id Alex Rivera" }), saves.at(-1));
+    hideWho = true;
+    const kept = saves.length;
+    await line("STRY0090010").dragTo(p.locator(".panel-heading").nth(1));
+    await said(/can't be read/);
+    check("an assignee that can't be read: nothing is saved, so Undo can't clear it", saves.length === kept && /wasn't moved/.test(await toast()), await toast());
+    hideWho = false;
+
+    // two at once: the first one's answer comes after the second's
+    let release; const wait = new Promise((r) => { release = r; });
+    await p.context().route(/rm_story\/0+10/, async (r) => { if (r.request().method() === "PATCH") await wait; return r.fallback(); });
+    await line("STRY0090010").dragTo(p.locator(".panel-heading").nth(1));
+    await said(/Moving STRY0090010/);
+    await line("STRY0090020").dragTo(p.locator(".panel-heading").nth(0));
+    await said(/0090020 moved/);
+    release();
+    await h.until(() => stories.find((s) => s.num === "STRY0090010").sprint === B && p.evaluate(() => !document.querySelector(".spm-by-saving")), 4000, "the first save");
+    check("the later move keeps its Undo when the earlier one is answered after it", (await toast()) === "STRY0090020 moved to EX 1" && await p.isVisible("#sn-spm-by-toast >> text=Undo"), await toast());
     check("dragging: no page errors", h.log.errors.length === 0, h.log.errors);
   } finally { await h.close(); }
 }

@@ -83,6 +83,8 @@ module.exports = async (check) => {
     const l8 = await look(), k = await h.board().evaluate(() => ({ focus: document.activeElement.className, said: document.querySelector(".spm-uv-said").textContent, typed: document.querySelector(".spm-uv-ckadd input").value }));
     check("↑ on a grip moves its section up one, keeps the focus and says so", l8.order.startsWith("people,attachments,") && k.focus === "spm-uv-grip" && k.said === "People: 1 of 8", [l8.order, k]);
     check("text being typed in the column is kept", k.typed === "Half typed", k);
+    await h.board().evaluate(() => { document.querySelector(".spm-uv-panels").dataset.key = ""; }); await h.wait(900);   // drawn again, as when an attachment comes in
+    check("...also when the column is drawn again meanwhile", await h.board().evaluate(() => document.querySelector(".spm-uv-panels").dataset.key !== "" && document.querySelector(".spm-uv-ckadd input").value === "Half typed"));
     await h.page.keyboard.press("Tab");
     const tabbed = [];
     for (let i = 0; i < 9; i++) { tabbed.push(await h.board().evaluate(() => document.activeElement.closest("[data-grp]")?.dataset.grp)); await h.page.keyboard.press("Tab"); }

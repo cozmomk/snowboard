@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.92.0";
+  const VERSION = "3.92.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -4594,7 +4594,7 @@
     const at = box.contains(document.activeElement) && document.activeElement.tagName === "INPUT" ? document.activeElement : null;
     if (modal.dataset.spmAttaching === num && box.dataset.key) return;   // the labels panel is away meanwhile
     if (box.dataset.key === key || at && at.type !== "checkbox") return;   // never redraw under typing
-    const ticked = at && at.dataset.item;
+    const ticked = at && at.dataset.item, draft = box.querySelector(".spm-uv-ckadd input:not(:disabled)")?.value;
     box.dataset.key = key;
     const grp = (title, count, ...body) => { const g = mk(document, "div"); g.className = "spm-uv-grp";
       const h = mk(document, "div"); h.className = "spm-uv-gh"; h.append(mk(document, "span", title), ...(count !== "" ? [Object.assign(mk(document, "span", String(count)), { className: "spm-uv-count" })] : []));
@@ -4640,6 +4640,7 @@
             box.querySelector(".spm-uv-ckadd input")?.focus();
           }).catch((err) => { if (dropped(err)) checkTried[info.id] = { ids: items.map((i) => i.id), ...checkTried[info.id], name }; inp.disabled = false; add.append(Object.assign(mk(document, "div", `Not added (${err.message}).`), { className: "spm-uv-msg" })); });
         });
+        if (draft) inp.value = draft;   // typed, not added yet
         add.append(inp);
       } else add.append(link(items.length ? "Add items in the board's panel" : "+ Start a checklist", () => { wantChecklist = { num, at: Date.now(), add: true }; nativeView(modal, "checklist"); }));
       const cg = grp("Checklist", items.length ? `${items.filter((i) => i.done).length} of ${items.length}` : "", list, add);
@@ -8002,7 +8003,7 @@
       `&sysparm_fields=sys_id,number,short_description,state,assigned_to,${CFG.pointsField},${CFG.sprintField}&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=${BY_LIMIT}`, true)
       .then((rows) => {
         if (!rows) throw new Error("no answer");
-        if (rows.length && !rows.some((r) => CFG.pointsField in r && "assigned_to" in r)) throw new Error("the points or the assignee can't be read");
+        if (rows.length && !rows.some((r) => CFG.pointsField in r && "assigned_to" in r && CFG.sprintField in r)) throw new Error("the points, the assignee or the sprint can't be read");
         if (rows.length >= BY_LIMIT) throw new Error(`more than ${BY_LIMIT} stories`);
         if (moves !== byMoves) { sig = null; return; }   // a story was dragged meanwhile: this answer may be from before
         now.rows = rows.filter((r) => uvVal(r[CFG.sprintField]) === id).map((r) => ({ id: uvVal(r.sys_id), num: uvVal(r.number), title: uvVal(r.short_description), state: uvDisp(r.state),
@@ -8047,15 +8048,18 @@
       const list = ng.element(panel.querySelector(".sn-ag-table")).isolateScope(), head = ng.element(panel.querySelector(".edit-sprint-link")).scope().hdr;
       list.$evalAsync(() => list.getTableData());
       head.getStoryPoints();
-    } catch (err) { noteOnce("by-reload", `ServiceNow's own list couldn't be loaded again after a story was moved (${err.message}). The move is saved; reload the page to see it there`); }
+    } catch (err) { noteOnce("by-reload", `ServiceNow's own list couldn't be loaded again after a story was moved (${err.message}). Reload the page to see where it is now`); }
   };
-  // One message at a time, except that what went wrong with another story stays until it's closed
+  // The latest move's message, whichever is answered first; what went wrong with another story stays until it's closed
+  let byLast = "";   // the story moved last
   const byToast = (text, { undo, bad, num } = {}) => {
     let stack = document.getElementById("sn-spm-by-toasts");
     if (!text) { stack?.remove(); return; }
     if (!stack) { stack = mk(document, "div"); stack.id = "sn-spm-by-toasts"; stack.className = "spm-ui"; document.body.append(stack); }
-    for (const old of [...stack.children]) { if (old.classList.contains("spm-bad") && old.dataset.num !== num) old.removeAttribute("id"); else old.remove(); }
-    const box = mk(document, "div"), say = mk(document, "span", text); box.id = "sn-spm-by-toast"; box.className = "spm-by-toast" + (bad ? " spm-bad" : ""); box.dataset.num = num;
+    const latest = num === byLast;
+    for (const old of [...stack.children]) { if (old.dataset.num === num || (latest && !old.classList.contains("spm-bad"))) old.remove(); else if (latest) old.removeAttribute("id"); }
+    if (!latest && !bad) return;
+    const box = mk(document, "div"), say = mk(document, "span", text); if (latest) box.id = "sn-spm-by-toast"; box.className = "spm-by-toast" + (bad ? " spm-bad" : ""); box.dataset.num = num;
     box.setAttribute("role", bad ? "alert" : "status");
     const x = mk(document, "button", "✕"); x.type = "button"; x.setAttribute("aria-label", "Close"); x.addEventListener("click", () => box.remove());
     box.append(say);
@@ -8073,39 +8077,43 @@
     if (bySaving.has(r.id)) return;
     bySaving.add(r.id);
     byPut(r, to);
+    byLast = r.num;
     byToast(`${undoing ? "Undoing the move of" : "Moving"} ${r.num}…`, { num: r.num });
     byPerson();
+    const same = (a, b) => a.sprint === b.sprint && a.who === b.who;
     const what = (at) => [at.sprint !== was.sprint ? `moved to ${at.sprintName}` : "", at.who !== was.who ? (at.who ? `assigned to ${at.name}` : "unassigned") : ""].filter(Boolean).join(" and ");
-    const read = () => api(`/api/now/table/${CFG.table}/${r.id}?sysparm_fields=${CFG.sprintField},assigned_to&sysparm_exclude_reference_link=true`, true)
-      .then((at) => at && { sprint: uvVal(at[CFG.sprintField]), who: uvVal(at.assigned_to) });
-    const same = (a, b) => !!a && a.sprint === b.sprint && a.who === b.who;
-    const undoFrom = (at) => (undoing ? null : () => byMove({ ...r, who: at.who, name: at.name }, at, was, true));
-    const done = () => byToast(undoing ? `${r.num} is back where it was` : `${r.num} ${what(to)}`, { undo: undoFrom(to), num: r.num });
-    let sent = false;
+    const known = (key, value, name, shown) => ([to, was].find((x) => x[key] === value) || { [name]: shown })[name];
+    const place = (x) => {
+      if (!x || !(CFG.sprintField in x) || !("assigned_to" in x)) throw new Error("its sprint or assignee can't be read");   // unread isn't empty: Undo would clear it
+      const sprint = uvVal(x[CFG.sprintField]), who = uvVal(x.assigned_to);
+      return { sprint, sprintName: known("sprint", sprint, "sprintName", uvDisp(x[CFG.sprintField]) || "no sprint"), who, name: known("who", who, "name", uvDisp(x.assigned_to)) };
+    };
+    const read = async () => place(await api(`/api/now/table/${CFG.table}/${r.id}?sysparm_fields=${CFG.sprintField},assigned_to&sysparm_display_value=all&sysparm_exclude_reference_link=true`, true));
+    let sent = false, failed = null, at = null;
     try {
-      if (!same(await read(), was)) throw Object.assign(new Error("its sprint or assignee was changed by someone else meanwhile"), { other: true });
+      if (!same(await read(), was)) throw new Error("its sprint or assignee was changed by someone else meanwhile. The latest is loading");
       sent = true;
-      await apiPatch(r.id, { ...(to.sprint !== was.sprint && { [CFG.sprintField]: to.sprint }), ...(to.who !== was.who && { assigned_to: to.who }) });
-      done();
-    } catch (err) {
-      // Once sent, a save can have gone through whole or in part all the same: a lost answer, or one field refused
-      const at = sent ? await read().catch(() => null) : null;
-      const part = at && [was, to].some((x) => x.sprint === at.sprint) && [was, to].some((x) => x.who === at.who) && !same(at, was) &&
-        { sprint: at.sprint, sprintName: (at.sprint === to.sprint ? to : was).sprintName, who: at.who, name: (at.who === to.who ? to : was).name };
-      if (same(at, to)) done();
-      else if (part) {
-        byPut(r, part);
-        const not = part.sprint !== to.sprint ? `moved to ${to.sprintName}` : to.who ? `assigned to ${to.name}` : "unassigned";
-        byToast(`${r.num} was ${what(part)}, but not ${not}: ${err.message}`, { bad: true, undo: undoFrom(part), num: r.num });
-      } else {
-        byPut(r, was);
-        byToast(sent && !at ? `Couldn't check whether ${r.num} was moved: ${err.message}. Reload the page to see where it is`
-          : `${r.num} wasn't moved: ${err.message}${err.other ? ". The latest is loading" : ""}`, { bad: true, num: r.num });
-      }
+      at = place(await apiPatch(r.id, { ...(to.sprint !== was.sprint && { [CFG.sprintField]: to.sprint }), ...(to.who !== was.who && { assigned_to: to.who }) }));
+    } catch (err) { failed = err; }
+    // Once sent, a save can have gone through whole or in part all the same: a lost answer, or one field refused.
+    // And a rule in ServiceNow can change the field that wasn't sent
+    if (sent && (!at || !same(at, to))) at = await read().catch(() => null);
+    const ours = at && [was, to].some((x) => x.sprint === at.sprint) && [was, to].some((x) => x.who === at.who);
+    const undo = undoing || !at ? null : () => byMove({ ...r, who: at.who, name: at.name }, at, was, true);
+    const say = (text, bad) => byToast(`${r.num} ${text}`, { bad, undo: bad && same(at || was, was) ? null : undo, num: r.num });
+    if (at && same(at, to)) say(undoing ? "is back where it was" : what(to));
+    else if (at && !same(at, was) && (ours || !failed)) {
+      byPut(r, at);
+      if (failed) say(`was ${what(at)}, but not ${at.sprint !== to.sprint ? `moved to ${to.sprintName}` : to.who ? `assigned to ${to.name}` : "unassigned"}: ${failed.message}`, true);
+      else say(`was ${what(at)}. ServiceNow or someone else changed the ${at.sprint !== to.sprint ? "sprint" : "assignee"} at the same time`, true);
+    } else {
+      byPut(r, was);
+      if (sent && !at) say(`may have been moved, it couldn't be checked: ${failed ? failed.message : "no answer"}. Reload the page to see where it is`, true);
+      else say(`wasn't moved: ${failed ? failed.message : "ServiceNow put it back"}`, true);
     }
     bySaving.delete(r.id);
     byMoves++;
-    for (const id of new Set([was.sprint, to.sprint])) { if (byReads[id]) byReads[id].sig = null; byReloadList(id); }
+    for (const id of new Set([was.sprint, to.sprint, at ? at.sprint : ""].filter(Boolean))) { if (byReads[id]) byReads[id].sig = null; byReloadList(id); }
     byPerson();
   };
   // Over a person: that person, in that sprint. Anywhere else on a sprint, open or not: the same person, there

@@ -35,8 +35,12 @@ On the Agile board's **Sprint Planning** tab, **As a list / By person** at the t
 - **The page's search** applies here too
 - **Drag a story** onto a person to assign it to them, or onto a sprint's header to move it there with the same person. Onto a person in another sprint does both. It saves right away, and **Undo** at the bottom puts it back. If someone else changed its sprint or person meanwhile, nothing is saved
 - **Someone with no stories in the sprint** has no row to drop on: click the story's number and change Assigned to
-- **Sort by column:** once a person is open, click Number, Title, State or Points above the stories. Click again to turn it around, and a third time for ServiceNow's order. Each person's stories are sorted in every sprint, only on your screen, and the choice is remembered
-- **To reorder stories, or drag them to and from the backlog,** switch to **As a list**
+- **Your own columns:** the stories show the columns you have in ServiceNow's list, in your order. The gear at the left of the headings opens ServiceNow's own window to change them. The story number always shows, since it opens the story
+- **Reorder:** drag a story above or below another of the same person's stories. It takes that place in the sprint's whole order, and everyone else's stories keep theirs. **Undo** puts it back
+- **Sort by column:** click a heading. Click again to turn it around, and a third time for ServiceNow's order. Each person's stories are sorted in every sprint, only on your screen, and the choice is remembered. While they're sorted, they can't be dragged into another order
+- **To drag stories to and from the backlog,** switch to **As a list**
+
+**Sorting ServiceNow's own lists:** in **As a list**, and in the backlog, click a heading the same way. Each list sorts by itself, across all its pages, only on your screen and until you leave the page. From a sorted list you can still drag a story to another list; that list goes back to ServiceNow's order as you start, so the story lands where you drop it. Text added over time, such as Work notes, can't be sorted by.
 
 ## Card styles
 

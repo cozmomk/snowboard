@@ -439,10 +439,11 @@
       .spm-by-sum{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.spm-by-sum b{font-size:20px;font-weight:700}
       .spm-by-flag{font-size:13px;font-weight:600;color:#7a4300}.spm-by-flag.spm-over{color:${C.red}}
       .spm-by-story{display:grid;grid-template-columns:var(--spm-by-cols);align-items:center;gap:12px;padding:7px 16px 7px 56px;background:${SP.bg}}
-      .spm-by-head{display:grid;grid-template-columns:var(--spm-by-cols);gap:12px;padding:4px 16px 4px 56px;border-top:1px solid ${SP.line}}
+      .spm-by-head{display:grid;grid-template-columns:var(--spm-by-cols);align-items:center;gap:12px;padding:4px 16px 4px 56px;border-top:1px solid ${SP.line}}
       .spm-by-head > span{font-size:13px;font-weight:700}
       .spm-by-head button{justify-self:start;max-width:100%;border:0;padding:2px 0;background:none;color:inherit;font:inherit;font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer}
       .spm-by-head button:hover{text-decoration:underline}.spm-by-head button:focus-visible{outline:2px solid ${SP.link};outline-offset:2px}
+      .spm-by-head .spm-by-cog{max-width:none;margin-left:-4px;font-size:20px;line-height:1;font-weight:400;color:${SP.link}}.spm-by-head .spm-by-cog:hover{text-decoration:none;color:${SP.text}}
       .spm-by-untitled{font-style:italic}
       .spm-by-story[draggable=true]{cursor:grab}.spm-by-story[draggable=true]:hover{background:${SP.soft}}
       .spm-by-held,.spm-by-saving{opacity:.45}
@@ -8206,7 +8207,7 @@
     const head = mk(document, "div"), now = bySort(cols); head.className = "spm-by-head";
     const cog = byPanelOf(sprint)?.querySelector(".sn-ag-table th [ng-click^='handleColumnConfiguration']");
     if (cog) {   // the list's own, which is hidden with it
-      const b = mk(document, "button", "⚙"); b.type = "button"; b.dataset.by = `${sprint}|cols`; b.setAttribute("aria-label", "Choose the columns, in ServiceNow's own list settings");
+      const b = mk(document, "button", "⚙"); b.type = "button"; b.className = "spm-by-cog"; b.dataset.by = `${sprint}|cols`; b.setAttribute("aria-label", "Choose the columns, in ServiceNow's own list settings");
       b.addEventListener("click", () => cog.click());
       head.append(b);
     } else head.append(mk(document, "span"));   // above the grips

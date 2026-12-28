@@ -122,10 +122,10 @@ function boardPage(db) {
           <a class="sn-card-component-detail open-record-button" style="display:block;width:100%;color:inherit" href="rm_story.do?sys_id=${n}_id">${n}</a>
           <sn-time-ago class="sn-card-component-time" style="display:block"><time><span>2mo ago</span></time></sn-time-ago>
         </div></div></div></li>`;
-  const cell = (lane) => `<li${db.noLaneIds ? "" : ` id="lane_${lane}"`} class="vtb-lane" style="list-style:none;width:320px;background:#9cc">
+  const cell = (lane, swim) => `<li${db.noLaneIds ? "" : ` id="lane_${lane}"`} class="vtb-lane" style="list-style:none;width:320px;background:#9cc">
     <div class="card-draggable-area"><div class="lane-body-wrapper"><ul class="vtb-lane-body" style="padding:0;margin:0">
-    ${Object.entries(db).filter(([, r]) => r.lane === lane && !r.deleted && !r.copyOf).map(([n, r]) => card(n, r)).join("")}</ul></div></div></li>`;
-  // db.columns, db.boardCss, db.boardTools, db.formCss, db.formFields, db.asideInfo, db.activity, db.storyDesc, db.group: set by showcase/shoot.js (the README's
+    ${Object.entries(db).filter(([, r]) => r.lane === lane && (!swim || r.swim === swim) && !r.deleted && !r.copyOf).map(([n, r]) => card(n, r)).join("")}</ul></div></div></li>`;
+  // db.columns, db.swimlanes, db.boardCss, db.boardTools, db.formCss, db.formFields, db.asideInfo, db.activity, db.storyDesc, db.group: set by showcase/shoot.js (the README's
   // pictures); left out, the board is the plain one the tests use
   const columns = db.columns || [["A", "Draft"], ["B", "Ready"]];
   const inLane = (l) => Object.values(db).filter((r) => r && r.lane === l && !r.hidden && !r.deleted && !r.copyOf).length;
@@ -147,9 +147,9 @@ function boardPage(db) {
     `<li id="lane_${l}" class="v-lane-header-item" style="list-style:none;width:320px"><header class="vtb-lane-header" style="background:#6aa;color:#fff;padding:10px;display:flex;gap:8px">
     <div class="vtb-lane-header-title"><label>${t}</label></div><span class="lane-count">${db.columns ? inLane(l) : 2}</span><span style="margin-left:auto">⋮</span></header></li>`).join("")}</ul></div>
   ${db.noSwimlanes ? `<ul class="vtb-lanes-sortable" style="display:flex;gap:8px;padding:0;margin:0">${columns.map(([l]) => cell(l)).join("")}</ul>` : `<ul class="swim-lanes" style="padding:0;margin:0">
-    <li id="swim_lane_1" class="swim-lane-li" style="list-style:none"><div class="vtb-swim-lane-container">
-      <div class="swim-lane-header" style="background:#bdd;padding:6px"><div class="title" style="display:flex;gap:8px"><div class="vtb-swimlane-header-title"><label>BA 2026-10-05</label></div><span>4</span></div></div>
-      <div class="swim-lane-body"><ul class="vtb-lanes-sortable" style="display:flex;gap:8px;padding:0;margin:0">${columns.map(([l]) => cell(l)).join("")}</ul></div></div></li>
+    ${(db.swimlanes || ["BA 2026-10-05"]).map((name, k) => `<li id="swim_lane_${k + 1}" class="swim-lane-li" style="list-style:none"><div class="vtb-swim-lane-container">
+      <div class="swim-lane-header" style="background:#bdd;padding:6px"><div class="title" style="display:flex;gap:8px"><div class="vtb-swimlane-header-title"><label>${name}</label></div><span>4</span></div></div>
+      <div class="swim-lane-body"><ul class="vtb-lanes-sortable" style="display:flex;gap:8px;padding:0;margin:0">${columns.map(([l]) => cell(l, db.swimlanes && name)).join("")}</ul></div></div></li>`).join("")}
   </ul>`}
 </div>
 <script>

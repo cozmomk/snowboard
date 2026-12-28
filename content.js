@@ -4001,9 +4001,8 @@
     if (attachStop || !/^\w+$/.test(id)) return;
     const frame = mk(document, "iframe", "", "position:fixed;inset:0;width:100%;height:100%;border:0;z-index:2147483001;background:transparent;color-scheme:normal;cursor:progress");
     frame.id = "sn-spm-attach"; frame.title = "Attachments";
-    let seen = false, gone = 0;
+    let seen = false, gone = 0, waited = 0;
     const isOpen = () => { try { return !!frame.contentDocument.querySelector(".modal"); } catch { return false; } };
-    const from = Date.now();
     const stop = attachStop = (tell = true) => {
       if (attachStop !== stop) return;
       attachStop = null; clearInterval(timer);
@@ -4012,7 +4011,7 @@
     };
     const timer = setInterval(() => {
       if (isOpen()) { seen = true; gone = 0; }
-      else if (seen ? ++gone > 1 : Date.now() - from > 15000) stop();
+      else if (seen ? ++gone > 1 : ++waited > 100) stop();   // counted, not timed: a large board can hold the page up for long
     }, 150);
     frame.addEventListener("load", () => {
       if (seen) { stop(); return; }   // it went to another page

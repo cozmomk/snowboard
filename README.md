@@ -142,7 +142,7 @@ First, turn on **Sprint planning** at the bottom right of the board, or press **
 
 ### Go through the whole sprint
 
-Click **▶ Plan the sprint**. It shows your own unfinished stories on the board, one at a time. To plan the whole team's, turn off ⚙ > **Plan** > **Only my own stories**.
+Click **▶ Plan the sprint**. It shows your own unfinished stories in the board's sprints, one at a time. To plan the whole team's, turn off ⚙ > **Plan** > **Only my own stories**.
 
 <img src="docs/images/plan-after.png" alt="The planning window beside a list of every story in the sprint, with a progress bar: one is marked to come back to, and the open one shows what was filled in. In the window, Delivered part is picked out of four answers, a line says what Submit will do, and one card for the work completed, with points, an update and a green Complete sign, has an arrow to the dashed place in the next sprint it moves to">
 

@@ -111,7 +111,7 @@ module.exports = async (check) => {
   const f = await start({ seed: db3 });
   try {
     await f.turnOn();
-    await f.clickRollover("STRY0000001");
+    await f.board().evaluate(() => openStory("STRY0000001"));
     await f.until(() => f.main() && f.main().evaluate(() => !!document.getElementById("sn-spm-enh-new")), 10000, "+ New enhancement on the form");
     const m = f.main();
     await m.evaluate(() => { document.getElementById("sys_display.rm_story.enhancement").value = "Zebra form"; document.getElementById("sn-spm-enh-new").click(); });

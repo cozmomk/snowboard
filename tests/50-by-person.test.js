@@ -22,9 +22,10 @@ ${[[A, "EX 1"], [B, "EX 2"], [E, "EX 3"]].map(([id, name]) => `<div class="panel
 <div class="panel"><div class="panel-heading">Backlog</div><div class="panel-collapse in"><div class="sn-ag-table">Backlog list</div></div></div></div></body>`;
 
 module.exports = async (check) => {
-  const h = await start({ settings: { spStory: false } });
+  const h = await start();
   try {
     const p = h.page, stories = seed(), reads = [];
+    await p.evaluate(() => localStorage.setItem("sn_spm_settings", '{"spStory":false}'));   // stories open in ServiceNow's form
     let deny = false;
     const f = (value, display_value = value) => ({ value, display_value });
     await p.context().route(/agile_board\.do/, (r) => r.fulfill({ contentType: "text/html", body: HTML }));

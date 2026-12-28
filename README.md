@@ -48,7 +48,7 @@ It works as you, with your own ServiceNow permissions. It can't see or change an
 | --- | --- |
 | **What it reads** | The stories on your board and what they link to, such as sprints, projects, notes and checklists |
 | **What it changes** | Only what you tell it to. Edits you make on a card or in the story view, and stories you drag on the Sprint Planning page, save right away, like any ServiceNow edit. On the story form, nothing is saved until you click **Save** or **Update** |
-| **What it creates** | A copy of a story, when you click **⇥** or submit **Delivered part** while planning, and checklist items you type |
+| **What it creates** | A copy of a story, when you submit **Delivered part** while planning, and checklist items you type |
 | **What others see** | Your edits, under your name, in the story's normal history. Not your view of the board |
 | **Where data goes** | Nowhere but your own ServiceNow site. No tracking, and no AI service |
 | **What it keeps** | Your settings and recent steps, in your browser, plus one on/off cookie |
@@ -159,17 +159,9 @@ Say what happened to each story:
 
 ### Do one story
 
-Click **⇥** on its card. This makes the copy right away and opens it beside the original.
+Click **⇥** on its card. The same window opens at that story, with the rest of the list beside it. It works on anyone's story, as long as it's in a sprint.
 
-<img src="docs/images/rollover-after.png" alt="The copy on the left set to Complete and the original on the right moved to the next sprint, with the next steps in a bar along the bottom">
-
-Green is filled in for you. Yellow is yours to check.
-
-1. **Copy, left:** enter the points you completed and add a note.
-2. **Original, right:** check the sprint and points, then click **Save**.
-3. **Copy, left:** click **Update**.
-
-Clicked ⇥ by mistake? Click **Delete** on the copy. The original keeps its old sprint and points unless you've already saved it.
+Clicked ⇥ by mistake? Press **Esc**. Nothing has been saved.
 
 ## How do I…?
 

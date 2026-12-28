@@ -144,7 +144,9 @@ async function planning(check) {
     check("⇥ on the unfinished cards only", (await p.evaluate(() => [...document.querySelectorAll(".spm-ag-card")].map((c) => !c.querySelector(".spm-roll").hidden).join())) === "true,true,false");
     await p.hover(".spm-ag-card >> nth=0");
     await p.click(".spm-ag-card >> nth=0 >> .spm-roll");
-    check("⇥ opens the story to be copied", (await p.evaluate(() => `${window.opened.join()} ${JSON.parse(sessionStorage.getItem("sn_spm_autocopy")).num}`)) === "STRY0090010 STRY0090010");
+    await h.until(() => p.evaluate(() => !!document.querySelector(".spm-rl-card.spm-cur") && !document.querySelector(".spm-pl-go:disabled")), 8000, "the planning window");
+    check("⇥ opens the planning window at that story, not the story's form", !(await p.evaluate(() => window.opened.length)) && (await p.textContent(".spm-pl-meta a")) === "STRY0090010");
+    await p.click("#sn-spm-plan [aria-label=Close]");
 
     await p.click("[data-mode=list]");
     await p.click("#sn-spm-plan-btn");

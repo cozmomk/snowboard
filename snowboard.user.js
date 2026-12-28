@@ -2,8 +2,8 @@
 // @name         ServiceNow Sprint Plan Mode
 // @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.100.0
-// @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
+// @version      3.102.0
+// @description  Plan the sprint, and see and edit more on the cards and in the story view, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
 // @run-at       document-idle
@@ -24,12 +24,8 @@
  * the extension's isolated world, where g_form does not exist, so it could
  * only type text into the Sprint box (which ServiceNow ignores on save).
  *
- * Flow (per story, while Sprint planning is ON):
- *   A. Open a STRY story          -> "Copy Story" highlighted; YOU click it (no auto-click by default)
- *   B. Copy opens                 -> State = Closed/Complete (green), Points + Update (yellow)
- *      You click Update           -> copy's points are remembered
- *   C. Original story reappears   -> Sprint = next sprint (green), Points = copy's (yellow), Update (yellow)
- *      You click Update           -> back to idle
+ * While Sprint planning is ON, "Plan the sprint" goes through the sprint's unfinished stories one by
+ * one; ⇥ on a card opens the same window at that story. Nothing is saved before Submit.
  *
  * Toggle: floating button (bottom-right), or Alt+Shift+S in any ServiceNow frame.
  */
@@ -37,7 +33,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.100.0";
+  const VERSION = "3.102.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -46,25 +42,21 @@
   const CFG = {
     table: "rm_story",
     copyAction: "sysverb_copy_story",             // the same UI action's name: the planning queue runs it without opening the form
-    copyLinkText: ["copy story"],                 // UI action label(s), case-insensitive
     closedStateLabels: ["closed", "complete", "closed complete"], // first match wins
     pointsField: "story_points",
     sprintField: "sprint",
-    autoClickCopy: false,                         // true = click Copy Story for you after a countdown
-    copyDelayMs: 3000,                            // countdown length when autoClickCopy is true
     copyGuardMs: 12 * 60 * 60 * 1000,             // never copy the same story twice within 12 h
     requiredFields: ["enhancement", "theme", "product", "project"], // outlined red when empty (never blocks)
-    sideBySide: true,                             // copy on the left, original on the right
-    notesField: "work_notes",                     // the copy's "Notes on progress or actions taken"
+    notesField: "work_notes",                     // where your updates and comments go
     // Condensed view: only these fields stay visible on the story forms ("Show all fields" undoes it)
     condensedFields: ["number", "theme", "epic", "state", "story_points", "sprint", "product", "release",
       "assignment_group", "assigned_to", "project", "project_phase", "short_description", "description",
       "work_notes", "enhancement"],
     moveUnderDescription: ["work_notes", "enhancement"],   // brought up right under Description
     enhancementTable: "rm_enhancement",           // its short description is shown under Enhancement
-    boardCards: true,                             // points badge + "Copy to next sprint" on board cards
+    boardCards: true,                             // points badge + "Plan this story" on board cards
     boardTotals: true,                            // point totals per column, swimlane and cell (visible cards)
-    noRolloverStates: /complete|closed|cancel/i,  // no "Copy to next sprint" on stories in these states
+    noRolloverStates: /complete|closed|cancel/i,  // no ⇥ on stories in these states
     copyTitle: /^\s*copy of\b/i,                  // titles of stories made by Copy Story: no ⇥ on these
     sprintTotalAnchor: "",
     sprintCapacityField: "",
@@ -83,14 +75,11 @@
     cardViewRequired: ["acceptance_criteria"],    // card view: also shown in red when empty (mandatory on the story form)                             // card view, Related tab: how many other stories to list
     checklistItemTable: "checklist_item",         // checklist item names, for the boxes' tooltips (sketch only)
     // Tiny icons on board cards when these are empty (hover: "Missing …"); same states hidden as above
-    // Filled in on the original from the copy, but only where the original's field is empty
-    syncToOriginal: ["theme", "product", "enhancement", "project"],
     cardMissingFields: [
       { field: "enhancement", label: "Enhancement", icon: "E" },
       { field: "theme", label: "Theme", icon: "T" },
       { field: "product", label: "Product", icon: "P" }
-    ],
-    workflowTtlMs: 30 * 60 * 1000                 // forget a half-finished flow after 30 min
+    ]
   };
 
   const KEY_MODE = "sn_spm_on";
@@ -98,10 +87,7 @@
   // auto-clicked Copy Story and could loop; we keep their flags OFF so they stay idle.
   const OLD_MODE_KEYS = ["sn_vtb_sprint_plan_mode", "sn_spm_mode"];
   const OLD_BUTTON_IDS = ["sn-sprint-plan-toggle", "sn-spm-toggle"];
-  const KEY_WF = "sn_spm_workflow";
-  const KEY_DONE = "sn_spm_done";     // { copy, orig } of the last finished rollover (this tab)
   const KEY_COPIED = "sn_spm_copied";        // { STRY…: timestamp } stories copied recently, all tabs
-  const KEY_LAST_AUTO = "sn_spm_last_auto";  // last auto-click, all tabs
   const TAG = "[SNOWboard]";
   const log = (...a) => console.info(TAG, ...a);
   // One clear console warning per kind of problem, e.g. when ServiceNow's page structure changed
@@ -130,7 +116,7 @@
   };
   // One feature failing must not stop the others: each runs on its own, and a failure is reported once
   const FEATURE_NAMES = { boardCards: "Board cards (badges, icons, card styles)", boardTotals: "Point totals, sprint total and capacity rings",
-    plan: "The planning queue", cardView: "The story view", processForm: "Story form helpers", copyStep: "The rollover steps", toggle: "The Sprint planning button", byPerson: "As cards and By person on the Sprint Planning page" };
+    plan: "The planning queue", cardView: "The story view", processForm: "Story form helpers", storyWindow: "The story form's window and the status box", toggle: "The Sprint planning button", byPerson: "As cards and By person on the Sprint Planning page", agStory: "The story view on the Sprint Planning page" };
   // A part that keeps failing (5 passes in a row) is switched off until the page reloads, and what it
   // drew is taken away, so that ServiceNow's own page shows instead of a half-drawn one
   const failures = {}, partsOff = new Set(), CLEANUPS = {};   // CLEANUPS: part -> how to remove what it drew
@@ -200,16 +186,6 @@
     else if (e.key === null) console.warn(TAG, "localStorage was cleared by", e.url);
   });
 
-  const getWf = () => {
-    try {
-      const wf = JSON.parse(sessionStorage.getItem(KEY_WF));
-      if (wf && Date.now() - (wf.ts || 0) < CFG.workflowTtlMs) return wf;
-    } catch {}
-    return { step: "IDLE" };
-  };
-  const setWf = (wf) => sessionStorage.setItem(KEY_WF, JSON.stringify({ ...wf, ts: Date.now() }));
-  const resetWf = () => setWf({ step: "IDLE" });
-
   // Stories already copied (guards against duplicate copies, even across reloads and tabs).
   // Kept in localStorage only. Before v3.8 it was mirrored in a cookie with the story numbers,
   // which was sent to the instance with every request; that cookie is deleted here.
@@ -224,11 +200,6 @@
     const now = Date.now();
     for (const k of Object.keys(c)) if (now - c[k] > CFG.copyGuardMs) delete c[k];
     c[num] = now;
-    localStorage.setItem(KEY_COPIED, JSON.stringify(c));
-  };
-  const unmarkCopied = (num) => {
-    const c = getCopied();
-    delete c[num];
     localStorage.setItem(KEY_COPIED, JSON.stringify(c));
   };
   const copiedAt = (num) => {
@@ -253,12 +224,12 @@
     { section: "view", key: "cvFacts", label: "Key facts strip", hint: "Under the card view's header: state and time in this step, points and share of the sprint, assignee, sprint (click to change it), checklist (click to go to it) and project", def: true },
     { section: "view", key: "cvDetails", label: "Story details in the card view", hint: "Every field from the card view and the story form in one place: Status, People, Planning, Classification and Acceptance criteria, each editable in place (one save per field)", def: true },
     { section: "view", key: "cvSplit", label: "Story tabs", hint: "Summary, Work notes, Field changes and Related, one at a time, with a dot on a tab that needs a look. Off: the description above one mixed activity list", def: true },
-    { section: "cards", key: "rollover", label: "Copy to next sprint (⇥)", hint: "In the card's top-right corner on hover, while Sprint planning is on", def: true },
+    { section: "cards", key: "rollover", label: "Plan this story (⇥)", hint: "In the card's top-right corner on hover, while Sprint planning is on: opens Plan the sprint at that story", def: true },
     { section: "lanes", key: "totals", label: "Point totals", hint: "Columns, swimlanes, and each column in a swimlane", def: true },
     { section: "lanes", key: "capacityRings", label: "Capacity rings on people", hint: "On single-sprint boards: a ring around each person's avatar in the filter bar, filled with their points (done, doing, to do) against their capacity", def: true },
     { section: "lanes", key: "sprintTotal", label: "Sprint total", hint: "On single-sprint boards (no swimlanes): stories, points and the share of the sprint capacity, beside the board's title", def: true },
     { section: "agile", key: "spPeople", label: "As cards and By person", hint: "On the Agile board's Sprint Planning page: a switch that shows each sprint's stories as cards, in your card style, or grouped by who they're assigned to, with their points against the capacity per person", def: true },
-    { section: "form", key: "sideBySide", label: "Side-by-side copy and original", hint: "Two popups while rolling a story over", def: true },
+    { section: "agile", key: "spStory", label: "Story view", hint: "On the Agile board's Sprint Planning page: a story opens in the story view, as on a board, with the same choices as Card view. Off: ServiceNow's story form", def: true },
     { section: "form", key: "condensed", label: "Condensed story form", hint: "Main fields only (Show all fields still works)", def: true }
   ];
   // The planning queue's fields: [field, label, shown side by side ("each") or once for both, on by default]
@@ -386,8 +357,8 @@
   const FONT = '"Source Sans Pro", SourceSansPro, Lato, "Helvetica Neue", Arial, sans-serif';
   const C = {
     navy: "#032d42", text: "#1d2a35", muted: "#5d6b77", border: "#c9d1d8", line: "#e6eaee",
-    copy: "#2e7d32",       // COPY: complete, work that was done
-    original: "#1565c0",   // ORIGINAL: work planned
+    copy: "#2e7d32",       // green: complete, work that was done
+    original: "#1565c0",   // blue: work planned
     red: "#c62828"
   };
   // ServiceNow's classic pages load Source Sans Pro's bold weights as families of their own
@@ -976,6 +947,41 @@
       .spm-cv-on .spm-uv-cklist .spm-sk-ckrow{min-height:28px;padding:0;align-items:center}
       .spm-cv-on .spm-uv-file{min-height:28px;align-items:center;padding:0}
       .spm-cv-on .spm-cv-relrow{min-height:36px;padding:0 12px}
+      /* the story view on the Sprint Planning page: the script's own window, to the board's measures */
+      .spm-ag-story{--spm-cv-accent:#1f8476;display:block !important;position:fixed;inset:0;z-index:1050;overflow:auto;opacity:1;background:rgba(0,0,0,.5);color:#2e2e2e;font:13px/18.57px ${FONT}}
+      .spm-ag-story *{box-sizing:border-box}
+      .spm-ag-story .modal-dialog{position:relative;width:900px;max-width:calc(100vw - 24px);height:calc(100vh - 100px);min-height:360px;margin:50px auto;transform:none}
+      .spm-ag-story .modal-content{height:100%;background:#fff;border:1px solid #cbcbcb;border-radius:3px;box-shadow:0 5px 15px rgba(0,0,0,.5);overflow:hidden;outline:0}
+      .spm-ag-story .modal-header{display:flex;align-items:center;gap:12px;min-height:52px;padding:8px 16px;border-bottom:1px solid #e5e5e5}
+      .spm-ag-story .modal-title{display:flex;align-items:center;flex:1 1 auto;min-width:0;margin:0;font-size:17px;line-height:24px;font-weight:500}
+      .spm-ag-story .modal-title > a{flex:0 0 auto;color:#4a4a4a;text-decoration:none}.spm-ag-story .modal-title > a:hover{text-decoration:underline}
+      .spm-ag-story .spm-cv-mode{float:none;flex:0 0 auto;margin:0}
+      .spm-ag-near{display:flex;flex:0 0 auto}.spm-ag-near button,.spm-ag-close{display:flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;color:#4a4a4a;background:#fff;border:1px solid #cbcbcb;cursor:pointer}
+      .spm-ag-near button:first-child{border-radius:3px 0 0 3px}.spm-ag-near button:last-child{border-left:0;border-radius:0 3px 3px 0}
+      .spm-ag-near button:disabled{color:#b0b0b0;background:#e6e9eb;cursor:default}
+      .spm-ag-close{flex:0 0 auto;border:0;border-radius:3px;font-size:20px}.spm-ag-near button:not(:disabled):hover,.spm-ag-close:hover{background:#eef1f3}
+      .spm-ag-near button:focus-visible,.spm-ag-close:focus-visible,.spm-ag-story .modal-title > a:focus-visible,.spm-ag-story .activity-submit:focus-visible{outline:2px solid #278efc;outline-offset:1px}
+      .spm-ag-story .modal-body{display:flex;padding:0;overflow:hidden}
+      .spm-ag-story .sn-stream-wrapper{display:flex;flex-direction:column;flex:1 1 auto;min-width:0;overflow:hidden auto}
+      .spm-ag-story .vtb-card-details-description{flex:0 0 auto;font-size:14px;line-height:1.2}
+      .spm-ag-story .sn-focus-textarea-value{display:block;min-height:28px;padding-top:3px;padding-bottom:3px;border:1px solid transparent;white-space:pre-wrap;overflow-wrap:anywhere}
+      .spm-ag-story .spm-uv-editing > .sn-focus-textarea-value{display:none !important}
+      .spm-ag-story .vtb-card-details-stream{flex:1 0 auto;background:#f4f6f7;border-top:1px solid #e5e5e5}
+      .spm-ag-story .sn-aside-wrapper{flex:0 0 320px;border-left:1px solid #e5e5e5}
+      .spm-ag-story .comment-box{display:flex;align-items:flex-end;gap:12px}
+      .spm-ag-story .comment-box textarea{flex:1 1 auto;min-width:0;height:53px;min-height:53px;margin:0;padding:6px 6px 6px 14px;font:15px/20px ${FONT};color:inherit;background:#fff;border:1px solid #cbcbcb;border-radius:3px;resize:none}
+      .spm-ag-story.spm-cv-tabbed:not(.spm-cv-story) .comment-box textarea{box-shadow:inset 5px 0 0 #fff,inset 10px 0 0 #ffd700}
+      .spm-ag-story .sn-controls{flex:0 0 auto}.spm-ag-story .activity-submit{height:34px;padding:0 14px;border:1px solid;border-radius:4px;cursor:pointer}.spm-ag-story .activity-submit:disabled{opacity:.6;cursor:default}
+      .spm-ag-story .spm-ag-said{margin-top:6px;color:#b3261e;overflow-wrap:anywhere}.spm-ag-story .spm-ag-said:empty{display:none}
+      .spm-ag-story li.h-card{position:relative;list-style:none;margin:0 0 10px;padding:14px 18px;background:#fff;border:1px solid #cbcbcb;border-radius:3px;overflow:hidden}
+      .spm-ag-story li.h-card:not(:has(.sn-card-component_records)){box-shadow:inset 5px 0 0 #ffd700}
+      .spm-ag-story .spm-ag-by{display:flex;gap:12px;color:#455464}.spm-ag-story .sn-card-component-time{margin-left:auto;color:#666;text-align:right}
+      .spm-ag-story .date-calendar{display:none}
+      .spm-ag-story .sn-card-component_summary{margin-top:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+      .spm-ag-story .sn-widget-list{margin:8px 0 0;padding:0;list-style:none}
+      .spm-ag-story .sn-widget-list li{display:grid;grid-template-columns:130px minmax(0,1fr);gap:20px}
+      .spm-ag-story .sn-widget-list-table-cell{overflow-wrap:anywhere}.spm-ag-story .sn-widget-list-table-cell:first-child{text-align:right;color:#666}
+      .spm-ag-story .sn-widget-list-table-cell .spm-ag-was{color:#666}
       .spm-visually-hidden{position:absolute !important;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);border:0;padding:0;opacity:0}
       input.spm-switch{appearance:none;-webkit-appearance:none;flex:0 0 auto;width:28px;height:16px;margin:0;border-radius:8px;background:#c9d1d8;position:relative;cursor:pointer;transition:background .12s}
       input.spm-switch::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:left .12s}
@@ -1004,13 +1010,7 @@
       .spm-card{background:#fff;border:1px solid ${C.border};border-left:6px solid var(--spm-c);border-radius:4px;
         box-shadow:0 1px 3px rgba(3,45,66,.12)}
       .spm-head{display:flex;align-items:center;gap:10px;padding:8px 12px}
-      .spm-card .spm-head + .spm-body{border-top:1px solid ${C.line}}
-      .spm-tag{background:var(--spm-c);color:#fff;font-weight:700;font-size:11px;letter-spacing:.08em;
-        padding:2px 9px;border-radius:10px;white-space:nowrap}
-      .spm-title{font-weight:700;font-size:14px;color:var(--spm-c);white-space:nowrap}
       .spm-sub{color:${C.muted};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
-      .spm-body{padding:12px;display:grid;grid-template-columns:max-content 1fr;gap:8px 12px;align-items:center}
-      .spm-label{color:${C.muted};text-align:right}
       .spm-hint{color:${C.muted};font-size:13px}
       .spm-input{width:100%;border:1px solid #b6bec5;border-radius:4px;padding:5px 8px;font:13px ${FONT};color:${C.text};background:#fff}
       .spm-input:hover:not(:disabled):not(:focus){background:#f4f6f8}
@@ -1038,24 +1038,6 @@
       .spm-bar .spm-history{max-height:96px}
     `;
     (doc.head || doc.documentElement).appendChild(css);
-  };
-
-  const PALETTE = {
-    green: ["#e8f5e9", "#2e7d32", "#1b5e20"],
-    yellow: ["#fff8e1", "#f2b400", "#5d4200"]
-  };
-  const touched = new Map();   // element -> its original inline styles, restored on OFF
-  const highlight = (el, color) => {
-    if (!el) return;
-    if (!touched.has(el)) {
-      touched.set(el, ["background-color", "outline", "outline-offset", "color"].map((p) =>
-        [p, el.style.getPropertyValue(p), el.style.getPropertyPriority(p)]));
-    }
-    const [bg, border, fg] = PALETTE[color];
-    el.style.setProperty("background-color", bg, "important");
-    el.style.setProperty("outline", `2px solid ${border}`, "important");
-    el.style.setProperty("outline-offset", "1px", "important");
-    el.style.setProperty("color", fg, "important");
   };
 
   // The status box lives at the bottom-left of the whole page (the top window), not in a popup.
@@ -1127,7 +1109,7 @@
   };
   const hhmm = (t) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
-  let current = null;   // { text, action } of the current "Next:" instruction
+  let current = "";   // the current "Next:" instruction
   let renderedLogLen = -1;
   const renderBanner = () => {
     if (!current || !isOn() || !document.body) return;
@@ -1140,7 +1122,7 @@
       t.onclick = () => { sessionStorage.setItem(KEY_DOCK_MIN, "0"); renderBanner(); };
       b.appendChild(t);
       const dk = dock();
-      dk.dataset.owner = isStoryFrame() ? "story" : "top";
+      dk.dataset.owner = onStoryForm() ? "story" : "top";
       dk.dataset.beat = String(Date.now());
       safely("statusBar", clearOfPopup);
       return;
@@ -1154,9 +1136,8 @@
     }
     const row = mk(doc, "div"); row.className = "spm-row";
     const next = mk(doc, "div", "", "flex:1"); next.className = "spm-next";
-    next.append(mk(doc, "b", "Next: "), mk(doc, "span", current.text));
+    next.append(mk(doc, "b", "Next: "), mk(doc, "span", current));
     row.appendChild(next);
-    if (current.action) row.appendChild(smallButton(current.action.label, current.action.onClick, doc));
     const x = smallButton("✕", () => { sessionStorage.setItem(KEY_DOCK_MIN, "1"); renderBanner(); }, doc);
     x.title = "Collapse"; row.appendChild(x);
     b.appendChild(row);
@@ -1172,61 +1153,47 @@
       }
     }
     const dk = dock();
-    dk.dataset.owner = isStoryFrame() ? "story" : "top";
+    dk.dataset.owner = onStoryForm() ? "story" : "top";
     dk.dataset.beat = String(Date.now());
     safely("statusBar", clearOfPopup);
   };
-  const banner = (text, action) => { current = { text, action }; renderBanner(); };
-  const clearBanner = () => { current = null; H().getElementById("sn-spm-banner")?.remove(); };
+  const banner = (text) => { current = text; renderBanner(); };
 
   // Story frames keep the status box "alive"; when no story is open (popup closed), the top
   // window takes it over and shows the latest action with a hint for what to do next.
-  // A frame showing a story form we work on (not the reference popup)
-  const isStoryFrame = () => { try { return onStoryForm() && !isRefFrame(); } catch { return false; } };
   const beatDock = () => {
-    if (!current || !isStoryFrame()) return;
-    if (getLog().length !== renderedLogLen) renderBanner();   // e.g. the ORIGINAL popup logged a change
+    if (!current || !onStoryForm()) return;
+    if (getLog().length !== renderedLogLen) renderBanner();
     const d = H().getElementById("sn-spm-dock");
     if (d) { d.dataset.owner = "story"; d.dataset.beat = String(Date.now()); }
     safely("statusBar", clearOfPopup);
   };
   const idleDock = () => {
-    if (window !== window.top || !isOn() || !document.body || isStoryFrame()) return;
+    if (window !== window.top || !isOn() || !document.body || onStoryForm()) return;
     const d = document.getElementById("sn-spm-dock");
     const storyAlive = d && d.dataset.owner === "story" && Date.now() - Number(d.dataset.beat || 0) < 3000;
     if (storyAlive) return;
     d?.querySelectorAll(".spm-warn").forEach((n) => n.remove());   // notes from closed stories
     if (d?.classList.contains("spm-bar")) { d.classList.remove("spm-bar"); d.style.right = ""; }   // back to the corner
     if (d && d.dataset.owner === "top" && getLog().length === renderedLogLen) return;
-    current = { text: CFG.boardCards
-      ? "click ⇥ on a card to copy it to the next sprint (double-click a card's points to edit them), or open a story and click Copy Story."
-      : "open a story on the board, then click Copy Story in its top bar to roll it over." };
+    current = settings().rollover && CFG.boardCards
+      ? "click ⇥ on a card to finish that story or move it to the next sprint, or ▶ Plan the sprint to go through them all. Double-click a card's points to edit them."
+      : "click ▶ Plan the sprint to go through your unfinished stories.";
     renderBanner();
   };
 
   // Turning the mode off removes everything the script added to the page
   const cleanupUi = () => {
-    clearInterval(countdown);
-    for (const [node, saved] of touched) {
-      for (const [prop, val, prio] of saved) val ? node.style.setProperty(prop, val, prio) : node.style.removeProperty(prop);
-    }
-    touched.clear();
     document.querySelectorAll(".sn-spm-missing").forEach((n) => n.classList.remove("sn-spm-missing"));
-    document.getElementById("sn-spm-copy-btn")?.remove();
-    document.getElementById("sn-spm-solo-popup")?.remove();
     // board badges and icons stay (they work with the mode off); only ⇥ is switched off
     H().getElementById("sn-spm-dock")?.remove();
-    removeSplit();
-    reapRefPopup(true);
     document.getElementById("sn-spm-card")?.remove();
     restoreFormScroll();
-    try { if (window.frameElement) unroundCorners(window.frameElement.ownerDocument); } catch {}
+    try { if (window.frameElement) { unfit(window.frameElement); unroundCorners(window.frameElement.ownerDocument); } } catch {}
     document.getElementById("sn-spm-enh-info")?.remove();
     restoreCondensed();
-    noteBox = null;
-    copyNotes = null;
-    current = null;
-    handledKey = null;
+    current = "";
+    formShown = "";
   };
 
   // Floating toggle: top frame only
@@ -1249,18 +1216,18 @@
     gear.title = `SNOWboard: ${problems} problem${problems === 1 ? "" : "s"} on this page. Open ⚙ for details`;
   };
   // ---- ⚙ Settings panel ---------------------------------------------------------
-  // Three tabs by where things show up (Cards, Totals, Rollover), one line per option with a
-  // switch, explanations in ⓘ tooltips, dependent options inline, and problems as one banner.
+  // Tabs by where things show up, one line per option with a switch, explanations in
+  // ⓘ tooltips, dependent options inline, and problems as one banner.
   const SHORT = { sizeBar: "Story size bar", cvOn: "Restyle the card view", cvFacts: "Key facts strip", cvDetails: "Story details", cvSplit: "Story tabs",
-    rollover: "⇥ Copy to next sprint", wrapTitle: "Wrap long titles", wrapNote: "Wrap the note", ageColors: "Highlight overdue ages", totals: "Column and swimlane totals",
-    sprintTotal: "Sprint total by the title", spPeople: "By person switch", capacityRings: "Capacity rings on people",
-    sideBySide: "Side-by-side copy and original", condensed: "Condensed story form" };
+    rollover: "⇥ Plan this story", wrapTitle: "Wrap long titles", wrapNote: "Wrap the note", ageColors: "Highlight overdue ages", totals: "Column and swimlane totals",
+    sprintTotal: "Sprint total by the title", spPeople: "By person switch", spStory: "Story view", capacityRings: "Capacity rings on people",
+    condensed: "Condensed story form" };
   /** @type {{ id: string, title: string, groups: [title: string, keys: string[]][] }[]} */
   const TABS = [
     { id: "cards", title: "Cards", groups: [["Card style", ["cardStyle"]], ["Pick what to add", ["@picks"]], ["On every card", ["sizeBar", "rollover", "wrapTitle", "wrapNote", "ageColors"]]] },
-    { id: "totals", title: "Totals", groups: [["On the board", ["totals", "sprintTotal", "capacityRings"]], ["On the Sprint Planning page", ["spPeople"]], ["Capacity", ["@capacity"]]] },
+    { id: "totals", title: "Totals", groups: [["On the board", ["totals", "sprintTotal", "capacityRings"]], ["On the Sprint Planning page", ["spPeople", "spStory"]], ["Capacity", ["@capacity"]]] },
     { id: "view", title: "Card view", groups: [["", ["cvOn"]], ["When you open a card", ["cvFacts", "cvDetails", "@order", "cvSplit"]]] },
-    { id: "rollover", title: "Rollover", groups: [["While rolling a story over", ["sideBySide", "condensed"]]] },
+    { id: "form", title: "Story form", groups: [["When you open a story's form", ["condensed"]]] },
     { id: "plan", title: "Plan", groups: [["Stories in the planning queue", ["planMine"]], ["Fields in the planning queue", PLAN_FIELDS.map(([f]) => `plan_${f}`)], ["Partly done", ["planOneNote", "planSubtract"]]] }
   ];
   // The options that do something on the cards as they are set now
@@ -1468,7 +1435,7 @@
       part("Cards (li.vtb-card)", cards, "everything on the board");
       if (cards || findCards().length) {
         part("Story numbers on the cards", findCards().length, "badges, totals, planning");
-        part("Number links (a.open-record-button)", n("li.vtb-card :is(a.sn-card-component-detail, a.open-record-button)"), "totals, ⇥");
+        part("Number links (a.open-record-button)", n("li.vtb-card :is(a.sn-card-component-detail, a.open-record-button)"), "totals, opening a story");
         part("Card titles", n("li.vtb-card .vtb-card-header-wrapper"), "card styles");
         part("Card footers", n("li.vtb-card .vtb-card-component-meta-wrapper"), "card styles");
       }
@@ -1483,9 +1450,7 @@
       part("Sprint Planning: toolbar", n(".ag_sprint_planning .filters-left"), "As cards, By person");
     }
     if (onStoryForm()) {
-      part("Story form: number", storyNumber() ? 1 : 0, "rollover");
-      part("Story form: Update button", updateButton() ? 1 : 0, "rollover");
-      part("Story form: Copy Story link", findCopyLink() ? 1 : 0, "rollover (not offered on every story)");
+      part("Story form: number", storyNumber() ? 1 : 0, "the story form's header and checks");
     }
     return out;
   };
@@ -1651,9 +1616,7 @@
 
   function toggle(source) {
     setOn(!isOn());
-    resetWf();
-    handledKey = null;
-    clearInterval(countdown);
+    formShown = "";
     log("mode", isOn() ? "ON" : "OFF", "via", source);
     ensureToggle();
     if (!isOn()) cleanupUi();
@@ -1675,32 +1638,6 @@
     try { return (gf().getUniqueValue && gf().getUniqueValue()) || ""; } catch { return ""; }
   };
   const storyNumber = () => (gf().getValue("number") || "").trim();
-
-  const updateButtons = () => [...document.querySelectorAll("#sysverb_update, #sysverb_update_bottom")];
-  const updateButton = () =>
-    document.getElementById("sysverb_update") || document.getElementById("sysverb_update_bottom");
-
-  const findCopyLink = () =>
-    Array.from(document.querySelectorAll("a, button, input[type=button], input[type=submit]"))
-      .find((el) => CFG.copyLinkText.includes((el.textContent || el.value || "").trim().toLowerCase()));
-
-  const stateText = () => {
-    try { const sel = gf().getControl("state"); return sel.options ? sel.options[sel.selectedIndex]?.text.trim() || "" : ""; } catch { return ""; }
-  };
-  const setClosedState = () => {
-    const sel = gf().getControl("state");
-    if (!sel || !sel.options) return false;
-    for (const label of CFG.closedStateLabels) {
-      const opt = Array.from(sel.options).find((o) => o.text.trim().toLowerCase() === label);
-      if (opt) {
-        const from = sel.options[sel.selectedIndex]?.text.trim() || "(empty)";
-        gf().setValue("state", opt.value);
-        highlight(sel, "green");
-        return { from, to: opt.text.trim() };
-      }
-    }
-    return false;
-  };
 
   // Some pages (the Agile board's) put their own animate and scrollTo on every element: these are the browser's
   const animate = (n, frames, options) => Element.prototype.animate.call(n, frames, options);
@@ -1741,46 +1678,12 @@
     return list.filter((r) => String(uvVal(r.start_date)) > start && (!group || uvVal(r.assignment_group) === group));
   };
 
-  // "BA 2026-12-14" -> "BA 2026-12-28"
-  const nameplus14 = (label) => {
-    const m = (label || "").trim().match(/^(.*?)(\d{4})-(\d{2})-(\d{2})$/);
-    if (!m) return null;
-    const d = new Date(Date.UTC(+m[2], +m[3] - 1, +m[4] + 14));
-    return m[1] + d.toISOString().slice(0, 10);
-  };
-
   // Reads for many stories: in batches, two at a time (or one, when the first answer decides the rest)
   const inBatches = (list, size, read, atOnce = 2) => {
     const chunks = [];
     for (let k = 0; k < list.length; k += size) chunks.push(list.slice(k, k + size));
     const next = () => (chunks.length ? read(chunks.shift()).then(next) : null);
     return Promise.all(Array.from({ length: atOnce }, () => Promise.resolve().then(next)));
-  };
-
-  // Next sprint = same assignment group, earliest start_date after the current one.
-  // Fallback: sprint whose name is the current name's date + 14 days.
-  const findNextSprint = async () => {
-    const curId = gf().getValue(CFG.sprintField);
-    const curName = gf().getDisplayBox(CFG.sprintField)?.value || "";
-    const F = "sys_id,short_description,start_date,end_date,assignment_group";
-
-    let team = "";
-    if (curId) {
-      const cur = await api(`/api/now/table/rm_sprint/${curId}?sysparm_fields=${F}&sysparm_exclude_reference_link=true`);
-      team = cur && (cur.assignment_group || gf().getValue("assignment_group"));
-      if (cur && cur.start_date && team) {   // no team known: by name, below, never another team's
-        const q = `assignment_group=${team}^start_date>${cur.start_date}^ORDERBYstart_date`;
-        const next = await api(`/api/now/table/rm_sprint?sysparm_query=${encodeURIComponent(q)}&sysparm_limit=1&sysparm_fields=${F}&sysparm_exclude_reference_link=true`);
-        const hits = sprintsAfter(next, cur.start_date, team);
-        if (hits[0]) return { id: hits[0].sys_id, name: hits[0].short_description, from: curName };
-      }
-    }
-    const guess = nameplus14(curName);
-    if (guess) {
-      const hit = await api(`/api/now/table/rm_sprint?sysparm_query=${encodeURIComponent("short_description=" + guess)}&sysparm_limit=1&sysparm_fields=${F}`);
-      if (hit && hit[0] && hit[0].short_description === guess && (!team || !uvVal(hit[0].assignment_group) || uvVal(hit[0].assignment_group) === team)) return { id: hit[0].sys_id, name: hit[0].short_description, from: curName };
-    }
-    return null;
   };
 
   // ---- Required fields (outlined red when empty; never blocks) --------------
@@ -1794,71 +1697,40 @@
     return dismissedMap;
   };
   const isDismissed = (num, f) => !!getDismissed()[`${num}:${f}`];
-  const dismissField = (nums, ...fields) => {
+  const dismissField = (num, field) => {
     const d = { ...getDismissed() };
-    for (const num of nums) for (const f of fields) d[`${num}:${f}`] = Date.now();
+    d[`${num}:${field}`] = Date.now();
     const keys = Object.keys(d).sort((a, b) => d[b] - d[a]).slice(0, 300);   // keep the newest 300
     localStorage.setItem(KEY_DISMISS, JSON.stringify(Object.fromEntries(keys.map((k) => [k, d[k]]))));
     checkRequired();
   };
   const apiValues = {};   // sys_id -> values of required fields that aren't on this form view
-  // Both popups report here (on the status box, which they share); the story ServiceNow opened
-  // shows one note for the two, so a field empty on both is mentioned once.
-  const reportMissing = (num, missing) => {
-    const ref = isRefFrame();
-    const d = ref ? H().getElementById("sn-spm-dock") : dock();
-    if (!d) return;
-    if (ref) { d.dataset.missingRef = JSON.stringify({ num, missing, at: Date.now() }); return; }
-    let other = null;
-    try { other = JSON.parse(d.dataset.missingRef || "null"); } catch {}
-    if (!other || other.num === num || Date.now() - other.at > 3000) other = null;   // second popup hidden or closed
-    showMissing(num, missing, other);
-  };
-  const showMissing = (num, missing, other) => {
-    const doc = H();
-    const wf = getWf();
-    const both = other ? missing.filter((m) => other.missing.some((o) => o.f === m.f)) : [];
-    const only = (list) => list.filter((m) => !both.some((b) => b.f === m.f));
-    const role = (n) => (n === wf.orig ? "original" : "copy");
-    const groups = [
-      { lead: "Missing on both stories: ", nums: other ? [num, other.num] : [], list: both },
-      { lead: other ? `Missing on the ${role(num)}, ${num}: ` : `${num} is missing `, nums: [num], list: only(missing) },
-      { lead: other ? `Missing on the ${role(other.num)}, ${other.num}: ` : "", nums: other ? [other.num] : [], list: other ? only(other.missing) : [] }
-    ].filter((g) => g.list.length);
-    const note = doc.getElementById("sn-spm-missing");
-    if (!groups.length) { note?.remove(); return; }
-    // While the copy is open, the original's empty fields are filled from it (fillFromCopy)
-    const follows = both.length && wf.step === "COPY_OPEN" && !wf.origDone && both.every((m) => m.onForm && CFG.syncToOriginal.includes(m.f));
-    const hint = follows ? "Fill it in on the copy and the original follows. This never blocks saving."
-      : "Fill in before saving, or mark as not needed. This never blocks saving.";
-    const text = JSON.stringify([groups, hint]);
+  const showMissing = (num, missing) => {
+    const doc = H(), note = doc.getElementById("sn-spm-missing");
+    if (!missing.length) { note?.remove(); return; }
+    const text = JSON.stringify([num, missing]);
     if (note && note.dataset.text === text && note.dataset.inst === INSTANCE) return;
-    const n = dockBox("sn-spm-missing", true);
+    const n = dockBox("sn-spm-missing", true), line = mk(doc, "div");
     n.dataset.text = text;
     n.dataset.inst = INSTANCE;
-    n.replaceChildren();
-    for (const g of groups) {
-      const line = mk(doc, "div");
-      line.appendChild(mk(doc, "span", `⚠ ${g.lead}`));
-      for (const m of g.list) {
-        const chip = mk(doc, "span", "", "display:inline-flex;align-items:center;gap:4px;margin:2px 6px 2px 0;" +
-          "padding:1px 4px 1px 8px;border:1px solid #e3b4b4;border-radius:10px;background:#fff");
-        chip.appendChild(mk(doc, "b", m.label));
-        const x = smallButton("✕ not needed", () => dismissField(g.nums, m.f), doc);
-        x.style.cssText = "border:0;background:none;padding:0 4px;color:#7f1d1d;font-size:11px;cursor:pointer";
-        x.title = `${m.label} isn't needed on ${g.nums.join(" and ")}: stop flagging it`;
-        chip.appendChild(x);
-        line.appendChild(chip);
-      }
-      n.appendChild(line);
+    line.appendChild(mk(doc, "span", `⚠ ${num} is missing `));
+    for (const m of missing) {
+      const chip = mk(doc, "span", "", "display:inline-flex;align-items:center;gap:4px;margin:2px 6px 2px 0;" +
+        "padding:1px 4px 1px 8px;border:1px solid #e3b4b4;border-radius:10px;background:#fff");
+      chip.appendChild(mk(doc, "b", m.label));
+      const x = smallButton("✕ not needed", () => dismissField(num, m.f), doc);
+      x.style.cssText = "border:0;background:none;padding:0 4px;color:#7f1d1d;font-size:11px;cursor:pointer";
+      x.title = `${m.label} isn't needed on ${num}: stop flagging it`;
+      chip.appendChild(x);
+      line.appendChild(chip);
     }
-    n.appendChild(mk(doc, "div", hint, "font-size:13px;margin-top:2px"));
+    n.replaceChildren(line, mk(doc, "div", "Fill in before saving, or mark as not needed. This never blocks saving.", "font-size:13px;margin-top:2px"));
   };
   const checkRequired = () => {
     ensureStyles();   // red outlines need the stylesheet in this form's own document
     const g = gf();
     const num = storyNumber();
-    const missing = [];   // { f, label, onForm }
+    const missing = [];   // { f, label }
     const offForm = [];
     for (const f of CFG.requiredFields) {
       let ctl = null, label = f;
@@ -1867,7 +1739,7 @@
       if (ctl) {
         const empty = !String(g.getValue(f) || "").trim() && !isDismissed(num, f);
         ctl.classList.toggle("sn-spm-missing", empty);
-        if (empty) missing.push({ f, label, onForm: true });
+        if (empty) missing.push({ f, label });
       } else {
         offForm.push(f);
       }
@@ -1888,55 +1760,7 @@
         }
       }
     }
-    reportMissing(num, missing);
-  };
-
-  // "Not needed" on the original also holds for its new copy
-  const carryDismissed = (from, to) => {
-    const d = getDismissed();
-    const fields = Object.keys(d).filter((k) => k.startsWith(`${from}:`)).map((k) => k.slice(from.length + 1));
-    if (fields.length) dismissField([to], ...fields);
-  };
-
-  // A "Copy Story" button in the form header, next to Update (the real one is in a menu)
-  const addCopyButton = (onClick) => {
-    if (document.getElementById("sn-spm-copy-btn")) return;
-    const b = document.createElement("button");
-    b.id = "sn-spm-copy-btn";
-    b.type = "button";
-    b.textContent = "Copy Story";
-    const upd = updateButton();
-    b.className = upd ? upd.className.replace(/\baction_context\b/g, "") : "btn btn-default";
-    b.style.setProperty("margin-right", "4px");
-    highlight(b, "yellow");
-    b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); onClick(); });
-    if (upd && upd.parentNode) upd.parentNode.insertBefore(b, upd);
-    else { b.style.cssText += ";position:fixed;top:8px;right:8px;z-index:2147483647"; document.body.appendChild(b); }
-  };
-
-  // ---- Side-by-side view + label bars -------------------------------------
-  // COPY (complete: work that was done) is always on the LEFT, ORIGINAL (work planned) on the
-  // RIGHT. Whichever story this form is stays editable; the other one loads in a reference panel.
-  const ROLE = {
-    COPY: { color: C.copy, tag: "COPY", title: "Complete — work that was done", side: "left" },
-    ORIGINAL: { color: C.original, tag: "ORIGINAL", title: "Work planned", side: "right" },
-    CLOSED: { color: C.muted, tag: "CLOSED", title: "Nothing left to roll over", side: "left" }
-  };
-  const KEY_SPLIT = "sn_spm_split";   // "0" = user hid the side-by-side view (this tab)
-  const splitWanted = () => CFG.sideBySide && settings().sideBySide && sessionStorage.getItem(KEY_SPLIT) !== "0";
-  const isRefFrame = () => {
-    try { return !!window.frameElement && window.frameElement.id === "sn-spm-ref-frame"; } catch { return false; }
-  };
-  const quoted = (t) => (t ? ` "${t}"` : "");
-
-  const cardHead = (role, num, sd, extra, doc = document) => {
-    const h = mk(doc, "div"); h.className = "spm-head";
-    const tag = mk(doc, "span", ROLE[role].tag); tag.className = "spm-tag";
-    const title = mk(doc, "span", ROLE[role].title); title.className = "spm-title";
-    const sub = mk(doc, "span", `${num}${quoted(sd)}`); sub.className = "spm-sub"; sub.title = sub.textContent;
-    h.append(tag, title, sub);
-    if (extra) h.appendChild(extra);
-    return h;
+    showMissing(num, missing);
   };
 
   // ServiceNow's story popup: the dialog (or first positioned box) holding this frame
@@ -1954,47 +1778,10 @@
     return null;
   };
 
-  // Move ServiceNow's popup to its half of the board and return where the second one goes.
-  // The popup's own style and size are kept on the element, so later pages can restore them.
-  const placePopups = (mainSide) => {
-    const pop = popupNode();
-    if (!pop) return null;
-    const pd = pop.ownerDocument;
-    const pw = pd.defaultView;
-    if (pop.dataset.snSpmCss === undefined) {
-      if (window.frameElement) unfit(window.frameElement);   // measure the popup at its own size
-      const r = pop.getBoundingClientRect();
-      pop.dataset.snSpmCss = pop.style.cssText;
-      pop.dataset.snSpmRect = JSON.stringify({ top: r.top, width: r.width, height: r.height });
-    }
-    const r0 = JSON.parse(pop.dataset.snSpmRect);
-    sessionStorage.setItem(KEY_GEO, JSON.stringify(r0));
-    const W = pw.innerWidth, gap = 16;
-    const w = Math.min(r0.width, (W - 3 * gap) / 2);
-    const leftX = Math.max(gap, W / 2 - gap / 2 - w);
-    const rightX = W / 2 + gap / 2;
-    pop.style.cssText = pop.dataset.snSpmCss +
-      `;position:fixed !important;left:${leftX}px !important;top:${r0.top}px !important;` +
-      `width:${w}px !important;height:${r0.height}px !important;margin:0 !important;` +
-      "transform:none !important;max-width:none !important";
-    if (mainSide === "right") pop.style.setProperty("left", `${rightX}px`, "important");
-    // ServiceNow's popup sits in a full-board layer (div.modal, position:fixed, z-index 1060).
-    // The second popup goes inside that layer, so it is drawn on top of the board like the
-    // first one and ServiceNow treats it as part of the popup (focus, clicks).
-    let layer = null, zMax = 0;
-    for (let n = pop.parentElement; n && n !== pd.body; n = n.parentElement) {
-      const cs = pw.getComputedStyle(n);
-      const z = parseInt(cs.zIndex, 10);
-      if (Number.isFinite(z)) zMax = Math.max(zMax, z);
-      if (!layer && cs.position === "fixed") layer = n;
-    }
-    return { pd, layer, x: mainSide === "left" ? rightX : leftX, top: r0.top, w, h: r0.height,
-      z: layer ? 1 : Math.max(zMax, 1050) + 1 };
-  };
   // ---- Keep the status box off the stories -------------------------------------------
   // While a story popup is open the status box is a bar along the bottom of the page, and the
-  // popups end above it (and above the corner buttons): the form scrolls inside its frame, so
-  // every field and button stays reachable. Without this the box covered the copy's fields.
+  // popup ends above it (and above the corner buttons): the form scrolls inside its frame, so
+  // every field and button stays reachable. Without this the box covered the form's fields.
   const BAR_GAP = 8, MIN_FORM = 200;
   const unfit = (frame) => {
     if (frame.dataset.snSpmFit === undefined) return;
@@ -2002,9 +1789,9 @@
     for (const k of ["snSpmFit", "snSpmFitBase", "snSpmFitSet"]) delete frame.dataset[k];
   };
   const clearOfPopup = () => {
-    if (!isOn() || !isStoryFrame()) return;
+    if (!isOn() || !onStoryForm()) return;
     const pop = popupNode();
-    if (!pop || !(pop.matches(".modal-dialog, [role=dialog], #sn-spm-solo-popup") || pop.dataset.snSpmCss !== undefined)) return;
+    if (!pop || !pop.matches(".modal-dialog, [role=dialog]")) return;
     const doc = H(), d = doc.getElementById("sn-spm-dock"), frame = window.frameElement;
     if (!d) return;
     d.classList.add("spm-bar");
@@ -2016,11 +1803,6 @@
     const pw = pop.ownerDocument.defaultView;
     let limit = Math.min(d.getBoundingClientRect().top, shown ? corner.top : Infinity) - BAR_GAP;
     for (let /** @type {any} */ w = pw; w !== w.top && w.frameElement; w = w.parent) limit -= w.frameElement.getBoundingClientRect().top;
-    const popTop = pop.getBoundingClientRect().top;
-    if (pop.id === "sn-spm-solo-popup") {   // our own popup: its form fills what's left
-      pop.style.maxHeight = `${Math.max(MIN_FORM, Math.floor(limit - popTop))}px`;
-      return;
-    }
     // ServiceNow's popup is as tall as the form's frame, so the frame is what gets shorter.
     // Measured again when the window or ServiceNow changes the frame's size.
     const ours = frame.dataset.snSpmFit !== undefined;
@@ -2040,16 +1822,10 @@
     const h = Math.round(Math.max(Math.min(MIN_FORM, base.h), Math.min(base.h, limit - top - base.below)));
     if (frame.style.height !== `${h}px`) frame.style.setProperty("height", `${h}px`, "important");
     frame.dataset.snSpmFitSet = `${frame.style.height}@${pw.innerHeight}`;
-    if (pop.dataset.snSpmCss === undefined) return;
-    // Side by side: both popups have a height of their own
-    const ph = `${Math.round(Math.min(JSON.parse(pop.dataset.snSpmRect).height, top - popTop + h + base.below))}px`;
-    if (pop.style.height !== ph) pop.style.setProperty("height", ph, "important");
-    const rp = pop.ownerDocument.getElementById("sn-spm-ref-popup");
-    if (rp && rp.style.height !== ph) rp.style.height = ph;
   };
 
-  // ServiceNow sizes the form's scrolling area to the frame without counting our COPY / ORIGINAL
-  // header above it, which pushed the last lines of the form out of reach below the frame.
+  // ServiceNow sizes the form's scrolling area to the frame without counting our header above it,
+  // which pushed the last lines of the form out of reach below the frame.
   const formScroll = () => document.getElementById(`${CFG.table}.form_scroll`);
   const fitFormScroll = () => {
     const area = document.getElementById("sn-spm-card") && formScroll();
@@ -2110,30 +1886,12 @@
   };
   const fitWindow = () => {
     const frame = window.frameElement;
-    if (!frame || !isStoryFrame() || isRefFrame() || frame.id === "sn-spm-solo-frame") return;
+    if (!frame || !onStoryForm()) return;
     roomForClose(frame);
     roundCorners(frame);
   };
   const unroundCorners = (doc) => doc.querySelectorAll("[data-sn-spm-round]").forEach((n) => { n.style.borderRadius = ""; delete n.dataset.snSpmRound; });
 
-  const restorePopups = (doc) => {
-    try {
-      doc.querySelectorAll("[data-sn-spm-fit]").forEach(unfit);
-      for (const n of doc.querySelectorAll("[data-sn-spm-css]")) {
-        n.style.cssText = n.dataset.snSpmCss;
-        delete n.dataset.snSpmCss;
-        delete n.dataset.snSpmRect;
-      }
-    } catch {}
-  };
-
-  // The second popup lives in the board's document; it is removed when its story frame stops
-  // checking in (popup closed) or when the mode is turned off.
-  // ---- Copy deleted: keep the original open --------------------------------------
-  // Deleting the copy closes ServiceNow's popup layer, which also holds the second popup
-  // (the original). The board frame notices, checks with ServiceNow that the copy is really
-  // gone, and reopens the original on its own, where ServiceNow's popup usually sits.
-  const KEY_GEO = "sn_spm_popup_geo";
   let boardFrame = false, boardFrameAt = 0;   // asked several times a tick, looked up once
   // (the page around the board has the board's address inside its own, so the whole path has to match)
   const isBoardFrame = () => {
@@ -2144,127 +1902,10 @@
     }
     return boardFrame;
   };
-  const openSolo = (wf, note) => {
-    document.getElementById("sn-spm-solo-popup")?.remove();
-    ensureStyles();
-    const geo = JSON.parse(sessionStorage.getItem(KEY_GEO) || "null") ||
-      { top: 30, width: Math.min(900, innerWidth - 40), height: innerHeight - 60 };
-    const w = Math.min(geo.width, innerWidth - 32);
-    const sp = mk(document, "div", "",
-      `position:fixed;left:${Math.max(16, (innerWidth - w) / 2)}px;top:${geo.top}px;width:${w}px;height:${geo.height}px;` +
-      "z-index:1061;display:flex;flex-direction:column;gap:8px;background:#fff;border-radius:4px;" +
-      "box-shadow:0 5px 15px rgba(0,0,0,.45);overflow:hidden");
-    sp.id = "sn-spm-solo-popup";
-    sp.className = "spm-ui";
-    const head = mk(document, "div", "", "margin:8px 8px 0"); head.className = "spm-card";
-    head.style.setProperty("--spm-c", ROLE.ORIGINAL.color);
-    const tools = mk(document, "span", "", "display:flex;gap:8px;align-items:center");
-    const hint = mk(document, "span", note); hint.className = "spm-hint";
-    const x = smallButton("✕ Close", () => sp.remove());
-    tools.append(hint, x);
-    head.appendChild(cardHead("ORIGINAL", wf.orig, wf.origSd, tools));
-    const f = mk(document, "iframe", "", "flex:1;border:0;width:100%;background:#fff");
-    f.id = "sn-spm-solo-frame";
-    f.src = `/${CFG.table}.do?sys_id=${encodeURIComponent(wf.origId)}` + (wf.view ? `&sysparm_view=${encodeURIComponent(wf.view)}` : "");
-    sp.append(head, f);
-    document.body.appendChild(sp);
-  };
-  let rescueBusy = false;
-  const rescueOriginal = () => {
-    if (rescueBusy || !document.body || !(isBoardFrame() || planningRoot())) return;
-    const wf = getWf();
-    if (wf.step !== "COPY_OPEN" || !wf.copyDeleted || !wf.origId) return;
-    const rp = document.getElementById("sn-spm-ref-popup");
-    if (rp && Date.now() - Number(rp.dataset.beat || 0) < 1500) return;   // the copy's popup is still up
-    rescueBusy = true;
-    const finish = (deleted) => {
-      rescueBusy = false;
-      const w = getWf();
-      if (!deleted) { setWf({ ...w, copyDeleted: false, deleting: null }); return; }   // copy still exists
-      rp?.remove();
-      restorePopups(document);
-      unmarkCopied(w.orig);   // no copy any more: it may be copied again
-      logEvent(`${w.copyNum || "The copy"} deleted (Delete pressed on the COPY)`, `deleted:${w.copyNum}`);
-      const note = w.origDone
-        ? "copy deleted — this was already saved with the next sprint; change Sprint back if it isn't rolling over"
-        : "copy deleted — kept open, unchanged";
-      logEvent(`${w.orig} kept open after the copy was deleted` + (w.origDone ? " (it was already saved with the next sprint)" : ""));
-      resetWf();
-      openSolo(w, note);
-    };
-    api(`/api/now/table/${CFG.table}/${wf.copyId}?sysparm_fields=sys_id`)
-      .then((r) => finish(!r || !r.sys_id))
-      .catch((err) => finish(/HTTP 404/.test(err.message)));
-  };
-
-  // Counted in passes, not seconds: a browser slows a background tab down to a pass a minute
-  let lastBeat = "", stillPasses = 0;
-  const reapRefPopup = (force) => {
-    const rp = document.getElementById("sn-spm-ref-popup");
-    if (!rp) return;
-    stillPasses = rp.dataset.beat === lastBeat ? stillPasses + 1 : 0;
-    lastBeat = rp.dataset.beat;
-    if (force || stillPasses >= 8) {
-      rp.remove();
-      restorePopups(document);
-    }
-  };
-  let refDoc = null;   // board document holding our second popup
-  const beatRefPopup = () => {
-    const rp = refDoc && refDoc.getElementById("sn-spm-ref-popup");
-    if (rp) rp.dataset.beat = String(Date.now());
-  };
-  const removeSplit = () => {
-    const pop = popupNode();
-    const pd = (pop && pop.ownerDocument) || refDoc;
-    if (pd) {
-      pd.getElementById("sn-spm-ref-popup")?.remove();
-      restorePopups(pd);
-    }
-    refDoc = null;
-  };
-  const addSplit = (role, other) => {
-    const place = placePopups(ROLE[role].side);
-    if (!place) {   // not in a ServiceNow popup (e.g. a full-page form): nothing to place
-      if (window.frameElement) warnOnce("popup", "Story popup (.modal-dialog / role=dialog) not found; side-by-side view skipped");
-      return;
-    }
-    const { pd } = place;
-    refDoc = pd;
-    ensureStyles(pd);
-    let rp = pd.getElementById("sn-spm-ref-popup");
-    if (rp && rp.dataset.sysId !== other.id) { rp.remove(); rp = null; }
-    if (!rp) {
-      rp = mk(pd, "div");
-      rp.id = "sn-spm-ref-popup";
-      rp.className = "spm-ui";
-      rp.dataset.sysId = other.id;
-      const head = mk(pd, "div", "", "margin:8px 8px 0"); head.className = "spm-card";
-      head.style.setProperty("--spm-c", ROLE[other.role].color);
-      const ro = mk(pd, "span", "reference"); ro.className = "spm-hint";
-      head.appendChild(cardHead(other.role, other.num, other.sd, ro, pd));
-      const f = mk(pd, "iframe", "", "flex:1;border:0;width:100%;background:#fff");
-      f.id = "sn-spm-ref-frame";
-      let view = "";
-      try { view = gf().getViewName() || ""; } catch {}
-      view = view || new URLSearchParams(location.search).get("sysparm_view") ||
-        document.getElementById("sysparm_view")?.value || "";
-      f.src = `/${CFG.table}.do?sys_id=${encodeURIComponent(other.id)}` + (view ? `&sysparm_view=${encodeURIComponent(view)}` : "");
-      rp.append(head, f);
-    }
-    const host = place.layer || pd.body;
-    if (rp.parentElement !== host) host.appendChild(rp);
-    rp.style.cssText = `position:fixed;left:${place.x}px;top:${place.top}px;width:${place.w}px;height:${place.h}px;` +
-      `z-index:${place.z};display:flex;flex-direction:column;gap:8px;background:#fff;border-radius:4px;` +
-      "box-shadow:0 5px 15px rgba(0,0,0,.45);overflow:hidden";
-    rp.dataset.beat = String(Date.now());
-    safely("statusBar", clearOfPopup);
-  };
-
   // ---- Condensed view ------------------------------------------------------------
   // Hides fields outside CFG.condensedFields and brings Work notes and Enhancement up under
   // Description. Everything is put back with "Show all fields", when the mode is turned off,
-  // or when the page leaves. Applies to both popups.
+  // or when the page leaves.
   const KEY_CONDENSED = "sn_spm_condensed";   // "0" = show all fields (this tab)
   const condensedWanted = () => {
     const tab = sessionStorage.getItem(KEY_CONDENSED);   // this tab's "Show all fields" / "Condensed view"
@@ -2374,8 +2015,8 @@
     if (info.textContent !== text) { info.textContent = text; info.title = `Enhancement: ${text}`; }
   };
 
-  // An empty Enhancement on the story form (either side of a rollover too): "+ New enhancement" under
-  // it. ServiceNow's own search is already there, as the field's magnifier.
+  // An empty Enhancement on the story form: "+ New enhancement" under it. ServiceNow's own
+  // search is already there, as the field's magnifier.
   const showNewEnhancement = () => {
     if (!document.body || !onStoryForm()) return;
     const g = gf();
@@ -2409,17 +2050,9 @@
       syncCondensed();
       b.textContent = label();
     });
-    b.title = "Switch between the condensed form and all fields (both popups)";
+    b.title = "Switch between the condensed form and all fields";
     return b;
   };
-
-  // ---- Notes on the copy ------------------------------------------------------
-  // The copy's notes go in the form's own Work notes field, which ServiceNow saves with Update.
-  // Only if the form view has no Work notes field does the label bar get a notes box, which is
-  // then saved as a work note through the Table API just before the Update goes through.
-  let noteBox = null;
-  let bypassSave = false;
-  const hasPending = () => !!(noteBox && noteBox.value.trim());
 
   // "Copy of <title>", which ServiceNow cuts off when the title is long
   const isCopyOf = (name, title) => {
@@ -2459,299 +2092,12 @@
     boardChanged();
     return saved;
   };
-  const saveNote = async (num) => {
-    if (!hasPending()) return true;
-    const note = noteBox.value.trim();
-    banner("saving your notes as a work note…");
-    noteBox.readOnly = true;   // what's typed from here on wouldn't be in the note
-    try { await apiPatch(recordId(), { [CFG.notesField]: note }); } catch (err) {
-      banner(`your notes couldn't be saved (${err.message}), so nothing was saved. Try Update again.`);
-      noteBox.readOnly = false;
-      return false;
-    }
-    logEvent(`${num} work note added (${note.length} characters)`);
-    noteBox.value = "";
-    noteBox.readOnly = false;
-    return true;
-  };
-  let noteSaving = false;
-  const interceptUpdate = (num) => {
-    for (const upd of updateButtons()) {
-      if (upd.dataset.snSpmIntercept) continue;
-      upd.dataset.snSpmIntercept = "1";
-      upd.addEventListener("click", (e) => {
-        if (bypassSave || !isOn() || !hasPending()) return;
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        if (noteSaving) return;   // clicked again while the note is on its way
-        noteSaving = true;
-        saveNote(num).then((ok) => { if (!ok) return; bypassSave = true; upd.click(); bypassSave = false; }).finally(() => { noteSaving = false; });
-      }, { capture: true });
-    }
-  };
-  const NOTES_LABEL = "Notes on progress or actions taken";
-  const notesControl = () => { try { return gf().getControl(CFG.notesField); } catch { return null; } };
-  // Label bar for this form; role = what THIS form is; other = the reference panel's story
-  const showStory = (role, num, sd, other) => {
-    ensureStyles();
-    document.getElementById("sn-spm-card")?.remove();
-    const card = el("div", "", "margin:6px 8px");
-    card.id = "sn-spm-card";
-    card.className = "spm-ui spm-card";
-    card.style.setProperty("--spm-c", ROLE[role].color);
-
-    let toggleBtn = null;
-    if (other && other.id) {
-      const name = ROLE[other.role].tag.toLowerCase();
-      const label = () => (splitWanted() ? `Hide ${name}` : `Show ${name} side-by-side`);
-      toggleBtn = smallButton(label(), () => {
-        sessionStorage.setItem(KEY_SPLIT, splitWanted() ? "0" : "1");
-        splitWanted() ? addSplit(role, other) : removeSplit();
-        toggleBtn.textContent = label();
-      });
-    }
-    const tools = el("span", "", "display:flex;gap:6px");
-    tools.appendChild(condensedButton());
-    if (toggleBtn) tools.appendChild(toggleBtn);
-    card.appendChild(cardHead(role, num, sd, tools));
-
-    // The copy's notes: its own Work notes field, which can load a moment after the form, so
-    // it is looked for on every check (ensureCopyNotes) before falling back to a notes box.
-    copyNotes = role === "COPY" ? { num, card, since: Date.now() } : null;
-    document.body.prepend(card);
-    ensureCopyNotes();
-
-    if (other && other.id && splitWanted()) addSplit(role, other);
-    else removeSplit();
-  };
-
-  let copyNotes = null;   // { num, card, since } while the copy is open
-  const ensureCopyNotes = () => {
-    if (!copyNotes || isRefFrame() || !isOn()) return;
-    const wn = notesControl();
-    if (wn) {
-      if (!wn.dataset.snSpmNotes) {   // use the form's own Work notes field
-        wn.dataset.snSpmNotes = "1";
-        wn.placeholder = `${NOTES_LABEL} (Work notes, internal only)`;
-        highlight(wn, "yellow");
-      }
-      if (noteBox && !noteBox.value.trim()) {   // fallback box no longer needed
-        noteBox.closest(".spm-body")?.remove();
-        noteBox = null;
-      }
-      return;
-    }
-    if (noteBox || Date.now() - copyNotes.since < 6000) return;
-    warnOnce("notes", "Work notes field not found on the copy; showing the fallback notes box");
-    {
-        // Still no Work notes on this form view: offer a box that is saved as a work note on Update
-        const { num, card } = copyNotes;
-        const body = el("div"); body.className = "spm-body";
-        const lab = el("label"); lab.className = "spm-label"; lab.htmlFor = "sn-spm-notes";
-        lab.append(el("div", "Notes on progress"), el("div", "or actions taken"));
-        const col = el("div");
-        noteBox = el("textarea"); noteBox.className = "spm-input"; noteBox.id = "sn-spm-notes";
-        noteBox.placeholder = "What was done this sprint, what's left, blockers…";
-        const hint = el("div", "Saved as a Work note (internal only) when you click Update.", "margin-top:3px");
-        hint.className = "spm-hint";
-        col.append(noteBox, hint);
-        body.append(lab, col);
-        card.appendChild(body);
-        interceptUpdate(num);
-    }
-  };
-
-  // ---- Was it really saved? ------------------------------------------------------
-  // ServiceNow can refuse Save or Update (a mandatory field is empty, a script on the form says no)
-  // and then the page simply stays. So a step only counts once the form leaves the page after the
-  // click. If fields are missing, or the form is used again, the click didn't save anything.
-  let saving = null;   // { btn, commit, refused } from the click until the page leaves
   const missingMandatory = () => { try { return gf().getMissingFields() || []; } catch { return []; } };
-  const labelOf = (f) => { try { return (gf().getLabelOf(f) || f).trim(); } catch { return f; } };
-  const notSaved = () => { const s = saving; saving = null; s?.refused?.(); };
-  const whenSaved = (btn, num, commit, refused) => {
-    const mine = saving = { btn, commit, refused };
-    const missing = missingMandatory();
-    if (missing.length) setTimeout(() => {
-      if (saving !== mine) return;   // clicked again
-      notSaved();
-      showInCondensed(missing);
-      fieldBox(missing[0])?.scrollIntoView({ block: "center" });
-      logEvent(`${num} was not saved: ServiceNow needs ${missing.map(labelOf).join(", ")}. Fill in and try again`, null, true);
-    }, 1500);
-  };
-  window.addEventListener("pagehide", () => { const s = saving; saving = null; s?.commit(); });
-  for (const type of ["pointerdown", "input"]) {
-    document.addEventListener(type, (e) => { if (saving && e.isTrusted && !saving.btn.contains(e.target)) notSaved(); }, true);
-  }
 
-  // The form leaving the page doesn't prove the save: a rule on the server can still refuse it. So
-  // both stories are read back from the board once their forms are gone.
-  const KEY_CHECK = "sn_spm_check";   // a list of { at, orig, origId, sprint, copy, copyId, state, again }
-  const waitingChecks = () => { try { return JSON.parse(sessionStorage.getItem(KEY_CHECK)) || []; } catch { return []; } };
-  const checkRollover = (c) => sessionStorage.setItem(KEY_CHECK, JSON.stringify([...waitingChecks(), { ...c, at: Date.now() }]));
-  const readSaved = (id) => api(`/api/now/table/${CFG.table}/${id}?sysparm_fields=state,${CFG.sprintField}&sysparm_exclude_reference_link=true`);
-  const rolloverCheck = () => {
-    const [c, ...rest] = waitingChecks();
-    if (!c || onStoryForm() || !(isBoardFrame() || window === window.top)) return;
-    if (Date.now() - c.at < (isBoardFrame() ? 1500 : 5000)) return;   // the board's frame first; the top one when there is no board
-    sessionStorage.setItem(KEY_CHECK, JSON.stringify(rest));
-    const ok = (id) => /^\w+$/.test(id || "");
-    Promise.all([readSaved(c.origId), ok(c.copyId) ? readSaved(c.copyId) : null]).then(([o, k]) => {
-      const bad = [uvVal(o[CFG.sprintField]) !== c.sprint && `${c.orig} wasn't moved to the sprint you picked`,
-        k && c.state && uvVal(k.state) !== c.state && `the copy ${c.copy} isn't closed`].filter(Boolean);
-      if (!bad.length) { logEvent(`Rollover of ${c.orig} done`, `done:${c.orig}:${c.copy}`); return; }
-      if (!c.again) { checkRollover({ ...c, again: true }); return; }   // a slow save gets a second look
-      logEvent(`Rollover of ${c.orig} isn't finished: ${bad.join(", and ")}. ServiceNow didn't save it`, null, true);
-      banner(`open ${bad.length > 1 ? "both stories" : bad[0].startsWith(c.orig) ? c.orig : c.copy} and fix it by hand.`);
-    }).catch((err) => logEvent(`Couldn't check that ${c.orig} was moved (${err.message}). Open it to be sure`, null, true));
-  };
-
-  // ---- The ORIGINAL in the second popup (copy step) --------------------------
-  // While the copy is open on the left, the original on the right moves to the next sprint and
-  // its Points follow the copy's. Its Save button keeps the popup open (Update acts as Save).
-  // Once it is saved there, the copy's Update finishes the rollover without moving it again.
-  const KEY_COPY_PTS = "sn_spm_copy_points";
-  const KEY_COPY_FIELDS = "sn_spm_copy_fields";   // the copy's CFG.syncToOriginal values
-
-  // Field values (with display values for reference fields) of the form in this frame
-  const readSyncFields = () => {
-    const g = gf(), out = {};
-    for (const f of CFG.syncToOriginal) {
-      try {
-        const value = String(g.getValue(f) || "");
-        const box = g.getDisplayBox && g.getDisplayBox(f);
-        out[f] = { value, display: (box && box.value) || value };
-      } catch {}
-    }
-    return out;
-  };
-  // Fill the original's empty fields from the copy. A field is only ever filled if it was empty
-  // when the original opened here, and is left alone once someone changes it by hand.
-  const sprintNow = () => `${recordId()}|${gf().getValue(CFG.sprintField) || ""}`;   // to see whether it was picked by hand during a lookup
-  let origEmpty = null;
-  const lastSynced = {};
-  const fillFromCopy = (num, copy) => {
-    const g = gf();
-    if (!origEmpty) {
-      origEmpty = {};
-      for (const f of CFG.syncToOriginal) { try { origEmpty[f] = !String(g.getValue(f) || "").trim(); } catch {} }
-    }
-    for (const f of CFG.syncToOriginal) {
-      const c = copy && copy[f];
-      if (!origEmpty[f] || !c || !c.value) continue;
-      let cur = "";
-      try { cur = String(g.getValue(f) || ""); } catch { continue; }
-      if (cur === c.value) continue;
-      if (cur !== (lastSynced[f] || "")) continue;   // changed or cleared by hand on the original: leave it
-      try {
-        const box = g.getDisplayBox && g.getDisplayBox(f);   // reference field: pass its display value too
-        box ? g.setValue(f, c.value, c.display) : g.setValue(f, c.value);
-      } catch { continue; }
-      lastSynced[f] = c.value;
-      highlight((g.getDisplayBox && g.getDisplayBox(f)) || g.getControl(f), "yellow");
-      let label = f;
-      try { label = (g.getLabelOf(f) || f).trim(); } catch {}
-      logEvent(`${num} ${label} set to ${c.display} from the copy (it was empty; not saved yet)`, `fill:${num}:${f}:${c.value}`);
-    }
-  };
-
-  let refHandled = null, origChecking = false;
-  let lastSyncedPts = null;
-  const refFrameStep = (num) => {
-    const wf = getWf();
-    if (wf.step !== "COPY_OPEN" || num !== wf.orig) return;   // copy shown during the sprint step: view only
-    if (wf.origCheck) {   // back after its Save: did ServiceNow take it?
-      if (origChecking) return;
-      origChecking = true;
-      const { sprint, sprintName, pts } = wf.origCheck;
-      readSaved(recordId()).then((r) => !r || uvVal(r[CFG.sprintField]) === sprint, () => true)   // unreadable: checked again at the end
-        .then((ok) => {
-          origChecking = false;
-          const now = getWf();
-          if (now.step !== "COPY_OPEN" || now.orig !== num) return;
-          setWf({ ...now, origCheck: null, origDone: ok, origSaving: ok });
-          logEvent(ok ? `${num} saved with sprint ${sprintName} and ${pts || "no"} points (Save pressed on the ORIGINAL)`
-            : `${num} was not saved: ServiceNow kept its old sprint. Look for a message on its form, then try again`, ok ? `origsaved:${num}` : null, !ok);
-        });
-      return;
-    }
-    if (!wf.origDone) {
-      const copyPts = sessionStorage.getItem(KEY_COPY_PTS);
-      if (copyPts && copyPts !== lastSyncedPts) {   // empty: not filled in, or not on the copy's form
-        if (String(gf().getValue(CFG.pointsField) || "") !== copyPts) gf().setValue(CFG.pointsField, copyPts);
-        highlight(gf().getControl(CFG.pointsField), "yellow");
-        lastSyncedPts = copyPts;
-      }
-      try { fillFromCopy(num, JSON.parse(sessionStorage.getItem(KEY_COPY_FIELDS) || "{}")); } catch {}
-    }
-    if (refHandled === num) return;
-    refHandled = num;
-    if (wf.origDone) return;   // saved here already: nothing more to change
-
-    const save = document.getElementById("sysverb_update_and_stay");
-    if (save) {
-      highlight(save, "yellow");
-      save.addEventListener("click", () => {
-        const w = getWf();
-        if (!isOn() || w.step !== "COPY_OPEN" || w.orig !== num) return;
-        const sprint = gf().getValue(CFG.sprintField) || "", sprintName = gf().getDisplayBox(CFG.sprintField)?.value || "";
-        const pts = gf().getValue(CFG.pointsField) || "";
-        setWf({ ...w, origSaving: true, origSprint: sprint });   // so the copy's Update, if it's quicker, doesn't move it again
-        whenSaved(save, num, () => {
-          const now = getWf();
-          if (now.step === "COPY_OPEN" && now.orig === num) setWf({ ...now, origCheck: { sprint, sprintName, pts } });
-        }, () => {
-          const now = getWf();
-          if (now.step === "COPY_OPEN" && now.orig === num) setWf({ ...now, origSaving: false });
-        });
-      }, { capture: true });
-      for (const upd of updateButtons()) {
-        upd.addEventListener("click", (e) => {   // Update would leave this popup: save instead
-          if (!isOn()) return;
-          e.preventDefault();
-          e.stopImmediatePropagation();
-          save.click();
-        }, { capture: true });
-      }
-    }
-    const before = sprintNow();
-    findNextSprint()
-      .then((next) => {
-        if (sprintNow() !== before) return;
-        if (!next) { highlight(gf().getDisplayBox(CFG.sprintField), "yellow"); return; }
-        gf().setValue(CFG.sprintField, next.id, next.name);
-        highlight(gf().getDisplayBox(CFG.sprintField), "green");
-        logEvent(`${num} sprint changed from ${next.from || "(empty)"} to ${next.name} (not saved yet)`, `sprint:${num}:${next.id}`);
-      })
-      .catch((err) => {
-        console.error(TAG, err);
-        highlight(gf().getDisplayBox(CFG.sprintField), "yellow");
-      });
-  };
-
-  // Copy frame: share the copy's points with the ORIGINAL popup, and update the instruction
-  // once the original has been saved there.
-  let copyFollowUpDone = false;
-  const copyStepTick = () => {
-    if (isRefFrame() || !onStoryForm()) return;
-    const wf = getWf();
-    if (wf.step !== "COPY_OPEN" || storyNumber() === wf.orig) return;
-    showInCondensed(missingMandatory());
-    sessionStorage.setItem(KEY_COPY_PTS, String(gf().getValue(CFG.pointsField) || ""));
-    sessionStorage.setItem(KEY_COPY_FIELDS, JSON.stringify(readSyncFields()));
-    if (wf.origDone && !copyFollowUpDone) {
-      copyFollowUpDone = true;
-      banner(`click Update (yellow) on the COPY (left) to save and close it. That finishes ${wf.orig}.`);
-    }
-  };
-
-  // ---- Board cards: points badge + "Copy to next sprint" ----------------------
+  // ---- Board cards: points badge + "Plan this story" ----------------------
   // Runs in the board frame. Cards are found by their STRY number text, so it doesn't depend on
   // the board's markup. Points: double-click to edit, Enter saves to the story, Esc cancels.
-  // The ⇥ icon opens the card and starts Copy Story there (not shown on Complete/Closed/Cancelled).
-  const KEY_AUTOCOPY = "sn_spm_autocopy";   // { num, ts, by }: copy this story when its form opens
-  const KEY_CLAIM = "sn_spm_claim";          // { num, by }: the latest ⇥ click in any tab
+  // ⇥ opens Plan the sprint at that story (not shown on Complete/Closed/Cancelled, or without a sprint).
   const cardInfo = {};                       // number -> { id, points, state, stateLabel }
   const askedAt = {};                        // number -> when it was last asked for (some can't be read)
   let cardFetchAt = 0, cardFetching = false;
@@ -2764,7 +2110,7 @@
       const num = t.nodeValue.trim();
       if (!NUM_RE.test(num)) continue;
       const leaf = t.parentElement;
-      if (!leaf || leaf.closest(".spm-ui, .modal, #sn-spm-solo-popup")) continue;
+      if (!leaf || leaf.closest(".spm-ui, .modal")) continue;
       // the card: nearest ancestor that looks like one, else the first box of card size
       // The board's cards are li.vtb-card. Otherwise the nearest box that looks like a card,
       // starting above the number itself (its own class can contain "card", e.g. "card-number").
@@ -2935,7 +2281,7 @@
           info.points = val;
           pill.dataset.busy = "";
           setPill(pill, val);
-          if (planningRoot()) byReloadList(info.sprint);   // ServiceNow's own list and total
+          if (planningRoot()) agSaved([info.sprint]);   // ServiceNow's own list and total
         })
         .catch((err) => { pill.dataset.busy = ""; setPill(pill, info.points); alert(`Points for ${num} weren't saved (${err.message}).`); });
     };
@@ -2950,7 +2296,7 @@
     input.select();
   };
 
-  // The only ng-click the ⇥ button will act on (the board's STRY number link)
+  // The only ng-click the script will act on (the board's STRY number link)
   const NG_CLICK_FN = "openClassicFormDialog";
   const NG_CLICK_OK = /^\s*openClassicFormDialog\(\s*\$event\s*\)\s*;?\s*$/;
 
@@ -2961,10 +2307,10 @@
       const events = $ && $._data && $._data(a, "events");
       if (events && events.click) {
         $(a).triggerHandler("click");
-        log("⇥ opened the story through its number link's own click handler");
+        log("opened the story through its number link's own click handler");
         return true;
       }
-    } catch (err) { log("⇥ link handler failed:", err.message); }
+    } catch (err) { log("link handler failed:", err.message); }
     try {   // 2) the link's ng-click, only if it is exactly openClassicFormDialog($event).
       // The attribute is never evaluated: the script calls that one named function on the link's
       // scope itself, so nothing else written in the page's markup can be run through here.
@@ -2980,31 +2326,12 @@
           const ev = $ ? $.Event("click") : { type: "click", preventDefault() {}, stopPropagation() {} };
           ev.target = ev.currentTarget = a;
           scope.$apply(() => scope[NG_CLICK_FN](ev));
-          log("⇥ opened the story through the link's ng-click function");
+          log("opened the story through the link's ng-click function");
           return true;
         }
       }
-    } catch (err) { log("⇥ ng-click failed:", err.message); }
+    } catch (err) { log("ng-click failed:", err.message); }
     return false;
-  };
-
-  const startRollover = (num, leaf) => {
-    if (!isOn()) return;   // ⇥ is disabled while Sprint planning is off
-    const prev = copiedAt(num);
-    if (prev && !confirm(`${num} was already copied at ${new Date(prev).toLocaleTimeString()}. Copy it again?`)) return;
-    const by = `${INSTANCE}${Date.now()}`;
-    sessionStorage.setItem(KEY_AUTOCOPY, JSON.stringify({ num, ts: Date.now(), by }));
-    localStorage.setItem(KEY_CLAIM, JSON.stringify({ num, by }));   // clicked in two tabs at once: the last click copies
-    logEvent(`Copy to next sprint clicked on ${num} (board)`);
-    // Open the story's form the way its STRY number link does. On the board that link has
-    // ng-click="openClassicFormDialog($event)" (bound through jQuery), while the card itself has a
-    // jQuery click handler that opens the quick view. A simulated click bubbles up to the card, so
-    // instead run only the link's own handler; never a click the card can see.
-    const link = leaf.closest("a") || leaf.querySelector("a") || leaf;
-    if (!openRecordLink(link)) {   // last resort (no jQuery/Angular on this page)
-      warnOnce("open-link", "Couldn't run the STRY number link's own handler (jQuery/ng-click); fell back to a click, which may open the quick view");
-      link.click();
-    }
   };
 
   let cardLook = new Map();   // card -> { still, color }, read at the start of each pass
@@ -3147,9 +2474,9 @@
       const info = cardInfo[num];
       if (!info) continue;
       factsRow(card, leaf, num, info);
-      const go = rolloverButton(card, num, leaf);
+      const go = rolloverButton(card, num);
       if (go) {   // only while the mode is on, and not on finished stories
-        const show = isOn() && settings().rollover && !CFG.noRolloverStates.test(info.stateLabel || "") && !isCopyCard(card);
+        const show = isOn() && settings().rollover && !!info.sprint && !CFG.noRolloverStates.test(info.stateLabel || "") && !isCopyCard(card);
         go.style.display = show ? "" : "none";
         go.hidden = !show;   // the sketch layout's stylesheet sets display, so hide with [hidden] too
         go.disabled = !show;
@@ -3974,7 +3301,7 @@
   const UV_TABLES = { sprint: "rm_sprint", release: "rm_release_scrum", assigned_to: "sys_user", assignment_group: "sys_user_group",
     enhancement: "rm_enhancement", epic: "rm_epic", project: "pm_project", theme: "scrum_theme", product: "cmdb_model",
     demand: "dmn_demand", defect: "rm_defect" };
-  const UV_FIELDS = [...UV_GROUPS.flatMap(([, fs]) => fs.map(([f]) => f)), "project_phase", "acceptance_criteria", "sys_created_on", "short_description"];
+  const UV_FIELDS = [...UV_GROUPS.flatMap(([, fs]) => fs.map(([f]) => f)), "project_phase", "acceptance_criteria", "sys_created_on", "short_description", "description"];
   // What a linked record is called: its short description, whichever field its table displays by
   // default (some show the number, others the name). Its number and the rest are in the hover.
   // Read with the story (dot-walked: the story's own fields decide the table); [field, hover label]
@@ -4269,6 +3596,7 @@
     for (const k of Object.keys(shortLists)) if (k.startsWith(`${field}|`)) delete shortLists[k];   // read again, with this one in it
     if (field === CFG.pointsField) info.points = String(value);
     const read = fetchDetails(info.id);
+    if (planningRoot()) agSaved(field === CFG.sprintField ? [info.sprint, value] : [info.sprint]);
     // the story may have left the board (its sprint changed), so nothing else would update the strip
     if (field === CFG.sprintField && read) read.then(() => { const f = (uvData[info.id] || {}).f, now = cardInfo[num] || info; if (f && f.sprint) { now.sprint = uvVal(f.sprint); now.sprintLabel = uvDisp(f.sprint); } });
     cardFetchAt = 0;   // the cards pick the change up on the next pass
@@ -4755,7 +4083,8 @@
         });
         if (draft) inp.value = draft;   // typed, not added yet
         add.append(inp);
-      } else add.append(link(items.length ? "Add items in the board's panel" : "+ Start a checklist", () => { wantChecklist = { num, at: Date.now(), add: true }; nativeView(modal, "checklist"); }));
+      } else if (agStory) { if (!items.length) add.append(Object.assign(mk(document, "span", "None. The board's card is where one is started."), { className: "spm-uv-none" })); }
+      else add.append(link(items.length ? "Add items in the board's panel" : "+ Start a checklist", () => { wantChecklist = { num, at: Date.now(), add: true }; nativeView(modal, "checklist"); }));
       const cg = grp("Checklist", items.length ? `${items.filter((i) => i.done).length} of ${items.length}` : "", list, add);
       cg.tabIndex = -1;
       parts.push(cg);
@@ -4791,12 +4120,12 @@
     }
     const lg = grp("Labels", nl.length ? `${nl.filter((x) => x.active).length} of ${nl.length}` : "", lab);
     lg.querySelector(".spm-uv-gh").append(link(nl.length ? "Create or rename" : "Add or edit", () => { nativeView(modal, "labels"); box.dataset.key = ""; drawPanels(side, modal, num, info); }));
-    parts.push(lg);
+    if (!agStory) parts.push(lg);   // labels belong to a board
     // Attachments
     const files = mk(document, "div"); files.className = "spm-uv-files";
     if (!att || att.loading) files.append(Object.assign(mk(document, "span", "Loading…"), { className: "spm-uv-none" }));
     else if (att.error) files.append(Object.assign(mk(document, "span", `Can't be read here (${att.error}).`), { className: "spm-uv-none" }));
-    else if (!att.length) files.append(Object.assign(mk(document, "span", "None. Drop files on this window to attach them."), { className: "spm-uv-none" }));
+    else if (!att.length) files.append(Object.assign(mk(document, "span", agStory ? "None" : "None. Drop files on this window to attach them."), { className: "spm-uv-none" }));
     else for (const a of att) {
       const f = mk(document, "a", a.name); f.href = `/sys_attachment.do?sys_id=${a.id}`; f.target = "_blank"; f.rel = "noopener"; f.className = "spm-uv-file";
       f.append(Object.assign(mk(document, "small", fmtSize(a.size)), { className: "spm-uv-size" }));
@@ -4811,6 +4140,7 @@
       ag.querySelector(".spm-uv-gh").append(clip);
     }
     parts.push(ag);
+    if (agStory) { ag.querySelector(".spm-uv-gh").append(link("Attach in the form", () => agForm(info.id))); box.replaceChildren(...parts); if (ticked) box.querySelector(`input[data-item="${ticked}"]`)?.focus(); return; }
     // The board's own panel
     const more = mk(document, "div"); more.className = "spm-uv-native-bar";
     more.append(mk(document, "span", native ? "The board's panel is open below." : "In the board's panel:"));
@@ -5334,7 +4664,7 @@
     // All fields / Board card: a switch in the top bar, both views named, beside the board's arrows
     const on = settings().cvOn !== false;
     const hdr = modal.querySelector(".modal-header");
-    if (hdr) {
+    if (hdr && !agStory) {
       let sw = hdr.querySelector(":scope > .spm-cv-mode");
       if (!sw) {
         sw = mk(document, "div"); sw.className = "spm-ui spm-cv-mode"; sw.setAttribute("role", "group"); sw.setAttribute("aria-label", "Card view"); stopCardEvents(sw);
@@ -5365,6 +4695,7 @@
         else { if (wantChecklist.add) ours.focus(); else ours.closest(".spm-uv-grp")?.scrollIntoView({ block: "nearest" }); wantChecklist = null; }
       }
     }
+    if (agStory && !waitCk) wantChecklist = null;   // the board's own panel isn't here
     if (!waitCk && wantChecklist && wantChecklist.num === num) {
       if (settings().cvDetails !== false) modal.classList.add("spm-uv-native");   // no checklist yet: the board's own panel starts one
       const btn = modal.querySelector("#checklist-view, .sn-navhub-btn[aria-label='Checklist']");
@@ -5465,7 +4796,7 @@
           hoverTip(go, () => showListTip(go, tip.head, tip.lines));
           go.addEventListener("click", (e) => { e.preventDefault(); goToChecklist(modal, num, false); });
           parts.push(fact("Checklist", go));
-        } else if (ckOn && info.id in checkInfo) {
+        } else if (ckOn && info.id in checkInfo && !agStory) {
           const add = mk(document, "button"); add.type = "button"; add.className = "spm-cv-addck"; add.setAttribute("aria-label", "Add a checklist");
           add.append(checklistPlusIcon());
           hoverTip(add, () => showListTip(add, "Add a checklist", ["Opens the board's checklist panel"]));
@@ -6386,18 +5717,18 @@
     if (shown("project") !== "rail") projIcon(card, info, num);
   };
 
-  // ⇥ Copy to next sprint: in the card's top-right corner, shown when the card is hovered or
+  // ⇥ Plan this story: in the card's top-right corner, shown when the card is hovered or
   // focused (the stylesheet fades it in); hidden entirely while the mode is off
-  const rolloverButton = (card, num, leaf) => {
+  const rolloverButton = (card, num) => {
     let go = card.querySelector(":scope > .spm-roll");
     if (go && go.dataset.inst === INSTANCE) return go;
     go?.remove();
     holdPlace(card);
-    go = smallButton("⇥", () => startRollover(num, leaf), document);
+    go = smallButton("⇥", () => planOpen(num), document);
     go.className = "spm-ui spm-btn spm-roll";
     go.dataset.inst = INSTANCE;
-    go.title = "Copy to next sprint: opens this story and starts the rollover side by side";
-    go.setAttribute("aria-label", `Copy ${num} to next sprint`);
+    go.title = "Plan this story: record what's done and move the rest to the next sprint, or close it";
+    go.setAttribute("aria-label", `Plan ${num}`);
     go.style.cssText = "position:absolute;top:6px;right:14px;z-index:2;min-width:24px;height:24px;padding:0 .35em;font-size:13px;line-height:1;" +
       "display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;" +
       "color:inherit;background:inherit;border:1px solid currentColor;border-radius:6px;cursor:pointer";
@@ -6956,244 +6287,32 @@
       (hidden > 0 ? `. ${hidden} card${hidden === 1 ? " is" : "s are"} hidden by the board's filter and not counted.` : "");
   };
 
-  // In the story form: was this story sent here by the board's "Copy to next sprint"?
-  const takeAutoCopy = (num) => {
-    try {
-      const a = JSON.parse(sessionStorage.getItem(KEY_AUTOCOPY) || "null");
-      if (!a || a.num !== num || Date.now() - a.ts > 20000) return false;   // only right after the ⇥ click
-      sessionStorage.removeItem(KEY_AUTOCOPY);   // one copy per click, never again
-      const c = JSON.parse(localStorage.getItem(KEY_CLAIM) || "null");
-      return (c && c.num === num && c.by !== a.by) || copiedAt(num) > a.ts ? "elsewhere" : "copy";
-    } catch { return false; }
+  // ---- The story form ------------------------------------------------------------
+  // A header over the form (its number, title and "Show all fields") and what's missing on it
+  const formHeader = (num, title) => {
+    document.getElementById("sn-spm-card")?.remove();
+    const card = el("div", "", "margin:6px 8px"), head = el("div"), sub = el("span", title ? `${num} "${title}"` : num);
+    card.id = "sn-spm-card"; card.className = "spm-ui spm-card"; head.className = "spm-head"; sub.className = "spm-sub";
+    sub.title = sub.textContent;
+    card.style.setProperty("--spm-c", C.original);
+    head.append(sub, condensedButton());
+    card.append(head);
+    document.body.prepend(card);
   };
-
-  // ---- Workflow ------------------------------------------------------------
-  let handledKey = null;   // stops re-running a step on the same page
-  let countdown = null;
-
+  let formShown = "";   // the story whose header is drawn on this page
   const processForm = () => {
     if (!isOn() || !document.body || !onStoryForm()) return;
     const num = storyNumber();
     if (!num.startsWith("STRY")) return;
     checkRequired();
-    if (isRefFrame()) { refFrameStep(num); return; }   // the second popup
-
-    const wf = getWf();
-    const key = `${wf.step}:${num}`;
-    if (handledKey === key) return;
-    handledKey = key;
-
-    // A: original story open -> wait for Copy Story to be clicked
-    if (wf.step === "IDLE") {
-      removeSplit();
-      const closed = CFG.noRolloverStates.test(stateText());
-      showStory(closed ? "CLOSED" : "ORIGINAL", num, gf().getValue("short_description") || "", null);
-      let done = null;   // ServiceNow can leave the copy open after its Update
-      try { done = JSON.parse(sessionStorage.getItem(KEY_DONE)); } catch {}
-      if (closed && done && done.copy === num) {
-        banner(done.unchecked ? `close this story and pick the next one. A warning shows here if ServiceNow didn't move ${done.orig}.`
-          : `${num} is closed and ${done.orig} is in the next sprint. Close this story and pick the next one.`);
-        return;
-      }
-      const link = findCopyLink();
-      if (!link) { banner(`${num} has no "Copy Story" action, so it can't be rolled over here.`); return; }
-      const sd = gf().getValue("short_description") || "";
-
-      // Whoever clicks Copy Story (you, the header button, or auto-click), this records it
-      let armed = false;
-      const arm = () => {
-        if (armed) return;
-        armed = true;
-        highlight(link, "yellow");
-        link.addEventListener("click", () => {
-          if (!isOn()) return;
-          clearInterval(countdown);
-          markCopied(num);
-          setWf({ step: "COPY_OPEN", orig: num, origId: recordId(), origSd: sd });
-          logEvent(`Copy Story clicked on ${num}`);
-          banner("wait for ServiceNow to open the copy.");
-        }, { capture: true, once: true });
-      };
-
-      addCopyButton(() => {
-        const prevAt = copiedAt(num);
-        if (prevAt && !confirm(`${num} was already copied at ${new Date(prevAt).toLocaleTimeString()}. Copy it again?`)) return;
-        arm();
-        link.click();
-      });
-
-      const auto = takeAutoCopy(num);
-      if (auto === "elsewhere") { banner(`nothing. ${num} is being copied in another tab, so it isn't copied here.`); return; }
-      if (auto) {   // came from the board's "Copy to next sprint"
-        arm();
-        banner(`copying ${num}…`);
-        link.click();
-        return;
-      }
-
-      const prev = copiedAt(num);
-      if (prev) {
-        banner(`nothing. ${num} was already copied at ${hhmm(prev)}, so it won't be copied again. ` +
-          "Use Copy Story (top bar) only if you really need a second copy.");
-        return;
-      }
-
-      arm();
-      if (!CFG.autoClickCopy) {
-        banner(`click the yellow Copy Story button in the top bar to make a closed copy of ${num}.`);
-        return;
-      }
-
-      const last = Number(localStorage.getItem(KEY_LAST_AUTO)) || 0;
-      if (Date.now() - last < 60 * 1000) {
-        banner(`click Copy Story in the top bar (auto-copy is paused: max one per minute).`);
-        return;
-      }
-      let left = Math.ceil(CFG.copyDelayMs / 1000);
-      const cancel = { label: "Skip this story", onClick: () => { clearInterval(countdown); banner(`nothing; ${num} was skipped.`); } };
-      banner(`copying ${num} in ${left}s…`, cancel);
-      countdown = setInterval(() => {
-        left -= 1;
-        if (left > 0) return banner(`copying ${num} in ${left}s…`, cancel);
-        clearInterval(countdown);
-        localStorage.setItem(KEY_LAST_AUTO, String(Date.now()));
-        link.click();
-      }, 1000);
-      return;
-    }
-
-    // B: the copy is open
-    if (wf.step === "COPY_OPEN") {
-      if (num === wf.orig) {
-        // ServiceNow showed the original again instead of the copy. Never start over by
-        // ourselves (that re-copied in a loop in v2.1); wait for the copy or a manual reset.
-        banner(`open the new copy of ${num} from the board (ServiceNow showed the original again), or Reset to start over.`, {
-          label: "Reset", onClick: () => { resetWf(); handledKey = null; clearBanner(); }
-        });
-        return;
-      }
-      // Another story, not the copy: the copy was left unfinished, or never opened
-      if (wf.copyNum ? wf.copyNum !== num : !isCopyOf(gf().getValue("short_description"), wf.origSd)) {
-        logEvent(wf.copyNum ? `Rollover of ${wf.orig} stopped: ${num} was opened before the copy ${wf.copyNum} was closed`
-          : `Rollover of ${wf.orig} stopped: ${num} was opened, and it isn't a copy. Look for "Copy of ${wf.origSd}" on the board before you copy again`, null, true);
-        resetWf();
-        handledKey = null;
-        processForm();
-        return;
-      }
-      if (!wf.copyNum) {
-        setWf({ ...wf, copyNum: num });
-        carryDismissed(wf.orig, num);
-      }
-      logEvent(`${wf.orig} copied → ${num}`, `copied:${num}`);
-      const st = setClosedState();
-      if (st && st.from !== st.to) logEvent(`${num} state changed from ${st.from} to ${st.to} (not saved yet)`, `state:${num}`);
-      showStory("COPY", num, gf().getValue("short_description") || "",
-        { role: "ORIGINAL", num: wf.orig, sd: wf.origSd, id: wf.origId });
-      const pts = gf().getControl(CFG.pointsField);
-      if (pts) { highlight(pts, "yellow"); pts.focus(); pts.select?.(); }
-      for (const upd of updateButtons()) {
-        highlight(upd, "yellow");
-        upd.addEventListener("click", () => {
-          if (!isOn() || hasPending()) return;   // card still saving: the Update is re-sent after
-          const points = gf().getValue(CFG.pointsField);
-          const note = (notesControl() && gf().getValue(CFG.notesField) || "").trim();
-          const copyFields = readSyncFields();
-          const id = recordId(), copySd = gf().getValue("short_description") || "", copyState = gf().getValue("state") || "";
-          whenSaved(upd, num, () => {
-            if (note) logEvent(`${num} work note added (${note.length} characters)`);
-            logEvent(`${num} saved and closed with ${points || "no"} points (Update pressed)`, `saved:${num}`);
-            sessionStorage.removeItem(KEY_COPY_PTS);
-            sessionStorage.removeItem(KEY_COPY_FIELDS);
-            const now = getWf();
-            if (now.origDone || now.origSaving) {
-              checkRollover({ orig: wf.orig, origId: wf.origId, sprint: now.origSprint || "", copy: num, copyId: id, state: copyState });
-              sessionStorage.setItem(KEY_DONE, JSON.stringify({ copy: num, orig: wf.orig, unchecked: true }));
-              resetWf();
-              return;
-            }
-            setWf({ step: "ROLLOVER", orig: wf.orig, origId: wf.origId, origSd: wf.origSd,
-              copy: num, copyId: id, copySd, copyState, points, copyFields });
-          });
-        }, { capture: true });
-      }
-      for (const del of document.querySelectorAll("#sysverb_delete, #sysverb_delete_bottom")) {
-        del.addEventListener("click", () => {
-          if (!isOn()) return;
-          let view = "";
-          try { view = gf().getViewName() || ""; } catch {}
-          setWf({ ...getWf(), deleting: Date.now(), copyNum: num, copyId: recordId(), view });
-        }, { capture: true });
-      }
-      document.getElementById("sysverb_update_and_stay")?.addEventListener("click", () => {
-        const w = getWf();
-        if (w.deleting) setWf({ ...w, deleting: null });   // saved instead of deleted
-      }, { capture: true });
-      window.addEventListener("pagehide", () => {
-        const w = getWf();
-        if (w.step === "COPY_OPEN" && w.deleting && Date.now() - w.deleting < 10 * 60 * 1000) setWf({ ...w, copyDeleted: true });
-      });
-      const hasRef = !!(wf.origId && splitWanted() && popupNode());
-      banner((st ? "" : "set State to Closed/Complete yourself (no such option was found). Then ") +
-        `① On the COPY (left): set Points (yellow) to the actual points and add ${NOTES_LABEL.toLowerCase()} ` +
-        "in Work notes (yellow). " +
-        (hasRef
-          ? `② On the ORIGINAL (right): check Sprint (green, next sprint) and Points (yellow, follows the copy), then click Save. ` +
-            "③ Click Update on the COPY to close it."
-          : `② Click Update (yellow) to save and close the copy. ${wf.orig} will reopen for the sprint change.`));
-      return;
-    }
-
-    // C: back on the original
-    if (wf.step === "ROLLOVER") {
-      if (num !== wf.orig) {
-        banner(`open ${wf.orig} (the original) to move it to the next sprint, or Reset to start over.`, { label: "Reset", onClick: () => { resetWf(); handledKey = null; clearBanner(); } });
-        return;
-      }
-      if (wf.points !== undefined && wf.points !== "") {
-        const oldPts = gf().getValue(CFG.pointsField) || "";
-        gf().setValue(CFG.pointsField, wf.points);
-        highlight(gf().getControl(CFG.pointsField), "yellow");
-        if (String(oldPts) !== String(wf.points)) {
-          logEvent(`${num} points changed from ${oldPts || "(empty)"} to ${wf.points} to match ${wf.copy || "the copy"} (not saved yet)`, `pts:${num}:${wf.points}`);
-        }
-      }
-      fillFromCopy(num, wf.copyFields);   // empty Theme / Product / … filled from the copy
-      showStory("ORIGINAL", num, gf().getValue("short_description") || "",
-        { role: "COPY", num: wf.copy, sd: wf.copySd, id: wf.copyId });
-      for (const upd of updateButtons()) {
-        highlight(upd, "yellow");
-        upd.addEventListener("click", () => {
-          if (!isOn() || hasPending()) return;   // card still saving: the Update is re-sent after
-          const sprint = gf().getValue(CFG.sprintField) || "", sprintName = gf().getDisplayBox(CFG.sprintField)?.value || "";
-          whenSaved(upd, num, () => {
-            logEvent(`${num} Update pressed with sprint ${sprintName}`);
-            checkRollover({ orig: num, origId: wf.origId, sprint, copy: wf.copy, copyId: wf.copyId, state: wf.copyState });
-            resetWf();
-          });
-        }, { capture: true });
-      }
-      banner(`wait: looking up the next sprint for ${num}…`);
-      const before = sprintNow();
-      findNextSprint()
-        .then((next) => {
-          if (sprintNow() !== before) { banner(`check Sprint and Points (yellow) on ${num}, then click Update (yellow) to save. That finishes this story.`); return; }
-          if (!next) {
-            highlight(gf().getDisplayBox(CFG.sprintField), "yellow");
-            banner(`pick the next sprint for ${num} with the 🔍 next to Sprint (it couldn't be found automatically), check Points (yellow), then click Update.`);
-            return;
-          }
-          gf().setValue(CFG.sprintField, next.id, next.name);
-          highlight(gf().getDisplayBox(CFG.sprintField), "green");
-          logEvent(`${num} sprint changed from ${next.from || "(empty)"} to ${next.name} (not saved yet)`, `sprint-reopened:${num}:${next.id}`);
-          banner(`check Sprint (green) and Points (yellow) on ${num}, then click Update (yellow) to save. That finishes this story.`);
-        })
-        .catch((err) => {
-          console.error(TAG, err);
-          highlight(gf().getDisplayBox(CFG.sprintField), "yellow");
-          banner(`pick the next sprint for ${num} with the 🔍 next to Sprint (lookup failed: ${err.message}), check Points (yellow), then click Update.`);
-        });
-    }
+    showInCondensed(missingMandatory());
+    if (formShown === num) return;
+    formShown = num;
+    formHeader(num, gf().getValue("short_description") || "");
+    let state = "";
+    try { const sel = gf().getControl("state"); state = sel.options[sel.selectedIndex].text; } catch {}
+    banner("save your changes with ServiceNow's own buttons." + (CFG.noRolloverStates.test(state) || !gf().getValue(CFG.sprintField) || !settings().rollover ? ""
+      : ` To finish ${num} or move it to the next sprint, close this form and click ⇥ on its card.`));
   };
 
   // ---- Plan the sprint: a queue of the sprint's unfinished stories ---------------------------
@@ -7303,6 +6422,7 @@
       @media (prefers-reduced-motion:reduce){.spm-rl,.spm-rl *{animation:none !important;transition:none !important}}`;
     document.head.appendChild(css);
   };
+  const planRow = (r) => ({ num: uvVal(r.number), info: storyInfo(r), copy: CFG.copyTitle.test(uvVal(r.short_description)), title: uvVal(r.short_description) });
   // The stories of these sprints, from ServiceNow and not from the page; with an owner, only theirs
   const planRead = async (sprints, owner = "") => {
     const out = [];
@@ -7311,7 +6431,7 @@
         `&sysparm_fields=short_description,${storyFields()}&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=${BY_LIMIT}`);
       if (!rows) throw new Error("no answer");
       if (rows.length >= BY_LIMIT) throw new Error(`more than ${BY_LIMIT} stories in the sprints on this page`);
-      out.push(...rows.map((r) => ({ num: uvVal(r.number), info: storyInfo(r), copy: CFG.copyTitle.test(uvVal(r.short_description)), title: uvVal(r.short_description) })));
+      out.push(...rows.map(planRow));
     });
     return out;
   };
@@ -7348,6 +6468,11 @@
     return rows[0].sys_id;
   };
   const planIsMine = (info) => !plan.me || info.assignee === plan.me;
+  // The story ⇥ was clicked on, when it isn't among the ones found: someone else's, or not on this page
+  const planReadAsked = async () => {
+    const rows = await api(`/api/now/table/${CFG.table}?sysparm_query=${encodeURIComponent(`numberIN${plan.asked}`)}&sysparm_fields=short_description,${storyFields()}&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=1`);
+    return (rows || []).map(planRow);
+  };
   // Every sprint on the board that still has unfinished stories, in date order, and which one to
   // plan: the one ServiceNow calls Current, else by date. A sprint that started less than two days
   // ago gives way to the one before it, whose leftovers are what planning day is about.
@@ -7406,9 +6531,11 @@
     if (!d.pointsTouched) d.orig.story_points = d.mode !== "split" || (off && (!done || !was)) ? was : off ? String(Math.max(0, +(was - done).toFixed(2))) : done;
     return d;
   };
+  // Who has to have the story still: you, or whoever had the one ⇥ was clicked on
+  const planOwner = (rec) => plan.me && (uvVal(rec.number) === plan.asked ? plan.info[plan.asked].assignee : plan.me);
   // Closed, moved to another sprint or given to someone else after the queue was made: said once before it can be submitted
   const planGone = (rec) => (CFG.noRolloverStates.test(uvDisp(rec.state)) ? `is already ${uvDisp(rec.state)}` : uvVal(rec.sprint) !== plan.sprint ? `is ${uvVal(rec.sprint) ? `already in ${uvDisp(rec.sprint)}` : "no longer in a sprint"}`
-    : plan.me && "assigned_to" in rec && uvVal(rec.assigned_to) !== plan.me ? (uvVal(rec.assigned_to) ? `is now assigned to ${uvDisp(rec.assigned_to)}` : "is no longer assigned to you") : "");
+    : planOwner(rec) && "assigned_to" in rec && uvVal(rec.assigned_to) !== planOwner(rec) ? (uvVal(rec.assigned_to) ? `is now assigned to ${uvDisp(rec.assigned_to)}` : `is no longer assigned to ${planOwner(rec) === plan.me ? "you" : "anyone"}`) : "");
   const planSayGone = (num) => {
     const rec = plan.recs[num], gone = num === planCurrent() && rec && !(plan.results[num] || {}).done && planGone(rec);
     if (gone) { plan.msg = `This story ${gone}: it was changed after this list was made. Use Skip to leave it as it is.`; plan.bad = true; }
@@ -7735,14 +6862,15 @@
         .then(() => { if (num === planCurrent()) { planSayGone(num); planDraw(true); } });
     }
   };
-  const planSetSprint = async (id) => {
+  const planSetSprint = async (id, first) => {
     plan.sprint = id; plan.at = -1; plan.msg = ""; plan.again = false;
     plan.queue = plan.stories.filter((n) => plan.info[n].sprint === id);
     plan.loading = true; planDraw();
     try { if (!plan.next[id]) plan.next[id] = await planLoadNext(plan.sprints.find((s) => s.id === id)); } catch (err) { plan.msg = `The later sprints couldn't be read (${err.message}).`; plan.bad = true; }
     if (plan.sprint !== id) return;
     plan.loading = false;
-    planGo();
+    plan.at = plan.queue.indexOf(first);
+    if (plan.at < 0) planGo(); else planLoadStep();
   };
   // The status box and the buttons in the page's corners would sit on top of the dialog: out of sight while it's open
   const planCover = (on) => {
@@ -7756,11 +6884,12 @@
       doc.documentElement.classList.toggle("spm-planning", on);
     } catch {}
   };
-  const planOpen = async () => {
+  // asked: the story to start at (⇥ on its card), also when it's someone else's
+  const planOpen = async (asked = "") => {
     if (plan.open) return;
     settingsCache = null;   // ⚙ is in the page's top frame: a switch flipped just now counts
     ensureStyles(); ensurePlanStyles();
-    Object.assign(plan, { open: true, fields: false, loading: true, busy: false, msg: "", bad: false, queue: [], at: 0, results: {}, recs: {}, skipped: {}, again: false, titles: {}, find: "", tab: "all", rail: null, railKeys: false, shown: null, sprints: [], stories: [], sprint: "", last: null, back: document.activeElement });
+    Object.assign(plan, { open: true, asked, fields: false, loading: true, busy: false, msg: "", bad: false, queue: [], at: 0, results: {}, recs: {}, skipped: {}, again: false, titles: {}, find: "", tab: "all", rail: null, railKeys: false, shown: null, sprints: [], stories: [], sprint: "", last: null, back: document.activeElement });
     // the stories are read again each time, so drafts are kept only for what was typed
     for (const n of Object.keys(plan.drafts)) if (!plan.drafts[n].dirty) delete plan.drafts[n];   // (a half-finished save stays, to go on from there)
     const root = px("div", "spm-ui"); root.id = "sn-spm-plan";
@@ -7778,7 +6907,10 @@
     try {
       plan.me = settings().planMine ? await planMyId() : "";
       if (!plan.open) return;
-      const all = (await planFind()).filter((x, k, l) => planIsMine(x.info) && l.findIndex((y) => y.num === x.num) === k), ended = (x) => CFG.noRolloverStates.test(x.info.stateLabel || "");
+      const found = await planFind();
+      if (asked && !found.some((x) => x.num === asked)) found.unshift(...await planReadAsked());
+      if (!plan.open) return;
+      const all = found.filter((x, k, l) => (x.num === asked || planIsMine(x.info)) && l.findIndex((y) => y.num === x.num) === k), ended = (x) => CFG.noRolloverStates.test(x.info.stateLabel || "");
       const open = all.filter((x) => x.info.sprint && !ended(x) && !x.copy);
       plan.stories = open.map((x) => x.num);
       plan.titles = Object.fromEntries(all.map((x) => [x.num, x.title]));
@@ -7788,7 +6920,9 @@
       plan.copies = all.filter((x) => x.copy && !ended(x)).map((x) => x.info);
       plan.sprints = await planLoadSprints(plan.stories);
       if (!plan.open) return;
+      if (plan.info[asked]) { await planSetSprint(plan.info[asked].sprint, asked); return; }
       await planSetSprint(planPickSprint(plan.sprints));
+      if (asked) { plan.msg = `${asked} can't be planned any more: it's finished, or no longer in a sprint.`; plan.bad = true; planDraw(); }
     } catch (err) { plan.loading = false; plan.msg = `Couldn't read the sprint (${err.message}).`; plan.bad = true; planDraw(); }
   };
   const planClose = () => {
@@ -8164,6 +7298,7 @@
     let active = 0, draft = 0;
     for (const [n, i] of Object.entries(plan.closed || {})) if (i.sprint === plan.sprint) done[n] = Number(i.points) || 0;
     for (const n of plan.queue) {
+      if (!planIsMine(plan.info[n])) continue;   // someone else's, from ⇥: not in your points
       const r = plan.results[n];
       const left = Number(r ? r.here : plan.recs[n] ? uvVal(plan.recs[n].story_points) : plan.info[n].points) || 0;
       const state = (r && r.state) || (plan.recs[n] ? uvDisp(plan.recs[n].state) : plan.info[n].stateLabel);
@@ -8513,7 +7648,9 @@
     a.draggable = false;   // the whole line is dragged, not the link
     a.addEventListener("click", (e) => {
       const own = document.getElementById(`sn_ag_id_${r.id}`)?.querySelector(`a[href*="${CFG.table}.do"]`);
-      if (!own || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;   // a new tab, as the browser does it
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;   // a new tab, as the browser does it
+      if (e.isTrusted && agStoryOn() && !a.closest(".spm-ag-card")) { e.preventDefault(); agOpen(r.id, r.num, a); return; }   // on a card the number opens the form, as on a board
+      if (!own) return;
       e.preventDefault();
       own.click();
     });
@@ -8962,6 +8099,192 @@
     all.hidden = !byOn();
     if (all.textContent !== text) all.textContent = text;
   };
+  // The story view on this page. It has no card view to add to, only the story form in a popup, so the window is the
+  // script's own, with the board's class names: cardView fills it in as it does the board's.
+  let agStory = null;   // the open one: { id, num, modal, near, back, key, readAt, actAt, stale }
+  const agStoryOn = () => !!planningRoot() && settings().spStory && settings().cvOn !== false && settings().cvDetails !== false && !partsOff.has("cardView") && !partsOff.has("agStory");
+  const agRow = (id) => document.getElementById(`sn_ag_id_${id}`);
+  const agRowLink = (row) => [...row.querySelectorAll(`a[href*="${CFG.table}.do"]`)].find((a) => NUM_RE.test(a.textContent.trim()));
+  // ServiceNow's story form: its popup, through the list's own link, or a new tab for a story the list doesn't show
+  const agForm = (id) => {
+    const row = agRow(id), link = row && (agRowLink(row) || row.querySelector(`a[href*="${CFG.table}.do"]`));
+    if (!agClose()) return;
+    if (link) link.click(); else openStoryTab(id);
+  };
+  // The stories around it, as the page shows them: the arrows go through these
+  const agNear = (from) => {
+    const panel = from.closest(".panel, .sn-ag-table");
+    return [...(panel ? panel.querySelectorAll(".spm-ag-card, .spm-by-story, tr[id^='sn_ag_id_']") : [])].filter((n) => n.getClientRects().length).map((n) => {
+      const a = n.querySelector("a[data-by]") || (n.matches("tr") && agRowLink(n));
+      return a ? { id: a.dataset.by || n.id.slice(9), num: a.textContent.trim() } : null;
+    }).filter(Boolean);
+  };
+  // Text not saved yet: asked about before it's lost
+  const agLeave = () => {
+    const typed = agStory && [...agStory.modal.querySelectorAll(".comment-box textarea, .spm-uv-editor textarea, .spm-uv-ckadd input")].some((n) => n.value.trim() && n.value !== n.defaultValue && !n.disabled);
+    return !typed || confirm(`What you typed on ${agStory.num} isn't saved yet. Leave it?`);
+  };
+  const agClose = (sure = false) => {
+    if (!agStory) return true;
+    if (!sure && !agLeave()) return false;
+    const { modal, back, id } = agStory, row = agRow(id);
+    agStory = null;
+    hideNoteTip();
+    modal.remove();
+    // to the story last looked at, where the page shows it now
+    const to = [document.querySelector(`.ag_sprint_planning a[data-by="${id}"]`), row && agRowLink(row), back].find((n) => n && n.getClientRects().length);
+    if (to) to.focus({ preventScroll: true });
+    return true;
+  };
+  CLEANUPS.agStory = () => agClose(true);
+  // A save changed what the page's own lists show. "" is the backlog
+  const agSaved = (sprints) => {
+    if (agStory) agStory.stale = true;
+    for (const id of new Set(sprints)) {
+      if (id && byPanelOf(id)) { if (byReads[id]) byReads[id].sig = null; byReloadList(id); }
+      else if (!id) for (const table of document.querySelectorAll(".ag_sprint_planning .sn-ag-table")) if (!bySprintOf(table.closest(".panel"))) lsLoad(table, lsSorts.get(lsId(table)) || null);
+    }
+  };
+  // The list ServiceNow's own forms show under Activities: work notes, comments and field changes, newest first
+  const agActivity = async (id) => {
+    const q = new URLSearchParams({ sysparm_type: "list_history", table: CFG.table, action: "get_new_entries", sysparm_silent_request: "true", sysparm_auto_request: "true", sysparm_timestamp: "", include_attachments: "", sys_id: id });
+    const r = await fetch(`/angular.do?${q}`, { credentials: "same-origin", headers: { Accept: "application/json", "X-UserToken": W.g_ck || "" } });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const all = (await r.json()).entries;
+    if (!Array.isArray(all)) throw new Error("no list of activities in the answer");
+    const words = (x, v) => (x.field_type === "html" || /\[code\]/.test(v) ? htmlToText(v.replace(/\[\/?code\]/g, "")) : String(v)).trim();
+    return all.flatMap((e) => {
+      const own = e.entries || {}, base = { by: e.sys_created_by || "", at: parseUtc(e.sys_created_on), when: e.sys_created_on_adjusted || "" };
+      const rows = (own.changes || []).map((x) => [x.field_label || x.field_name || "", words(x, x.new_value || ""), words(x, x.old_value || "")]);
+      return [...(own.journal || []).map((x) => ({ ...base, label: x.field_label || "", text: words(x, x.new_value || "") })), ...(rows.length ? [{ ...base, label: "Field changes", rows }] : [])];
+    });
+  };
+  const agEl = (tag, cls, ...kids) => { const n = mk(document, tag); n.className = cls; n.append(...kids); return n; };
+  const agAgo = (ms) => { const min = Math.floor((Date.now() - ms) / 60000); return !ms ? "" : min < 1 ? "just now" : min < 60 ? `${min}m ago` : min < 1440 ? `${Math.floor(min / 60)}h ago` : `${ageText(ms)} ago`; };
+  const agEntry = (e) => {
+    const cut = (t) => (t.length > 300 ? `${t.slice(0, 300).trimEnd()}…` : t);
+    const cell = (...kids) => agEl("span", "sn-widget-list-table-cell", ...kids);
+    const time = agEl("span", "sn-card-component-time", mk(document, "span", e.label), " • ", agEl("span", "date-timeago", mk(document, "time", agAgo(e.at))), agEl("span", "date-calendar", e.when));
+    return agEl("li", "h-card h-card_md h-card_comments", agEl("div", "spm-ag-by", agEl("span", "sn-card-component-createdby", e.by), time),
+      e.rows ? agEl("div", "sn-card-component_records", agEl("ul", "sn-widget-list", ...e.rows.map(([label, now, was]) => agEl("li", "", cell(label),
+        cell(mk(document, "span", cut(now) || "(empty)"), ...(was ? [" ", agEl("span", "spm-ag-was", "was"), " ", agEl("span", "spm-ag-was", cut(was))] : []))))))
+        : agEl("div", "sn-card-component_summary", e.text));
+  };
+  const agReadActivity = (story) => {
+    story.actAt = Date.now();
+    const said = story.modal.querySelector(".spm-ag-acts-said");
+    return agActivity(story.id).then((all) => {
+      said.textContent = "";
+      const key = JSON.stringify(all) + Math.floor(Date.now() / 3e5);   // and the ages now and then
+      if (story.key === key) return;
+      story.key = key;
+      story.modal.querySelector("ul.h-card-wrapper").replaceChildren(...all.map(agEntry));
+    }).catch((err) => { said.textContent = `The activity can't be read here (${err.message}). Story form, at the top, has it.`; }).finally(() => { if (agStory === story) safely("cardView", cardView); });
+  };
+  const agPost = async (story, ta, post, said) => {
+    const text = ta.value.trim();
+    if (post.disabled) return;
+    if (!text) { ta.focus(); return; }
+    post.disabled = ta.readOnly = true; said.textContent = "";
+    const at = Date.now();
+    try {
+      if (!story.tried || !(await noteLanded(story.id, text, story.tried))) await apiPatch(story.id, { [CFG.notesField]: text });
+      story.tried = 0; ta.value = "";
+      const ni = noteInfo[story.id] || { count: 0 };
+      noteInfo[story.id] = { count: ni.count + 1, last: Date.now() };
+      noteTexts[story.id] = { text, by: "You", at: 0 };
+      logEvent(`${story.num} work note added from the story view (${text.length} characters)`);
+      agSaved([]);
+      await agReadActivity(story);
+    } catch (err) {
+      if (dropped(err)) story.tried = story.tried || at;
+      said.textContent = `Not posted (${err.message}). Your text is still here; try again.`;
+    } finally { post.disabled = ta.readOnly = false; }
+  };
+  const agOpen = (id, num, from, near = null) => {
+    if (!/^\w+$/.test(id) || !agLeave()) return;
+    const back = agStory ? agStory.back : from;
+    near = near || agNear(from);
+    agClose(true);
+    hideNoteTip();
+    ensureStyles();
+    const btn = (text, label, fn) => { const b = mk(document, "button", text); b.type = "button"; b.setAttribute("aria-label", label); b.addEventListener("click", (e) => { e.preventDefault(); fn(); }); return b; };
+    const at = near.findIndex((s) => s.id === id), go = (n) => { const s = near[at + n]; if (s) agOpen(s.id, s.num, from, near); };
+    const up = btn("▲", "Previous story", () => go(-1)), down = btn("▼", "Next story", () => go(1));
+    up.disabled = at < 1; down.disabled = at < 0 || at >= near.length - 1;
+    const link = mk(document, "a", num); link.href = `/${CFG.table}.do?sys_id=${id}`; link.target = "_blank";
+    link.addEventListener("click", (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); agForm(id); });
+    const form = btn("Story form", "Open in ServiceNow's story form", () => agForm(id)), x = btn("✕", "Close", () => agClose());
+    x.className = "spm-ag-close";
+    const ta = mk(document, "textarea"), post = btn("Post", "Post the work note", () => agPost(story, ta, post, said)), said = agEl("div", "spm-ag-said"); said.setAttribute("role", "alert");
+    ta.id = "activity-stream-textarea"; ta.placeholder = "Work notes (Internal Only)"; ta.setAttribute("aria-label", `Work note for ${num}`);
+    ta.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); ta.blur(); content.focus(); } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); agPost(story, ta, post, said); } });
+    post.className = "activity-submit";
+    const content = agEl("div", "modal-content",
+      agEl("header", "modal-header", agEl("h4", "modal-title", link), agEl("div", "spm-cv-mode", form), agEl("div", "spm-ag-near", up, down), x),
+      agEl("div", "modal-body",
+        agEl("div", "sn-stream-wrapper", agEl("div", "vtb-card-details-description"),
+          agEl("div", "vtb-card-details-stream", agEl("div", "sn-stream", agEl("div", "record-inputs", agEl("div", "comment-box", ta, agEl("div", "sn-controls", post)), said), agEl("div", "record-inputs-pad"),
+            agEl("div", "spm-ag-said spm-ag-acts-said"), agEl("ul", "h-card-wrapper")))),
+        agEl("div", "sn-aside-wrapper")));
+    content.tabIndex = -1;
+    const modal = agEl("div", "vtb-card-details-modal modal in spm-ag-story", agEl("div", "modal-dialog", content));
+    modal.setAttribute("role", "dialog"); modal.setAttribute("aria-modal", "true"); modal.setAttribute("aria-label", `Story ${num}`);
+    modal.addEventListener("mousedown", (e) => { if (e.target === modal || e.target === content.parentElement) { e.preventDefault(); agClose(); } });
+    // The page's own shortcuts and tooltips (see byPerson) don't hear about it
+    for (const ev of ["mouseover", "focusin", "keyup", "keypress"]) modal.addEventListener(ev, (e) => e.stopPropagation());
+    modal.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Escape") { e.preventDefault(); agClose(); return; }
+      if (e.key !== "Tab") return;
+      const all = [...modal.querySelectorAll("a[href], button:not(:disabled), input:not(:disabled), select, textarea, [tabindex='0']")].filter((n) => n.getClientRects().length), end = e.shiftKey ? all[0] : all[all.length - 1];
+      if (document.activeElement === end || (e.shiftKey && document.activeElement === content)) { e.preventDefault(); all[e.shiftKey ? all.length - 1 : 0].focus(); }
+    });
+    const story = agStory = { id, num, modal, near, back, key: "", readAt: 0, actAt: 0, stale: false, tried: 0 };
+    delete uvData[id]; delete attInfo[id]; fetchChecklists([id]);   // as they are now, not when last opened
+    document.body.append(modal);
+    content.focus({ preventScroll: true });
+    safely("agStory", agStoryTick); safely("cardView", cardView);
+  };
+  // What the board reads for its cards, for this one story; and the description, which the board draws itself
+  const agStoryTick = () => {
+    if (!agStory) return;
+    if (!agStoryOn()) { agClose(true); return; }
+    const story = agStory, { id, num, modal } = story, now = Date.now();
+    if (!cardFetching && (!cardInfo[num] ? now - story.readAt > 5000 : story.stale || now - story.readAt > 20000)) {
+      story.readAt = now; story.stale = false;
+      const was = cardFetchAt;
+      fetchCardInfo([num]);
+      cardFetchAt = was;   // the cards on the page keep their own pace
+    }
+    if (!noteInfo[id]) fetchNotes([id]);
+    if (inStory("step")) fetchStateDates([id]);
+    fetchNoteTexts([id]);
+    if (!document.hidden && now - story.actAt > 60000) agReadActivity(story);
+    const f = (uvData[id] || {}).f, info = cardInfo[num], box = modal.querySelector(".vtb-card-details-description");
+    if (!f || !info || !("description" in f) || box.querySelector(".spm-uv-editor")) return;
+    const cur = { v: uvVal(f.description), d: uvVal(f.description) };
+    if (story.desc === cur.v) return;
+    story.desc = cur.v;
+    const cell = agEl("div", "spm-uv-cell"), val = agEl("div", "sn-focus-textarea-value", cur.v || "Add a description");
+    val.tabIndex = 0; val.setAttribute("role", "button"); val.setAttribute("aria-label", "Description. Edit");
+    if (!cur.v) val.classList.add("spm-uv-empty");
+    const edit = (e) => { e.preventDefault(); if (!String(getSelection())) openEditor(cell, num, info, "description", "Description", "text", cur); };
+    val.addEventListener("click", edit);
+    val.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") edit(e); });
+    cell.append(val);
+    box.querySelector(".spm-uv-cell")?.remove();
+    box.prepend(cell);
+  };
+  // A click on a story in ServiceNow's own lists. The script's click on the same link (agForm) goes through to the form
+  const agListClick = (e) => {
+    const row = e.isTrusted && !e.defaultPrevented && e.button === 0 && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) && e.target.closest?.(".ag_sprint_planning tr[id^='sn_ag_id_']");
+    const a = row && e.target.closest("a"), num = a && a.textContent.trim();
+    if (!num || !NUM_RE.test(num) || !agStoryOn()) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    agOpen(row.id.slice(9), num, a);
+  };
+  if (isAgilePage) document.addEventListener("click", (e) => safely("agStory", () => agListClick(e)), true);
   // As cards: a card per story, built like the board's own, so that boardCards gives it the card style. A card stays
   // in the page while its story does: a note or a number being typed on it isn't lost
   const agCard = (sprint, r) => {
@@ -8977,7 +8300,7 @@
       part("div", "vtb-card-header-wrapper", Object.assign(part("div", "sn-card-component sn-card-component_headline", title), { title })),
       part("div", "vtb-card-component-meta-wrapper", who, part("div", "vtb-compact-sla-checklist", count),
         part("div", "vtb-card-component_meta_last", link, part("span", "sn-card-component-time")))));
-    li.addEventListener("click", (e) => { if (!e.target.closest("a, button, input, textarea, .spm-sk-ckdrawer, .spm-sk-composer")) link.click(); });
+    li.addEventListener("click", (e) => { if (e.target.closest("a, button, input, textarea, .spm-sk-ckdrawer, .spm-sk-composer")) return; if (agStoryOn()) agOpen(r.id, r.num, li); else link.click(); });
     byDraggable(li, sprint, () => li.spmRow);
     return li;
   };
@@ -9131,19 +8454,19 @@
     const now = isOn();
     if (lastMode !== null && now !== lastMode) {
       log(`mode is now ${now ? "ON" : "OFF"} (stored value: ${localStorage.getItem(KEY_MODE)}, cookie: ${readCookie()})`);
-      if (now) handledKey = null; else cleanupUi();
+      if (now) formShown = ""; else cleanupUi();
     }
     lastMode = now;
   };
   const tick = () => {
     safely("oldVersions", suppressOldVersions); safely("mode", watchMode); safely("toggle", ensureToggle);
-    safely("processForm", processForm); safely("rolloverCheck", rolloverCheck); safely("condensed", syncCondensed); safely("enhancementInfo", showEnhancementInfo); safely("enhancementNew", showNewEnhancement);
-    if (isOn()) safely("copyStep", () => { ensureCopyNotes(); copyStepTick(); beatDock(); fitFormScroll(); fitWindow(); beatRefPopup(); idleDock(); rescueOriginal(); });
+    safely("processForm", processForm); safely("condensed", syncCondensed); safely("enhancementInfo", showEnhancementInfo); safely("enhancementNew", showNewEnhancement);
+    if (isOn()) safely("storyWindow", () => { beatDock(); fitFormScroll(); fitWindow(); idleDock(); });
     safely("board", boardPass);           // badges, icons and totals, when something changed
+    safely("agStory", agStoryTick);       // the story view's window on the Sprint Planning page
     safely("cardView", cardView);         // the board's card view: key facts, tabs
     safely("plan", planTick);             // the planning queue's button, and the queue while it's open
     safely("byPerson", byPerson);         // the Sprint Planning page: stories by person
-    safely("refPopup", () => reapRefPopup(!isOn()));
     safely("health", healthBadge);
   };
   if (OFF) {   // turned off in ⚙: only the way back on

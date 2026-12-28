@@ -14,7 +14,7 @@ Click **⚙** at the bottom right of the board. Hover **ⓘ** beside an option f
 | | **Pick what to add**, for each style: Points, Last comment, Time in step, Checklist, Labels, Blocked and Missing fields (off, text, circle or rail), Project (also as an icon), Enhancement and Description (off or text). Checklist off: nothing is read from checklists for the cards. **Reset** puts a style's choices back | the style's own; what you had switched off before 3.89.0 stays off |
 | | Missing fields, as chips: Enhancement (E), Theme (T), Product (P). Click a chip to switch it off, **+ Field** to add your own (field name, letter, label), **×** to remove it | E, T, P |
 | | Story size bar | on |
-| | ⇥ Copy to next sprint (while Sprint planning is on) | on |
+| | ⇥ Plan this story (while Sprint planning is on) | on |
 | | Wrap long titles (the whole title, on as many lines as it needs) | off |
 | | Wrap the note (the latest work note on up to three lines) | off |
 | | Highlight overdue ages (the note's age and the time in step turn amber when overdue; off keeps them grey) | on |
@@ -30,8 +30,7 @@ Click **⚙** at the bottom right of the board. Hover **ⓘ** beside an option f
 | | Story details (one story view: every field, editable in place; the #number and note line open it) | on |
 | | Section order: the right column's sections, as you arranged them there, with **Reset** | standard |
 | | Story tabs (Summary, Work notes, Field changes, Related, with status dots) | on |
-| **Rollover** | Side-by-side copy and original | on |
-| | Condensed story form | on |
+| **Story form** | Condensed story form | on |
 | **Plan** | Only my own stories: the planning queue and its bars cover all the stories assigned to you in the board's sprints, shown on it or not (off: everyone's that the board shows) | on |
 | | Fields in the planning queue: State, Points, Sprint | on |
 | | Assigned to (one for the work completed, one for the work remaining); Enhancement, Epic, Project, Theme, Product, Release, Description, Acceptance criteria (one for both) | off |
@@ -45,14 +44,11 @@ Further options are in the `CFG` block at the top of `content.js`, or of the ins
 | `CFG` key | Default | Purpose |
 | --- | --- | --- |
 | `table` | `rm_story` | Story table |
-| `copyLinkText` | `["copy story"]` | Label of the copy UI action |
 | `closedStateLabels` | `["closed", "complete", "closed complete"]` | State to set on the copy (first match wins) |
 | `pointsField` / `sprintField` / `notesField` | `story_points` / `sprint` / `work_notes` | Field names |
-| `autoClickCopy` | `false` | Click Copy Story automatically after a countdown (at most once per minute) |
-| `copyGuardMs` | 12 hours | A story copied within this time isn't copied again without confirmation |
+| `copyGuardMs` | 12 hours | A story copied within this time isn't split again by default, and planning it says so |
 | `requiredFields` | enhancement, theme, product, project | Outlined red on forms when empty |
 | `cardMissingFields` | Enhancement (E), Theme (T), Product (P) | Icons on cards when empty |
-| `syncToOriginal` | theme, product, enhancement, project | Filled on the original from the copy when empty there |
 | `condensedFields` / `moveUnderDescription` | the Scrum view's main fields / work_notes, enhancement | Condensed form |
 | `noRolloverStates` | `/complete\|closed\|cancel/i` | States without ⇥ or missing-field icons |
 | `sprintTotalAnchor` | `""` | CSS selector of the board title for the sprint total; empty finds a heading that mentions "Sprint" above the columns |
@@ -65,4 +61,4 @@ Further options are in the `CFG` block at the top of `content.js`, or of the ins
 | `doneStates` / `toDoStates` / `skipStates` | `/complete\|closed\|done/i` / `/^(draft\|ready)$/i` / `/cancel/i` | Capacity rings: what counts as done, to do, and not at all (everything else open is doing) |
 | `planFireworks` | `1 / 8` | Planning queue: chance of a small firework from the submit button after a save with a comment, never on **No progress**; `0` for never |
 | `planFireworksParent` | `1 / 2` | The same, for a finished story whose comment also went on its enhancement or epic |
-| `boardCards` / `boardTotals` / `sideBySide` | `true` | Master switches |
+| `boardCards` / `boardTotals` | `true` | Master switches |

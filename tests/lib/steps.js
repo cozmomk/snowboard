@@ -1,4 +1,4 @@
-// Steps several tests share: opening the story details, the planning window and the side-by-side rollover
+// Steps several tests share: opening the story details, and the planning window
 const { seedDb } = require("./mock");
 
 const openDetails = async (h) => {
@@ -36,12 +36,4 @@ const submitPlan = async (h) => {
   await h.wait(200);
   await h.until(() => h.board().evaluate(() => !/Saving…/.test(document.querySelector("#sn-spm-plan").innerText)), 8000, "submit");
 };
-const openPair = async (h) => {
-  await h.turnOn();
-  await h.clickRollover("STRY0000001");
-  await h.until(() => h.log.copies.length === 1 && h.ref(), 10000, "side by side");
-  await h.until(() => h.ref().evaluate(() => !!window.g_form && !!document.getElementById("sysverb_update_and_stay")), 6000, "original");
-};
-const workflow = (h) => h.page.evaluate(() => JSON.parse(sessionStorage.getItem("sn_spm_workflow")));
-
-module.exports = { openDetails, planSeed, openPlan, planText, submitPlan, openPair, workflow };
+module.exports = { openDetails, planSeed, openPlan, planText, submitPlan };

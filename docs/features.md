@@ -145,7 +145,7 @@ Turn it on at the bottom right of the board, or with **Alt+Shift+S**. The steps 
 
 ### ▶ Plan the sprint
 
-Goes through your own unfinished stories, of those the board is showing, one at a time. To plan everyone's, turn off ⚙ > **Plan** > **Only my own stories**; then filter the board to one person to plan only theirs. It starts with the current sprint; you can pick another at the top.
+Goes through your own unfinished stories, one at a time, in the sprints that have a card on the board. They're read from ServiceNow, so the ones the board doesn't show (its filter hides them, or it's over ServiceNow's limit of 1,000 cards) are included. To plan everyone's, turn off ⚙ > **Plan** > **Only my own stories**: that goes through the cards the board is showing, so filter it to one person to plan only theirs. It starts with the current sprint; you can pick another at the top.
 
 | Answer | On Submit |
 | --- | --- |

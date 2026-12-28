@@ -70,7 +70,7 @@ module.exports = async (check) => {
     await h.page.waitForSelector("#sn-spm-plan-btn");
     await h.until(() => h.board().evaluate(() => !!document.querySelector(".spm-pts, .spm-sk-pts")), 8000, "stories read");
     await h.page.click("#sn-spm-plan-btn");
-    await h.until(async () => /None of the unfinished stories on this board are assigned to you/.test(await planText(h.board())), 8000, "the empty queue");
+    await h.until(async () => /None of the unfinished stories in the sprints on this board are assigned to you/.test(await planText(h.board())), 8000, "the empty queue");
     check("none are mine: it says so, and how to plan everyone's", /turn off ⚙ > Plan > Only my own stories/.test(await planText(h.board())));
   } finally { await h.close(); }
 };

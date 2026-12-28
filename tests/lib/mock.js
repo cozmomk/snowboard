@@ -327,6 +327,14 @@ function attach(page, db, log) {
       const f = u.searchParams.get("sysparm_fields");
       return json(((db.used || {})[f] || []).map((id) => ({ [f]: id })));
     }
+    // Plan the sprint: one person's stories of these sprints, also those with no card (lane "Z"). db.planReadFails: refused
+    const own = p === "/api/now/table/rm_story" && req.method() === "GET" && /^sprintIN([^^]*)\^assigned_to=(\w+)\^ORDERBYglobal_rank$/.exec(u.searchParams.get("sysparm_query") || "");
+    if (own) {
+      (log.ownReads = log.ownReads || []).push(own[1]);
+      if (db.planReadFails) return json(null, 403);
+      return json(Object.entries(db).filter(([, r]) => !r.deleted).map(([n, r]) => ({ ...row(n, r), short_description: allField(r.sd) }))
+        .filter((r) => own[1].split(",").includes(r.sprint.value) && r.assigned_to.value === own[2]));
+    }
     if (p === "/api/now/table/rm_story" && req.method() === "GET" && /^sys_idIN/.test(u.searchParams.get("sysparm_query") || "")) {
       if (u.searchParams.get("sysparm_fields") === "sys_id,description") {   // the description line (Circles)
         const want = u.searchParams.get("sysparm_query").replace("sys_idIN", "").split(",");

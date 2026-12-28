@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.98.0";
+  const VERSION = "3.99.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -248,7 +248,7 @@
     ["assigned_to", "Assigned to", "each"], ["enhancement", "Enhancement", "both"], ["epic", "Epic", "both"], ["project", "Project", "both"],
     ["theme", "Theme", "both"], ["product", "Product", "both"], ["release", "Release", "both"], ["description", "Description", "both"], ["acceptance_criteria", "Acceptance criteria", "both"]];
   SETTINGS.push(...PLAN_FIELDS.map(([f, label, , on]) => ({ section: "plan", key: `plan_${f}`, label, def: !!on })),
-    { section: "plan", key: "planMine", label: "Only my own stories", hint: "Plan the sprint goes through the stories assigned to you, and its bars count only those. Off: everyone's stories on the board", def: true },
+    { section: "plan", key: "planMine", label: "Only my own stories", hint: "Plan the sprint goes through all the stories assigned to you in the sprints on the board, also the ones it doesn't show, and its bars count only those. Off: everyone's stories on the board", def: true },
     { section: "plan", key: "planOneNote", label: "Same update on both stories", hint: "When a story is partly done, your update goes on both the completed copy and this story. Off: a box for each", def: true },
     { section: "plan", key: "planSubtract", label: "Take completed points off", hint: "When a story is partly done, the points remaining start at the story's points minus the points completed. Off: they repeat the points completed. Either way you can change them", def: true });
   const planKeysList = () => [...PLAN_FIELDS.map(([f]) => `plan_${f}`), "planOneNote", "planSubtract"];
@@ -7279,21 +7279,41 @@
       @media (prefers-reduced-motion:reduce){.spm-rl,.spm-rl *{animation:none !important;transition:none !important}}`;
     document.head.appendChild(css);
   };
+  // The stories of these sprints, from ServiceNow and not from the page; with an owner, only theirs
+  const planRead = async (sprints, owner = "") => {
+    const out = [];
+    await inBatches(sprints, 100, async (ids) => {
+      const rows = await api(`/api/now/table/${CFG.table}?sysparm_query=${encodeURIComponent(`${CFG.sprintField}IN${ids.join(",")}${owner ? `^assigned_to=${owner}` : ""}^ORDERBYglobal_rank`)}` +
+        `&sysparm_fields=short_description,${storyFields()}&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=${BY_LIMIT}`);
+      if (!rows) throw new Error("no answer");
+      if (rows.length >= BY_LIMIT) throw new Error(`more than ${BY_LIMIT} stories in the sprints on this page`);
+      out.push(...rows.map((r) => ({ num: uvVal(r.number), info: storyInfo(r), copy: CFG.copyTitle.test(uvVal(r.short_description)), title: uvVal(r.short_description) })));
+    });
+    return out;
+  };
   // What there is to plan: the stories a board shows, or those of every sprint listed on the Sprint Planning page
   const planFind = async () => {
     if (!planningRoot()) {
       for (let k = 0; k < 40 && ((uvChoices.state || {}).loading || !Object.keys(cardInfo).length || cardFetching); k++) await new Promise((r) => setTimeout(r, 150));
-      return findCards().filter(({ num, card }) => cardInfo[num] && isShown(card)).map(({ num, card }) => ({ num, info: { ...cardInfo[num] }, copy: isCopyCard(card),   // (the board refreshes its own while this is open)
+      // A large board can still be reading its stories: without them all, a sprint of yours could be missed
+      for (let k = 0; k < 160 && plan.me && cardFetching && findCards().some(({ num }) => !cardInfo[num]); k++) await new Promise((r) => setTimeout(r, 150));
+      const cards = findCards();
+      if (plan.me) {
+        // Your own come from ServiceNow, for every sprint with a card on the board: a board holds 1,000 cards at
+        // most and leaves out the ones not updated lately. In the board's order, then the ones it doesn't show
+        const sprints = [...new Set(cards.map(({ num }) => (cardInfo[num] || {}).sprint).filter((id) => /^\w+$/.test(id || "")))];
+        const at = new Map(cards.filter(({ card }) => isShown(card)).map(({ num }, k) => [num, k])), place = (x) => (at.has(x.num) ? at.get(x.num) : Infinity);
+        const mine = (await planRead(sprints, plan.me)).map((x) => ({ ...x, off: !at.has(x.num) }));
+        return mine.sort((x, y) => (place(x) === place(y) ? 0 : place(x) - place(y)));
+      }
+      return cards.filter(({ num, card }) => cardInfo[num] && isShown(card)).map(({ num, card }) => ({ num, info: { ...cardInfo[num] }, copy: isCopyCard(card),   // (the board refreshes its own while this is open)
         title: (card.getAttribute("aria-label") || "").trim() || ownText(cardTitleBlock(card) || document.createElement("i")) }));
     }
     const ids = bySprints().map((s) => s.id);
     if (!ids.length) return [];
-    const rows = await api(`/api/now/table/${CFG.table}?sysparm_query=${encodeURIComponent(`${CFG.sprintField}IN${ids.join(",")}^ORDERBYglobal_rank`)}` +
-      `&sysparm_fields=short_description,${storyFields()}&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=${BY_LIMIT}`);
-    if (!rows) throw new Error("no answer");
-    if (rows.length >= BY_LIMIT) throw new Error(`more than ${BY_LIMIT} stories in the sprints on this page`);
+    const stories = await planRead(ids);
     for (let k = 0; k < 40 && (uvChoices.state || {}).loading; k++) await new Promise((r) => setTimeout(r, 150));
-    return rows.map((r) => ({ num: uvVal(r.number), info: storyInfo(r), copy: CFG.copyTitle.test(uvVal(r.short_description)), title: uvVal(r.short_description) }));
+    return stories;
   };
   // Whose stories: the signed-in user's, unless ⚙ > Plan says everyone's. plan.me is empty for everyone
   const planMyId = async () => {
@@ -7740,6 +7760,7 @@
       plan.titles = Object.fromEntries(all.map((x) => [x.num, x.title]));
       plan.info = Object.fromEntries(open.map((x) => [x.num, x.info]));
       plan.closed = Object.fromEntries(all.filter((x) => ended(x) && !CFG.skipStates.test(x.info.stateLabel)).map((x) => [x.num, x.info]));
+      plan.off = open.filter((x) => x.off).map((x) => x.num);   // yours, but not among the cards the board shows
       plan.copies = all.filter((x) => x.copy && !ended(x)).map((x) => x.info);
       plan.sprints = await planLoadSprints(plan.stories);
       if (!plan.open) return;
@@ -8092,7 +8113,7 @@
   const planSummary = (body) => {
     const done = plan.queue.filter((n) => (plan.results[n] || {}).done), left = plan.queue.filter((n) => !(plan.results[n] || {}).done);
     if (!plan.queue.length) {
-      const where = planningRoot() ? "in the sprints on this page" : "on this board", hidden = planningRoot() ? "" : " Stories hidden by the board's filter aren't included.";
+      const where = planningRoot() ? "in the sprints on this page" : plan.me ? "in the sprints on this board" : "on this board", hidden = planningRoot() || plan.me ? "" : " Stories hidden by the board's filter aren't included.";
       if (!plan.msg) body.append(px("div", "", plan.me ? `None of the unfinished stories ${where} are assigned to you.${hidden} To plan everyone's, turn off ⚙ > Plan > Only my own stories.` : `No unfinished stories to plan ${where}.${hidden}`));
       return;
     }
@@ -8112,7 +8133,7 @@
     body.append(ul);
   };
   // The sprint being closed: the points still in unfinished stories, and the ones completed. Counted from
-  // the board's stories when the window opened, then from what was submitted here.
+  // the stories read when the window opened, then from what was submitted here.
   // Draft points are told apart from the committed ones: every other unfinished state.
   const planTally = () => {
     const done = {};
@@ -8140,7 +8161,8 @@
     track.append(fill, rest);
     row.append(track, ...(active ? labels.map(([cls, text]) => px("span", `spm-pl-pt ${cls}`, text)) : [px("span", "", "✓ No points left active")]));
     const copies = (plan.copies || []).filter((i) => i.sprint === plan.sprint), more = +copies.reduce((sum, i) => sum + (Number(i.points) || 0), 0).toFixed(2);
-    row.title = `${planSprintName(plan.sprint)}${planningRoot() ? (plan.me ? ", your stories" : "") : `, ${plan.me ? "your stories" : "stories"} shown on this board`}: ${done} points completed (green), ${committed} committed (blue: in Ready, Work in progress or any other state past Draft) and ${draft} still in Draft (grey). The bar is all green when every active point is completed or moved on.${copies.length ? ` Not in the queue or the bar: ${copies.length} unfinished "Copy of" ${copies.length === 1 ? "story" : "stories"} (${more} points).` : ""}`;
+    const off = (plan.off || []).filter((n) => plan.queue.includes(n)).length;
+    row.title = `${planSprintName(plan.sprint)}${plan.me ? ", your stories" : planningRoot() ? "" : ", stories shown on this board"}: ${done} points completed (green), ${committed} committed (blue: in Ready, Work in progress or any other state past Draft) and ${draft} still in Draft (grey). The bar is all green when every active point is completed or moved on.${off ? ` ${off} of the ${plan.queue.length} stories in the queue ${off === 1 ? "isn't" : "aren't"} among the cards this board shows.` : ""}${copies.length ? ` Not in the queue or the bar: ${copies.length} unfinished "Copy of" ${copies.length === 1 ? "story" : "stories"} (${more} points).` : ""}`;
     return row;
   };
   // ---- The rail beside the window: every story in the queue, to look through, jump to and come back to.

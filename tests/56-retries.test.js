@@ -71,7 +71,7 @@ module.exports = async (check) => {
     })(),
     (async () => {
       const db = planSeed("STRY0000012"); db.STRY0000012 = { ...db.STRY0000011, sd: "Not on this board", lane: "Z" };
-      const h = await start({ seed: db, settings: { cardStyle: "none" } });
+      const h = await start({ seed: db, settings: { cardStyle: "none", planMine: false } });
       try {
         const b = await openPlan(h);
         check("a title that is another story's number doesn't bring that story in", /0 of 1 done/.test(await planText(b)), await planText(b));

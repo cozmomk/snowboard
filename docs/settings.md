@@ -31,7 +31,7 @@ Click **⚙** at the bottom right of the board. Hover **ⓘ** beside an option f
 | | Story tabs (Summary, Work notes, Field changes, Related, with status dots) | on |
 | **Rollover** | Side-by-side copy and original | on |
 | | Condensed story form | on |
-| **Plan** | Only my own stories: the planning queue and its bars cover the stories assigned to you (off: everyone's on the board) | on |
+| **Plan** | Only my own stories: the planning queue and its bars cover all the stories assigned to you in the board's sprints, shown on it or not (off: everyone's that the board shows) | on |
 | | Fields in the planning queue: State, Points, Sprint | on |
 | | Assigned to (one for the work completed, one for the work remaining); Enhancement, Epic, Project, Theme, Product, Release, Description, Acceptance criteria (one for both) | off |
 | | Same update on both stories, when partly done (off: a box for each) | on |

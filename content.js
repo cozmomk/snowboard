@@ -8120,7 +8120,7 @@
   CLEANUPS.agStory = () => agClose(true);
   // A save changed what the page's own lists show. "" is the backlog
   const agSaved = (sprints) => {
-    if (agStory) agStory.stale = true;
+    if (agStory) Object.assign(agStory, { stale: true, actAt: 0 });   // the story and its activity, on the next tick
     for (const id of new Set(sprints)) {
       if (id && byPanelOf(id)) { if (byReads[id]) byReads[id].sig = null; byReloadList(id); }
       else if (!id) for (const table of document.querySelectorAll(".ag_sprint_planning .sn-ag-table")) if (!bySprintOf(table.closest(".panel"))) lsLoad(table, lsSorts.get(lsId(table)) || null);

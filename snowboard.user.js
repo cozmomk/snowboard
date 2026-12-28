@@ -489,7 +489,7 @@
       #sn-spm-by-toasts .spm-bad{background:${C.red}}
       #sn-spm-by-toasts button{border:0;background:none;padding:4px;color:#fff;font:inherit;font-weight:600;cursor:pointer}#sn-spm-by-toasts button:hover{text-decoration:underline}
       /* This page styles buttons more strongly than a class does */
-      #sn-spm-by-note{position:fixed;z-index:2147483500;width:min(360px,calc(100vw - 16px));box-sizing:border-box;padding:12px;border:1px solid ${C.border};border-radius:4px;background:#fff;color:${C.text};font-family:${FONT};box-shadow:0 4px 14px rgba(3,45,66,.3)}
+      #sn-spm-by-note{position:fixed;z-index:2147483500;width:min(440px,calc(100vw - 16px));box-sizing:border-box;padding:12px;border:1px solid ${C.border};border-radius:4px;background:#fff;color:${C.text};font-family:${FONT};box-shadow:0 4px 14px rgba(3,45,66,.3)}
       #sn-spm-by-note .spm-sk-composer{margin:0;gap:8px}#sn-spm-by-note b{font-weight:600}#sn-spm-by-note textarea{min-height:76px;box-sizing:border-box}
       #sn-spm-by-note .spm-sk-compbtn{min-width:0;min-height:0;height:28px;margin:0;padding:0 12px;border:1px solid color-mix(in srgb,currentColor 25%,transparent);border-radius:4px;background:none;color:inherit;font:inherit;font-size:13px}
       #sn-spm-by-note .spm-sk-compsave{background:${C.original};border-color:${C.original};color:#fff}

@@ -2068,7 +2068,7 @@
     });
     if (!r.ok) {   // ServiceNow's own reason, such as a data policy's, where it gives one
       const e = await r.json().then((j) => j.error, () => null), why = squash(e && (e.detail || e.message)).slice(0, 300);
-      throw new Error(why ? `${why} (HTTP ${r.status})` : `HTTP ${r.status}`);
+      throw Object.assign(new Error(`HTTP ${r.status}`), { why });
     }
     for (const p of Object.values(progInfo)) p.at = 0;   // the Summary's points and counts: read again
     const saved = await answer(r);
@@ -7948,7 +7948,7 @@
     put(at || was);
     if (at && sent && same(at, to)) byToast(`${num} ${undoing ? "is back to " : now}${say(at)}`, { num, undo: undoing ? null : () => bySaveField(story, F, at, was, true) });
     else if (sent && !at) byToast(`The ${name} of ${num} may have been saved, it couldn't be checked: ${failed.message}. Reload the page to see`, { bad: true, num });
-    else byToast(`The ${name} of ${num} ${number ? "weren't" : "wasn't"} saved: ${failed.message}`, { bad: true, num });
+    else byToast(`The ${name} of ${num} ${number ? "weren't" : "wasn't"} saved: ${failed.why ? `${failed.why} (${failed.message})` : failed.message}`, { bad: true, num });
     bySaving.delete(id);
     for (const r of Object.values(byReads)) r.sig = null;
     const reload = () => {   // ServiceNow's own list and total, once nothing is being typed in it

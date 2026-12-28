@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.99.0";
+  const VERSION = "3.100.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -461,6 +461,11 @@
       .spm-by-story a{color:${SP.link}}
       .spm-by-text,.spm-by-head > *{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .spm-by-pts,.spm-by-none{justify-self:start;min-width:26px;text-align:center;border-radius:10px;padding:0 8px;font-size:13px;font-weight:700;line-height:18px;background:${SP.link};color:#fff}
+      .spm-by-num{justify-self:start;border-radius:10px;cursor:pointer}.spm-by-num > span{display:block;width:max-content}
+      .spm-by-num:hover .spm-by-pts{box-shadow:0 0 0 2px color-mix(in srgb,${SP.link} 28%,transparent)}.spm-by-num:hover .spm-by-none{text-decoration:underline}
+      .spm-by-num:focus-visible{outline:2px solid ${SP.link};outline-offset:2px}.spm-by-num.spm-by-editing{outline:0}
+      .spm-by-editing > :not(.spm-by-edit){display:none !important}
+      input.spm-by-edit{box-sizing:border-box;display:block;width:56px;height:22px;margin:-2px 0;padding:0 4px;border:1px solid ${SP.link};border-radius:4px;box-shadow:0 0 0 2px color-mix(in srgb,${SP.link} 25%,transparent);background:#fff;color:${SP.text};font:inherit;font-size:13px;font-weight:700}
       .spm-by-none{padding:0;border-radius:0;background:none;font-weight:600;color:#7a4300;white-space:nowrap}
       .spm-by-note{padding:8px 16px;font-size:13px}
       .sn-spm-missing{outline:2px solid ${C.red} !important;outline-offset:1px;background-color:#fdecea !important}
@@ -8670,6 +8675,91 @@
     e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", r.num);
     line.classList.add("spm-by-held");
   });
+  // Points, by double-click: here and in ServiceNow's own lists, the backlog too. The box goes beside what the cell
+  // shows, which is hidden meanwhile: in ServiceNow's lists that is Angular's
+  const byEditPoints = (cell, story) => {
+    if (bySaving.has(story.id) || cell.querySelector(".spm-by-edit")) return;
+    const input = mk(document, "input"); input.className = "spm-by-edit";
+    input.type = "number"; input.step = "any"; input.min = "0"; input.value = story.points;
+    input.setAttribute("aria-label", `Points for ${story.num}`);
+    stopCardEvents(input);
+    let finished = false;
+    const done = (save) => {
+      if (finished) return;
+      finished = true;
+      const val = input.value.trim(), valid = input.validity.valid, focus = document.activeElement === input;
+      cell.classList.remove("spm-by-editing");
+      input.remove();
+      if (focus && cell.dataset.by) cell.focus();
+      if (save && !valid) byToast(`That isn't a number of points, so ${story.num} wasn't changed`, { bad: true, num: story.num });
+      else if (save && !sameValue(val, story.points, true)) { const pill = cell.querySelector(".spm-by-pts, .spm-by-none"); if (pill) pill.textContent = val || "no points"; bySavePoints(story, val); }
+      byPerson();
+    };
+    input.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter") done(true);
+      if (e.key === "Escape") done(false);
+    });
+    // Not at once: new points can put the stories in another order, and the click that ends this may be the
+    // first half of a double-click on the next one
+    input.addEventListener("blur", () => setTimeout(() => done(true), 500));
+    cell.classList.add("spm-by-editing");
+    cell.append(input);
+    input.focus(); input.select();
+  };
+  const bySavePoints = async (story, val, undoing) => {
+    const { id, num, points: was } = story, F = CFG.pointsField;
+    if (bySaving.has(id)) return;
+    const rowTable = () => document.getElementById(`sn_ag_id_${id}`)?.closest(".sn-ag-table");
+    const put = (v) => {
+      for (const read of Object.values(byReads)) if (read.rows) read.rows = read.rows.map((r) => (r.id !== id ? r : { ...r, points: v,
+        cells: Object.fromEntries(Object.entries(r.cells).map(([k, c]) => [k, k === F || k.endsWith(`.${F}`) ? { v, d: v } : c])) }));
+      byMoves++;
+      const table = rowTable(), ng = table && !table.closest(".spm-by-on") && lsScope(table), item = ng && ng.items?.find((x) => uvVal(x.sys_id) === id);
+      if (item) ng.$evalAsync(() => { item[F] = { value: v, display_value: v }; });
+    };
+    const read = async () => {
+      const x = await api(`/api/now/table/${CFG.table}/${id}?sysparm_fields=${F}&sysparm_exclude_reference_link=true`, true);
+      if (!x || !(F in x)) throw new Error("its points can't be read");
+      return uvVal(x[F]);
+    };
+    const say = (v) => (v === "" ? "no points" : byCount(byRound(Number(v)), "point"));
+    bySaving.add(id);
+    put(val);
+    byLast = num;
+    byToast(`${undoing ? "Undoing the points of" : "Saving the points of"} ${num}…`, { num });
+    byPerson();
+    let sent = false, failed = null, at = null;
+    try {
+      at = await read();
+      if (!sameValue(at, was, true)) throw new Error(`someone else changed it to ${say(at)} meanwhile`);
+      sent = true;
+      at = uvVal((await apiPatch(id, { [F]: val }))[F]);
+    } catch (err) { failed = err; if (sent) at = await read().catch(() => null); }   // a lost answer: it may be saved all the same
+    put(at === null ? was : at);
+    if (at !== null && sent && sameValue(at, val, true)) byToast(`${num} ${undoing ? "is back to" : "now has"} ${say(at)}`, { num, undo: undoing ? null : () => bySavePoints({ ...story, points: at }, was, true) });
+    else if (sent && at === null) byToast(`The points of ${num} may have been saved, it couldn't be checked: ${failed.message}. Reload the page to see them`, { bad: true, num });
+    else byToast(`The points of ${num} weren't saved: ${failed.message}`, { bad: true, num });
+    bySaving.delete(id);
+    for (const r of Object.values(byReads)) r.sig = null;
+    const reload = () => {   // ServiceNow's own list and total, once nothing is being typed in it
+      const table = rowTable(), sprint = table && bySprintOf(table.closest(".panel"))?.id;
+      if (!table) return;
+      if (table.querySelector(".spm-by-edit")) setTimeout(reload, 500);
+      else if (sprint) byReloadList(sprint);
+      else { const ng = lsScope(table); ng?.$evalAsync(() => ng.getTableData()); }
+    };
+    reload();
+    byPerson();
+  };
+  const lsPoints = (e) => {
+    const td = e.target.closest?.(".ag_sprint_planning .sn-ag-table tbody tr[id^='sn_ag_id_'] > td"), table = td && td.closest(".sn-ag-table");
+    if (!table || !settings().spPeople || table.querySelectorAll("th")[td.cellIndex]?.dataset.spmCol?.replace(/^original_task\./, "") !== CFG.pointsField) return;
+    const id = td.parentElement.id.slice(9), item = lsScope(table)?.items?.find((x) => uvVal(x.sys_id) === id);
+    if (!item || !(CFG.pointsField in item)) return;
+    e.preventDefault();
+    byEditPoints(td, { id, num: uvVal(item.number) || "this story", points: uvVal(item[CFG.pointsField]) });
+  };
   const byHead = (sprint, cols) => {
     const head = mk(document, "div"), now = bySort(cols); head.className = "spm-by-head";
     const cog = byPanelOf(sprint)?.querySelector(".sn-ag-table th [ng-click^='handleColumnConfiguration']");
@@ -8714,7 +8804,15 @@
         const line = mk(document, "div"); line.className = "spm-by-story"; line.dataset.story = r.id;
         const show = (col) => {
           if (col.key === "number") return byStoryLink(r);
-          if (col.key === CFG.pointsField) return r.points === "" ? cell("spm-by-none", "no points") : cell("spm-by-pts", String(byRound(Number(r.points))));
+          if (col.key === CFG.pointsField) {
+            const c = cell("spm-by-num"), edit = (e) => { e.preventDefault(); byEditPoints(c, r); };
+            c.append(r.points === "" ? cell("spm-by-none", "no points") : cell("spm-by-pts", String(byRound(Number(r.points)))));
+            c.title = "Double-click to edit"; c.tabIndex = 0; c.dataset.by = `${r.id}|points`; c.setAttribute("role", "button");
+            c.setAttribute("aria-label", `Points for ${r.num}: ${r.points || "none"}. Double-click or press Enter to edit`);
+            c.addEventListener("dblclick", edit);
+            c.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target === c) edit(e); });
+            return c;
+          }
           const text = r.cells[col.name]?.d || "", c = cell("spm-by-text", text);
           if (col.key === "short_description") { c.classList.add("spm-by-title"); if (!text) { c.classList.add("spm-by-untitled"); c.textContent = "No title"; } }
           c.addEventListener("pointerenter", () => { if (!c.title && c.scrollWidth > c.clientWidth) c.title = text; });   // only one that's cut short
@@ -8904,6 +9002,7 @@
       document.addEventListener("click", () => setTimeout(() => safely("byPerson", byPerson), 60), true);
       byDragging();
       for (const ev of ["click", "keydown"]) document.addEventListener(ev, (e) => safely("byPerson", () => lsClick(e)));
+      document.addEventListener("dblclick", (e) => safely("byPerson", () => lsPoints(e)));
       for (const ev of ["mousedown", "mousemove"]) window.addEventListener(ev, lsDrag, true);
     }
     ensureStyles();
@@ -8918,7 +9017,7 @@
       const own = (byOn() || asCards) && panel.querySelector(".panel-collapse.in") && list && body ? [...body.querySelectorAll("tr[id^='sn_ag_id_']")] : [];
       const wrong = panel.querySelector(asCards ? ".spm-by" : ".spm-ag-box");
       if (wrong) byToList(panel);
-      if (!own.length) { if (!asCards || !panel.querySelector(".panel-collapse.in .spm-ag-card :is(textarea, input)")) byToList(panel); continue; }
+      if (!own.length) { if (!panel.querySelector(".panel-collapse.in :is(.spm-ag-card, .spm-by) :is(textarea, input)")) byToList(panel); continue; }
       const cols = byCols(id);
       const sig = `${body.textContent}|${cols.map((c) => c.name)}`;
       byRead(id, sig, cols);
@@ -8942,7 +9041,7 @@
       }
       panel.classList.add("spm-by-on");
       const look = JSON.stringify([rows, notes, capacity(), settings().spBySort, cols, byAllOpen, [...byFlipped], [...bySaving]]);
-      if (box.bySig === look) continue;
+      if (box.bySig === look || box.querySelector(".spm-by-edit")) continue;
       box.bySig = look;
       if (asCards) { agDraw(box, id, rows, notes); continue; }
       byDraw(box, id, byGroups(rows), notes, cols);

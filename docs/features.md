@@ -47,6 +47,7 @@ On the Agile board's **Sprint Planning** tab, **As a list / As cards / By person
 - **Cancelled stories** are left out, as in the sprint's own total
 - **The page's search** applies here too
 - **Drag a story** onto a person to assign it to them, or onto a sprint's header to move it there with the same person. Onto a person in another sprint does both. It saves right away, and **Undo** at the bottom puts it back. If someone else changed its sprint or person meanwhile, nothing is saved
+- **Change points:** double-click a story's points. **Enter** or a click elsewhere saves, **Esc** cancels, and **Undo** puts them back. It works in ServiceNow's own lists too (**As a list** and the backlog), when they show the Points column. If someone else changed the points meanwhile, nothing is saved
 - **Someone with no stories in the sprint** has no row to drop on: click the story's number and change Assigned to
 - **Your own columns:** the stories show the columns you have in ServiceNow's list, in your order. The gear at the left of the headings opens ServiceNow's own window to change them. The story number always shows, since it opens the story
 - **Reorder:** drag a story above or below another of the same person's stories. It takes that place in the sprint's whole order, and everyone else's stories keep theirs. **Undo** puts it back

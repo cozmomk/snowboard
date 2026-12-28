@@ -6,6 +6,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.100.0 | Sprint Planning page: **double-click a story's points** to change them, By person, As a list and in the backlog. Enter or a click elsewhere saves, Esc cancels, and there's an Undo |
 | 3.99.0 | Plan the sprint on a board: **none of your stories are left out**. They're read from ServiceNow for every sprint on the board, so the ones the board doesn't show are in the queue and the bars too: those hidden by its filter, or missing because it's over ServiceNow's limit of 1,000 cards |
 | 3.98.0 | Plan the sprint: the story number at the top, and the enhancement and epic beside their checkboxes, are links that **show their details when you hover** |
 | 3.97.0 | Plan the sprint: a checkbox under the update **also posts it on the story's enhancement or epic**, as a work note. The small fireworks now need a comment, never show on **No progress**, and are most frequent on a finished story whose comment also went on its enhancement or epic. On the Sprint Planning page, Plan the sprint no longer stops at "Loading the story…" after the first story |

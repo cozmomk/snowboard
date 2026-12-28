@@ -8722,6 +8722,7 @@
     // Not at once: new points can put the stories in another order, and the click that ends this may be the
     // first half of a double-click on the next one
     input.addEventListener("blur", () => setTimeout(() => done(true), 500));
+    hideNoteTip();
     cell.classList.add("spm-by-editing");
     cell.append(input);
     input.focus(); input.select();
@@ -8826,7 +8827,8 @@
           if (col.key === CFG.pointsField) {
             const c = cell("spm-by-num"), edit = (e) => { e.preventDefault(); byEditPoints(c, r); };
             c.append(r.points === "" ? cell("spm-by-none", "no points") : cell("spm-by-pts", String(byRound(Number(r.points)))));
-            c.title = "Double-click to edit"; c.tabIndex = 0; c.dataset.by = `${r.id}|points`; c.setAttribute("role", "button");
+            hoverTip(c, () => showListTip(c, "Points", ["Double-click to edit"]));
+            c.dataset.by = `${r.id}|points`; c.setAttribute("role", "button");
             c.setAttribute("aria-label", `Points for ${r.num}: ${r.points || "none"}. Double-click or press Enter to edit`);
             c.addEventListener("dblclick", edit);
             c.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target === c) edit(e); });

@@ -2,7 +2,7 @@
 // @name         ServiceNow Sprint Plan Mode
 // @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.103.0
+// @version      3.103.1
 // @description  Plan the sprint, and see and edit more on the cards and in the story view, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -33,7 +33,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.103.0";
+  const VERSION = "3.103.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -824,7 +824,7 @@
       .spm-uv-editor{position:relative;margin:0 -6px}.spm-uv-editor input[type=search]{padding-right:28px}
       .spm-uv-grp{position:relative;background:#fff;border:1px solid color-mix(in srgb, currentColor 12%, transparent);border-radius:6px;margin-bottom:10px;padding:4px 0 6px}
       .spm-uv-gh{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:color-mix(in srgb, currentColor 58%, transparent);padding:6px 12px 3px}
-      .spm-uv-f{display:grid;grid-template-columns:104px minmax(0,1fr);gap:8px;align-items:start;padding:3px 12px}
+      .spm-uv-f{--spm-k:104px;display:grid;grid-template-columns:var(--spm-k) minmax(0,1fr);gap:8px;align-items:start;padding:3px 12px}
       .spm-uv-k{color:color-mix(in srgb, currentColor 60%, transparent);font-size:13px;padding-top:3px}
       .spm-uv-cell{position:relative;min-width:0}
       .spm-uv-val{display:flex;align-items:center;gap:6px;width:calc(100% + 12px);min-height:24px;text-align:left;border:0;background:none;font:inherit;color:inherit;
@@ -882,7 +882,8 @@
         box-shadow:0 6px 18px rgba(3,45,66,.18);max-height:220px;overflow:auto}.spm-uv-opts:empty{display:none}
       .spm-uv-opt{padding:5px 9px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
       .spm-uv-opt.spm-uv-on,.spm-uv-opt:hover{background:color-mix(in srgb, var(--spm-cv-accent, rgb(var(--spm-info))) 12%, transparent)}
-      .spm-uv-side .spm-uv-opts{left:auto;min-width:min(270px,100vw)}   /* the side column's fields are narrow; the names are long */
+      .spm-uv-side .spm-uv-opts{left:calc(-8px - var(--spm-k))}   /* as wide as the section, label included: the column cuts off anything beyond it */
+      .spm-uv-side .spm-uv-opt{white-space:normal;overflow-wrap:anywhere}
       .spm-uv-opthead{padding:7px 9px 2px;font-size:11px;font-weight:600;color:color-mix(in srgb, currentColor 58%, transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .spm-uv-opt.spm-uv-none{color:color-mix(in srgb, currentColor 55%, transparent);cursor:default}
       .spm-uv-opt.spm-act,.spm-pl-opts div.spm-act{color:${C.original};font-weight:600}
@@ -915,7 +916,7 @@
         .spm-cv-on .vtb-card-details-description :is(textarea,.sn-focus-textarea-value),.spm-cv-on .activity-submit{font-size:var(--spm-m) !important}
       .spm-cv-on .spm-cv-parentsd{font-weight:600}
       .spm-cv-on .spm-uv-ttl,.spm-cv-on .spm-uv-ttl .spm-uv-val{font-size:var(--spm-l) !important}
-      .spm-cv-on .spm-uv-f{grid-template-columns:124px minmax(0,1fr)}
+      .spm-cv-on .spm-uv-f{--spm-k:124px}
       .spm-cv-on .spm-uv-k{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-top:0}
       /* one gutter for the main column */
       .spm-cv-on .vtb-card-details-description{padding:16px var(--spm-gut) 0 !important;margin:0 !important}

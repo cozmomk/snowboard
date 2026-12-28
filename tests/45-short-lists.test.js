@@ -46,6 +46,19 @@ module.exports = async (check) => {
     const spr = await open("sprint");
     check("Sprint: the list of sprints ahead, not a search", spr[0] === "# Current and next" || /^Clear/.test(spr[0]), spr);
     await shut("sprint");
+    // The board's column can be narrower than the mock's 320px, and it cuts off whatever sticks out
+    for (const width of [250, 320]) {
+      await b.evaluate((w) => { const a = document.querySelector(".sn-aside-wrapper"); a.dataset.was ??= a.style.width; a.style.flex = "none"; a.style.width = `${w}px`; }, width);
+      for (const f of ["theme", "sprint", "assigned_to"]) {
+        await open(f);
+        const cut = await b.evaluate((s) => { const l = document.querySelector(`${s} .spm-uv-opts`), box = l.getBoundingClientRect(), a = l.closest(".sn-aside-wrapper").getBoundingClientRect();
+          return { left: box.left - a.left, right: a.right - box.right, share: box.width / a.width, text: [...l.children].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent) }; }, cell(f));
+        check(`${f}: in a ${width}px column its list is fully on show, and uses the width`, cut.left >= 0 && cut.right >= 0 && cut.share > 0.8 && !cut.text.length, cut);
+        if (process.env.SHOT && width === 250 && f === "theme") await h.page.screenshot({ path: process.env.SHOT });
+        await shut(f);
+      }
+    }
+    await b.evaluate(() => { const a = document.querySelector(".sn-aside-wrapper"); a.style.flex = ""; a.style.width = a.dataset.was; });
     // Keys pressed before the list is there: never a save of something not shown, and none lost after
     let hold = 1200;
     await h.page.route((u) => /sys_user_grmember|scrum_theme/.test(u.href), async (r) => { await new Promise((ok) => setTimeout(ok, hold)); await r.fallback(); });

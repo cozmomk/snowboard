@@ -6,6 +6,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.103.1 | Story view: the search lists in the right column no longer have **their left side cut off** when the column is narrow. They're as wide as the section, and long names wrap |
 | 3.103.0 | Plan the sprint: a story cancelled with a comment now and then gets a small **thumbs up** instead of the fireworks |
 | 3.102.0 | Sprint Planning page: a story now **opens in the story view**, as on the board, in every view and from the backlog. Arrows go to the next story, and **Story form** opens ServiceNow's own form. ⚙ > Totals > **Story view** turns it off |
 | 3.101.0 | **⇥ opens Plan the sprint at that story**, on the board and in As cards, also for someone else's story. The older side-by-side copy is gone, with its setting and the yellow Copy Story button on the form; ServiceNow's own Copy Story still works as usual. ⇥ no longer shows on a story without a sprint |

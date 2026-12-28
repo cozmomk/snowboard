@@ -63,7 +63,7 @@ It works as you, with your own ServiceNow permissions. It can't see or change an
 
 **To remove it,** delete it in Tampermonkey's dashboard. Your stories aren't affected.
 
-The code is all here to read. For the detail, see [every table it reads and writes](docs/what-it-touches.md) and an [IT and security review](IT-REVIEW.md) with its open risks and how to fix them.
+The code is all here to read. For the detail, see the [privacy policy](PRIVACY.md), [every table it reads and writes](docs/what-it-touches.md) and an [IT and security review](IT-REVIEW.md) with its open risks and how to fix them.
 
 ## Take the tour
 

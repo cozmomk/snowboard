@@ -22,6 +22,7 @@ Click **⚙** at the bottom right of the board. Hover **ⓘ** beside an option f
 | | Sprint total by the title | on |
 | | Capacity rings on people | on |
 | | As cards and By person, on the Sprint Planning page | on |
+| | Points by state in the bars, By person (off: one plain bar with how full it is, in percent) | on |
 | | Story view, on the Sprint Planning page (off: a story opens in ServiceNow's form) | on |
 | | Capacity per person (cards, By person, and the totals when one person is selected) | 80 |
 | | Team capacity (shown, read-only: from the sprint, or estimated) | — |

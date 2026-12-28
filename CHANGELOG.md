@@ -6,6 +6,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.114.0 | Sprint Planning page, **By person**: a new switch, **Points by state in the bars** (⚙ > Totals). Off, each capacity bar is one plain bar that says how full it is, in percent |
 | 3.113.0 | Sprint Planning page, **By person**: the capacity bar shows **how many points are in each state**, for each person and for the whole sprint. Over capacity, a red line marks the capacity instead of the whole bar turning red. Click a state to show only its stories |
 | 3.112.1 | Sprint Planning page: the message after an edit on a row (with its Undo) no longer covers **Submit** in Plan the sprint. It's there again when you close the window |
 | 3.112.0 | Plan the sprint: send a story to **a later sprint** and the second battery shows that sprint's points. The next story starts at the next sprint again |

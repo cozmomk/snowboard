@@ -124,7 +124,8 @@ module.exports = async (check) => {
     noActivity = true;
     await card.locator(".sn-card-component_headline").click(); await win.waitFor();
     await h.until(async () => /activity can't be read here \(HTTP 403\)/.test(await text(".spm-ag-acts-said")), 4000, "the message");
-    check("the activity can't be read: it says so, the rest works", /Second/.test(await text(".modal-title")));
+    await h.until(async () => /Second/.test(await text(".modal-title")), 4000, "the title");
+    check("the activity can't be read: it says so, the rest works", true);
     await win.locator(".spm-ag-close").click(); await gone();
 
     await p.evaluate(() => localStorage.setItem("sn_spm_settings", JSON.stringify({ spBy: "list", spStory: false })));

@@ -2,7 +2,7 @@
 // @name         ServiceNow Sprint Plan Mode
 // @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.115.0
+// @version      3.116.0
 // @description  Plan the sprint, and see and edit more on the cards and in the story view, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -33,7 +33,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.115.0";
+  const VERSION = "3.116.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   // Two different versions would draw over each other without end, so only one runs in a frame. From v3.109 the newest
@@ -432,15 +432,14 @@
       .spm-by-switch button:focus-visible,.spm-by-who:focus-visible{outline:2px solid ${SP.link};outline-offset:-2px}
       .spm-by-on .sn-ag-table{display:none !important}
       .spm-ui.spm-by{font-family:inherit;font-size:14px;color:${SP.text};background:${SP.bg};overflow-x:auto}
-      .spm-by-who,.spm-by-story,.spm-by-note,.spm-by-head,.spm-by-total,.spm-by-key{min-width:var(--spm-by-min,800px)}
+      .spm-by-who,.spm-by-story,.spm-by-note,.spm-by-head{min-width:var(--spm-by-min,800px)}
       .spm-by-who,.spm-by-story,.spm-by-note{border:0;border-top:1px solid ${SP.line};font-size:14px;text-align:left}
-      .spm-by-who,.spm-by-total{display:grid;grid-template-columns:12px 28px minmax(130px,1.2fr) 80px minmax(140px,2fr) 90px minmax(170px,1.2fr);align-items:center;gap:12px;width:100%;min-height:44px;padding:4px 16px;
+      .spm-by-who{display:grid;grid-template-columns:12px 28px minmax(130px,1.2fr) 80px minmax(140px,2fr) 90px minmax(170px,1.2fr);align-items:center;gap:12px;width:100%;min-height:44px;padding:4px 16px;
         font-family:inherit;color:inherit;background:${SP.soft};cursor:pointer}
       .spm-by-who:hover{background:${SP.hover}}
       .spm-by-face{width:28px;height:28px;border-radius:50%;color:#fff;font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center}
       .spm-by-name{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       button.spm-by-who.spm-by-who{padding:4px 16px;margin:0}   /* the page has its own for buttons */
-      .spm-ui .spm-by-total{cursor:default;background:${SP.bg}}
       /* a piece per state; its points sit on a second, hidden line when it's too narrow for them */
       .spm-by-bar{position:relative;display:flex;gap:2px;height:18px;border-radius:3px;background:${SP.line}}.spm-by-bar.spm-none{background:none}
       .spm-by-piece{flex:0 1 auto;min-width:3px;height:100%;overflow:hidden;display:flex;flex-wrap:wrap;justify-content:center;font-size:11px;font-weight:700;line-height:18px;cursor:pointer}.spm-by-piece::before{content:"";width:0;height:100%}
@@ -448,11 +447,15 @@
       .spm-by-piece:first-child{border-radius:3px 0 0 3px}.spm-by-piece.spm-end{border-radius:0 3px 3px 0}.spm-by-piece.spm-end:first-child{border-radius:3px}
       .spm-by-fill{height:100%;border-radius:3px;background:rgb(var(--now-color--primary-1,0,128,163));color:#fff;text-align:center}.spm-by-fill.spm-over{background:${C.red}}.spm-by-pct{padding:0 4px;font-size:11px;font-weight:700;line-height:18px}
       .spm-by-cap{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:${C.red};box-shadow:0 0 0 1px ${SP.bg};pointer-events:none}
-      .spm-by-key{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;box-sizing:border-box;padding:0 16px 8px 74px;font-size:13px}
-      .spm-by-key.spm-by-key button{display:inline-flex;align-items:center;gap:6px;min-width:0;min-height:0;margin:0;border:0;border-radius:4px;padding:2px 6px;background:none;color:inherit;font:inherit;font-size:13px;cursor:pointer}
-      .spm-by-key.spm-by-key button:hover{background:color-mix(in srgb,currentColor 5%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 28%,transparent)}
-      .spm-by-key.spm-by-key button[aria-pressed=true]{box-shadow:inset 0 0 0 1px ${SP.link};font-weight:600}.spm-by-key.spm-by-key button:focus-visible{outline:2px solid ${SP.link};outline-offset:1px}
-      .spm-by-key i{width:10px;height:10px;border-radius:2px}.spm-by-key b{font-weight:700}.spm-by-key.spm-by-key .spm-by-clear{color:${SP.link}}
+      /* the sprint's own bar, in ServiceNow's header row. As a size container it asks for no width itself, so it only takes what's free there; 1000, as the dates beside it grow too */
+      .spm-by-top{container-type:inline-size;flex:1000 1 0;min-width:0;align-self:center;font-family:inherit;font-size:14px;color:${SP.text}}
+      .spm-by-top > div{display:flex;align-items:center;gap:12px;padding:0 24px;white-space:nowrap}.spm-by-top .spm-by-bar{flex:1 1 0;min-width:0;background:${SP.bg}}.spm-by-top b{font-weight:700}
+      .spm-by-top .spm-by-piece:focus-visible{outline:2px solid ${SP.link};outline-offset:1px}
+      @container (max-width:470px){.spm-by-top .spm-by-stories{display:none}}
+      @container (max-width:310px){.spm-by-top .spm-by-of{display:none}}
+      @container (max-width:140px){.spm-by-top > div{display:none}}
+      .spm-by-keyrow{display:flex;align-items:center;gap:6px}.spm-by-keyrow i{width:10px;height:10px;border-radius:2px;flex:none}.spm-by-keyrow span:last-child{margin-left:auto;padding-left:16px}.spm-by-keyrow.spm-now{font-weight:700}
+      button.spm-by-clear.spm-by-clear{border:0;min-height:0;margin:0 0 0 12px;padding:0;background:none;color:${SP.link};font:inherit;font-size:13px;cursor:pointer}button.spm-by-clear:hover{text-decoration:underline}
       .spm-by-dim{opacity:.3}
       .spm-by-sum{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.spm-by-sum b{font-size:20px;font-weight:700}
       .spm-by-flag{font-size:13px;font-weight:600;color:#7a4300}.spm-by-flag.spm-over{color:${C.red}}
@@ -7962,6 +7965,16 @@
     else { byOnly.set(sprint, state); for (const key of open) if (!byIsOpen(key)) { if (!byFlipped.delete(key)) byFlipped.add(key); } }
     hideNoteTip(); byPerson();
   };
+  // Pointing at a piece names every colour in that bar, its own in bold
+  const byKeyTip = (piece, states, now, only) => {
+    const tip = openTip(piece);
+    tip.replaceChildren(...states.map((x) => {
+      const row = mk(document, "div"), dot = mk(document, "i"); row.className = "spm-by-keyrow" + (x.name === now ? " spm-now" : ""); dot.style.background = x.color;
+      row.append(dot, mk(document, "span", x.name), mk(document, "span", `${byCount(x.points, "point")}, ${byCount(x.count, "story", "stories")}`));
+      return row;
+    }), mk(document, "div", only === now ? "Click to show every state" : `Click to show only ${now}`, "margin-top:4px"));
+    placeTip(piece);
+  };
   // cap: 0 for nobody's stories, which have none; scale: the points a full bar stands for
   const byBar = (states, points, cap, scale, only, pick) => {
     const bar = mk(document, "span"), shown = states.filter((x) => x.points > 0), full = Math.max(points, scale);
@@ -7974,7 +7987,7 @@
       piece.append(mk(document, "span", String(x.points)));
       if (cap > from && cap < from + x.points) piece.style.justifyContent = cap - from > x.points / 2 ? "flex-start" : "flex-end";   // beside the line, not under it
       from += x.points;
-      piece.addEventListener("mouseenter", () => showListTip(piece, x.name, [`${byCount(x.points, "point")} of ${points}, ${byCount(x.count, "story", "stories")}`, only === x.name ? "Click to show every state" : "Click to show only these"]));
+      piece.addEventListener("mouseenter", () => byKeyTip(piece, states, x.name, only));
       piece.addEventListener("mouseleave", () => hideNoteTip(piece));
       piece.addEventListener("click", (e) => { e.stopPropagation(); pick(x.name); });
       bar.append(piece);
@@ -7993,27 +8006,40 @@
     if (pct < 12) bar.append(fill, text); else { fill.append(text); bar.append(fill); }   // beside a fill too short to hold it
     return bar;
   };
-  // The whole sprint, above its people: its bar, and the states by name, which can be clicked too
-  const byTotal = (sprint, groups, cap) => {
+  // The whole sprint's bar, in ServiceNow's own header row between the dates and its points
+  const byTop = (panel, sprint, groups, cap) => {
+    const place = panel.querySelector(".panel-heading .panel-info");
+    if (!place) { noteOnce("by-top", "The sprint's header row isn't built as expected, so it has no bar for the whole sprint"); return; }
     const rows = groups.flatMap((g) => g.rows), states = byStates(rows), points = byRound(rows.reduce((n, r) => n + (Number(r.points) || 0), 0));
-    const people = groups.filter((g) => g.who).length, all = cap * people, over = !!all && points > all, only = byOnly.get(sprint);
-    const cell = (cls, text = "") => { const c = mk(document, "span", text); c.className = cls; return c; };
+    const people = groups.filter((g) => g.who).length, all = cap * people, over = !!all && points > all, only = byOnly.get(sprint), split = settings().spStates;
+    const look = JSON.stringify([states, points, all, only, split, groups.map((g) => g.who)]);
+    let top = place.querySelector(".spm-by-top");
+    if (top && top.bySig === look) return;
+    if (!top) { top = mk(document, "div"); top.className = "spm-ui spm-by-top"; for (const ev of ["mouseover", "focusin"]) top.addEventListener(ev, (e) => e.stopPropagation()); place.append(top); }
+    top.bySig = look;
     const pick = (state) => byShowOnly(sprint, state, groups.filter((g) => g.rows.some((r) => (r.state || "No state") === state)).map((g) => `${sprint}|${g.who}`));
-    const row = mk(document, "div"), key = mk(document, "div"), sum = cell("spm-by-sum"); row.className = "spm-by-total"; key.className = "spm-by-key";
+    const line = mk(document, "div"), count = mk(document, "span", byCount(rows.length, "story", "stories")), sum = mk(document, "span");
+    const bar = split ? byBar(states, points, all, all, only, pick) : byPlainBar(points, all);
+    count.className = "spm-by-stories"; sum.className = "spm-by-of";
     sum.append(mk(document, "b", String(points)), all ? ` / ${all}` : "");
-    if (all) sum.title = `${points} of ${all} points: ${byCount(people, "person", "people")} with stories here × ${cap}. Change the capacity per person in ⚙ > Totals`;
-    row.append(cell(""), cell(""), cell("spm-by-name", "Whole sprint"), cell("", byCount(rows.length, "story", "stories")), settings().spStates ? byBar(states, points, all, all, only, pick) : byPlainBar(points, all), sum, cell("spm-by-flag" + (over ? " spm-over" : ""), over ? `${byRound(points - all)} over` : ""));
-    if (!settings().spStates) return [row];
-    key.setAttribute("role", "group"); key.setAttribute("aria-label", "Points by state. Pick one to show only its stories");
-    for (const x of states) {
-      const b = mk(document, "button"), dot = mk(document, "i"); b.type = "button"; b.dataset.by = `${sprint}|state|${x.name}`; b.dataset.state = x.name;
-      dot.style.background = x.color; b.append(dot, mk(document, "span", x.name), mk(document, "b", String(x.points)));
-      b.setAttribute("aria-pressed", String(only === x.name)); b.setAttribute("aria-label", `${x.name}: ${byCount(x.points, "point")}, ${byCount(x.count, "story", "stories")}`);
-      b.addEventListener("click", () => pick(x.name));
-      key.append(b);
+    if (over) { const o = mk(document, "span", ` ${byRound(points - all)} over`); o.className = "spm-by-flag spm-over"; sum.append(o); }
+    if (all) { sum.addEventListener("mouseenter", () => showListTip(sum, `${points} of ${all} points`, [`${byCount(people, "person", "people")} with stories here × ${cap}`, "Change the capacity per person in ⚙ > Totals"])); sum.addEventListener("mouseleave", () => hideNoteTip(sum)); }
+    if (split) {   // by keyboard: each piece is a button here, as this row isn't one
+      bar.setAttribute("role", "group"); bar.setAttribute("aria-label", "The sprint's points by state");
+      for (const x of states) {
+        const piece = [...bar.querySelectorAll(".spm-by-piece")].find((n) => n.dataset.state === x.name);
+        if (!piece) continue;
+        piece.tabIndex = 0; piece.setAttribute("role", "button"); piece.setAttribute("aria-pressed", String(only === x.name));
+        piece.setAttribute("aria-label", `${x.name}: ${byCount(x.points, "point")}, ${byCount(x.count, "story", "stories")}`);
+        piece.addEventListener("focus", () => { if (piece.matches(":focus-visible")) byKeyTip(piece, states, x.name, only); });
+        piece.addEventListener("blur", () => hideNoteTip(piece));
+        piece.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); pick(x.name); } });
+      }
     }
-    if (only) { const b = mk(document, "button", "Show every state"); b.type = "button"; b.className = "spm-by-clear"; b.addEventListener("click", () => pick(only)); key.append(b); }
-    return [row, key];
+    line.append(count, bar, sum);
+    const focus = top.contains(document.activeElement) && document.activeElement.dataset.state;
+    top.replaceChildren(line);
+    if (focus) [...top.querySelectorAll("[data-state]")].find((n) => n.dataset.state === focus)?.focus();
   };
   const byGroups = (rows) => {
     const people = new Map();
@@ -8506,8 +8532,11 @@
     return head;
   };
   const byDraw = (box, sprint, groups, notes, cols) => {
-    if (!settings().spStates || !groups.some((g) => g.rows.some((r) => (r.state || "No state") === byOnly.get(sprint)))) byOnly.delete(sprint);   // switched off, or the last one left that state
-    const cap = capacity(), only = byOnly.get(sprint), parts = [...byTotal(sprint, groups, cap), byHead(sprint, cols)];
+    const cap = capacity(), only = byOnly.get(sprint), parts = [byHead(sprint, cols)];
+    if (only) {
+      const say = mk(document, "div", `Showing only ${only}`), b = mk(document, "button", "Show every state"); say.className = "spm-by-note"; b.type = "button"; b.className = "spm-by-clear";
+      b.addEventListener("click", () => byShowOnly(sprint, only, [])); say.append(b); parts.unshift(say);
+    }
     box.style.setProperty("--spm-by-cols", `16px ${cols.map((c) => `minmax(${Math.max(56, c.width * 34)}px,${c.width}fr)`).join(" ")}`);
     box.style.setProperty("--spm-by-min", `${Math.max(800, 88 + cols.reduce((n, c) => n + Math.max(56, c.width * 34) + 12, 0))}px`);
     for (const g of groups) {
@@ -8926,7 +8955,7 @@
   });
   // Only when it differs: setting a class again counts as a change on the page, so the cards were gone over without end
   const byPanelOn = (panel, on) => { if (panel.classList.contains("spm-by-on") !== on) panel.classList.toggle("spm-by-on", on); };
-  const byToList = (panel) => { byPanelOn(panel, false); panel.querySelector(".spm-by, .spm-ag-box")?.remove(); };
+  const byToList = (panel) => { byPanelOn(panel, false); panel.querySelector(".spm-by, .spm-ag-box")?.remove(); panel.querySelector(".spm-by-top")?.remove(); };
   const byClear = () => { document.querySelectorAll(".spm-by-on").forEach(byToList); document.querySelectorAll(".spm-by-switch").forEach((n) => n.remove()); lsOff(); byToast(); document.getElementById("sn-spm-by-note")?.remove(); };
   CLEANUPS.byPerson = byClear;
   let byWatching = false;
@@ -8980,6 +9009,8 @@
         list.before(box);
       }
       byPanelOn(panel, true);
+      if (!settings().spStates || !rows.some((r) => (r.state || "No state") === byOnly.get(id))) byOnly.delete(id);   // switched off, or the last one left that state
+      if (!asCards) byTop(panel, id, byGroups(rows), capacity());
       const look = JSON.stringify([rows, notes, capacity(), settings().spBySort, settings().spStates, cols, byOnly.get(id), byAllOpen, [...byFlipped], [...bySaving], isOn() && settings().rollover]);
       if (box.bySig === look || box.querySelector(".spm-by-edit")) continue;
       box.bySig = look;

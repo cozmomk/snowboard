@@ -15,9 +15,9 @@ const HTML = `<!doctype html><body style="margin:0;font:14px Lato,Arial"><script
   window.opened = [];
   function toggle(b) { b.closest(".panel").querySelector(".panel-collapse").classList.toggle("in"); }
   function editRecord(e) { e.preventDefault(); window.opened.push(e.currentTarget.textContent); }
-</script><style>.panel-collapse{display:none}.panel-collapse.in{display:block}.normal-filters{display:flex;justify-content:space-between}.filters-left{display:flex;padding:6px}.panel-heading{padding:8px;background:#e4ecef;border:1px solid #ccd8dd}</style>
+</script><style>.panel-collapse{display:none}.panel-collapse.in{display:block}.normal-filters{display:flex;justify-content:space-between}.filters-left{display:flex;padding:6px}.panel-heading,.panel-right-wrapper,.panel-info{display:flex;align-items:center}.panel-right-wrapper{flex:1 0 auto;justify-content:space-between}.panel-info{flex:1 0 auto}.panel-right-content{flex:0 1 auto;white-space:nowrap}.dates{flex:1 0 auto;margin-left:8px;white-space:nowrap}.panel-heading{padding:8px;background:#e4ecef;border:1px solid #ccd8dd}</style>
 <div class="ag_sprint_planning"><div class="filters-container"><div class="normal-filters"><div class="filters-left"><label>Group</label></div><div class="filters-right"><input></div></div></div>
-${[[A, "EX 1"], [B, "EX 2"], [E, "EX 3"]].map(([id, name]) => `<div class="panel"><div class="panel-heading"><button class="toggle-icon" onclick="toggle(this)">▸</button><a class="edit-sprint-link" href="/rm_sprint.do?sysparm_view=scrum&sys_id=${id}">${name}</a></div>
+${[[A, "EX 1"], [B, "EX 2"], [E, "EX 3"]].map(([id, name]) => `<div class="panel"><div class="panel-heading"><button class="toggle-icon" onclick="toggle(this)">▸</button><div class="panel-right-wrapper"><div class="panel-info"><a class="edit-sprint-link" href="/rm_sprint.do?sysparm_view=scrum&sys_id=${id}">${name}</a><span class="dates">12-14-2026 - 12-27-2026</span></div><div class="panel-right-content">256 in total | 84 done | 172 left</div></div></div>
   <div class="panel-collapse collapse"><div class="panel-body"><div class="sn-ag-table"><table class="table"><tbody id="${id}"></tbody></table><p>No stories</p></div></div></div></div>`).join("")}
 <div class="panel"><div class="panel-heading">Backlog</div><div class="panel-collapse in"><div class="sn-ag-table">Backlog list</div></div></div></div></body>`;
 
@@ -64,10 +64,14 @@ module.exports = async (check) => {
     check("a person's bar is split by state, finished first, with a line at the capacity once it's passed", (await bar(".spm-by-who")) === "Complete 36.5,Work in progress 50" &&
       await p.evaluate(() => { const [a, b] = document.querySelectorAll(".spm-by-who"), box = a.querySelector(".spm-by-bar").getBoundingClientRect(), line = a.querySelector(".spm-by-cap").getBoundingClientRect();
         return Math.abs((line.left + 1 - box.left) / box.width - 80 / 86.5) < .01 && !b.querySelector(".spm-by-cap"); }), await bar(".spm-by-who"));
-    check("the whole sprint adds everyone up, against their capacity together", (await bar(".spm-by-total")) === "Complete 36.5,Work in progress 50,Ready 20,Draft 3" && (await p.textContent(".spm-by-total .spm-by-sum")) === "109.5 / 240", await bar(".spm-by-total"));
-    check("...and names each state with its points", (await p.evaluate(() => [...document.querySelectorAll(".spm-by-key button")].map((b) => b.textContent).join())) === "Complete36.5,Work in progress50,Ready20,Draft3");
+    check("the whole sprint adds everyone up, against their capacity together", (await bar(".spm-by-top")) === "Complete 36.5,Work in progress 50,Ready 20,Draft 3" && (await p.textContent(".spm-by-top .spm-by-of")) === "109.5 / 240", await bar(".spm-by-top"));
+    const fits = async (width) => { await p.setViewportSize({ width, height: 900 }); return p.evaluate(() => { const head = document.querySelector(".panel-heading"), top = head.querySelector(".spm-by-top"), other = [...document.querySelectorAll(".panel-heading")][1], b = top.querySelector(".spm-by-bar").getBoundingClientRect();
+      return { bar: Math.round(b.width), clear: b.left >= head.querySelector(".dates").getBoundingClientRect().right - 1 && b.right <= head.querySelector(".panel-right-content").getBoundingClientRect().left, same: head.scrollWidth === other.scrollWidth && head.offsetHeight === other.offsetHeight }; }); };
+    const wide = await fits(1600), mid = await fits(800), small = await fits(480);
+    check("the sprint's bar takes the free space in its row, shrinks with it, then goes, and never makes the row wider or higher", wide.bar > 900 && mid.bar > 60 && mid.bar < 300 && small.bar === 0 && wide.clear && mid.clear && wide.same && mid.same && small.same, { wide, mid, small });
+    await p.setViewportSize({ width: 1600, height: 900 });
     await p.hover(".spm-by-who .spm-by-piece");
-    check("pointing at a piece tells its state, points and stories", await p.evaluate(() => /Complete36.5 points of 86.5, 1 story/.test(document.body.textContent)));
+    check("pointing at a piece names every state in the bar, with its points and stories", await p.evaluate(() => /Complete36.5 points, 1 storyWork in progress50 points, 1 storyClick to show only Complete/.test(document.body.textContent)));
     await p.click(".spm-by-who .spm-by-piece");
     check("clicking a piece shows that person's stories in that state only", (await nums()) === "11", await nums());
     await p.click(".spm-by-who .spm-by-piece");
@@ -76,12 +80,12 @@ module.exports = async (check) => {
     const states = (on) => p.evaluate((v) => localStorage.setItem("sn_spm_settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("sn_spm_settings")), spStates: v })), on);
     await states(false);
     await h.until(() => p.evaluate(() => !document.querySelector(".spm-by-piece")), 6000, "plain bars");
-    check("Points by state off in ⚙: one plain bar each, with how full it is, and no states to click", (await p.evaluate(() => [...document.querySelectorAll(".spm-by-bar")].map((b) => b.textContent + (b.querySelector(".spm-over") ? " over" : "")).join())) === "46%,108% over,25%,0%," && !(await seen(".spm-by-key")),
+    check("Points by state off in ⚙: one plain bar each, with how full it is, and no states to click", (await p.evaluate(() => [...document.querySelectorAll(".spm-by-bar")].map((b) => b.textContent + (b.querySelector(".spm-over") ? " over" : "")).join())) === "46%,108% over,25%,0%,",
       await p.evaluate(() => [...document.querySelectorAll(".spm-by-bar")].map((b) => b.textContent).join()));
     await states(true);
-    await p.waitForSelector(".spm-by-key");
-    await p.focus(".spm-by-key [data-state=Draft]"); await p.keyboard.press("Enter");
-    check("a state's name shows its stories for everyone, by keyboard too, and the totals stay", (await nums()) === "13,14" && (await people())[0].startsWith("Alex Rivera|2 stories|86.5") && await p.evaluate(() => document.activeElement.getAttribute("aria-pressed") === "true"), await nums());
+    await p.waitForSelector(".spm-by-piece");
+    await p.focus(".spm-by-top [data-state=Draft]"); await p.keyboard.press("Enter");
+    check("a piece of the sprint's bar shows that state for everyone, by keyboard too, and the totals stay", (await nums()) === "13,14" && (await people())[0].startsWith("Alex Rivera|2 stories|86.5") && await p.evaluate(() => document.activeElement.getAttribute("aria-pressed") === "true"), await nums());
     await p.click(".spm-by-clear");
     check("Show every state brings the rest back", (await nums()) === "12,13,14", await nums());
     for (const who of ["Jordan Lee", "Unassigned"]) await p.click(`.spm-by-group[data-name="${who}"] .spm-by-name`);

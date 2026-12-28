@@ -13,7 +13,7 @@ module.exports = async (check) => {
   try {
     const b = h.board(), parents = () => h.log.parents || [];
     const text = (q = "#sn-spm-plan") => b.evaluate((x) => (document.querySelector(x) || {}).innerText || "", q);
-    const boxes = () => b.evaluate(() => [...document.querySelectorAll(".spm-pl-also")].filter((l) => l.offsetParent).map((l) => `${l.querySelector("input").checked ? "x" : "-"} ${l.innerText}`));
+    const boxes = () => b.evaluate(() => [...document.querySelectorAll(".spm-pl-also")].filter((l) => l.offsetParent).map((l) => `${l.querySelector("input").checked ? "x" : "-"} ${l.textContent}`));
     const onStory = (t) => h.until(async () => (await b.evaluate(() => (document.querySelector(".spm-pl-title") || {}).value)) === t && !(await b.evaluate(() => !!document.querySelector(".spm-pl-go:disabled"))), 6000, t);
     const pick = (v) => b.evaluate((x) => document.querySelector(`[name='spm-plan-mode'][value='${x}']`).click(), v);
     const tick = (f) => b.click(`[data-also='${f}']`);
@@ -30,6 +30,14 @@ module.exports = async (check) => {
     const fired = () => b.evaluate(() => { const n = window.fw; window.fw = 0; return n; }), luck = (n) => b.evaluate((x) => { window.luck = x; }, n);
     await pick("done");
     check("a box for the enhancement and one for the epic, unticked", (await boxes()).join("|") === "- Also post this on the enhancement: ENHC0001001 Reliance reconciliation|- Also post this on the epic: EPIC0002001 Payments epic", await boxes());
+    const tip = async (q) => { await b.hover(q); await h.wait(100); const t = await text(".spm-note-tip"); await h.page.mouse.move(3, 3); await h.wait(100); return t; };
+    const gone = () => b.evaluate(() => !document.querySelector(".spm-note-tip"));
+    const enh = await tip(".spm-pl-also:has([data-also='enhancement']) a"), away = await gone(), own = await tip(".spm-pl-meta a");
+    check("hovering the enhancement shows its details, and leaving hides them", /^Reliance reconciliation\nNumber: ENHC0001001/.test(enh) && away, enh);
+    check("the epic too", /^Payments epic\nNumber: EPIC0002001/.test(await tip(".spm-pl-also:has([data-also='epic']) a")));
+    check("and the story number: what isn't on screen already as well", /^Under both\nState: Work in progress\nPoints: 3\n/.test(own) && /Enhancement: Reliance reconciliation/.test(own) && /Acceptance criteria: Works/.test(own), own);
+    const links = await b.evaluate(() => [...document.querySelectorAll(".spm-pl-also a,.spm-pl-meta a")].map((a) => [new URL(a.href).pathname, a.target, a.title].join()));
+    check("each is a link to its record in a new tab, with one tooltip", links.join("|") === "/rm_story.do,_blank,|/rm_enhancement.do,_blank,|/rm_epic.do,_blank,", links);
     await tick("enhancement");
     await b.click(".spm-pl-undoall");
     await pick("done");

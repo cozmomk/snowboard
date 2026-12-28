@@ -265,6 +265,24 @@ const topPage = `<!doctype html><html><body style="margin:0;background:#032d42">
 <div style="height:50px;color:#fff;padding:14px;font:18px Arial">ServiceNow (mock)</div>
 <iframe id="gsft_main" src="/$vtb.do" style="width:100%;height:calc(100vh - 50px);border:0"></iframe></body></html>`;
 
+// ServiceNow's attachments page. On its own it has no story; its saveAttachment opens the window, with the same ids
+const attachmentPage = `<!doctype html><html><body style="background:#fff"><div id="attachment_list">There are no attachments</div><script>
+  function saveAttachment(table, id) {
+    setTimeout(async () => {
+      const m = document.createElement("div"); m.id = "attachment"; m.className = "modal in"; m.dataset.target = table + "/" + id;
+      m.style.cssText = "position:fixed;top:20px;left:30%;width:500px;background:#fff";
+      m.innerHTML = '<button id="attachment_closemodal">Close</button><div id="attachment_list"></div><input type="file" id="attachFile" multiple>';
+      document.body.append(m);
+      const list = async () => { document.getElementById("attachment_list").textContent = (await (await fetch("/mock_files?id=" + id)).json()).result.join(); };
+      m.querySelector("#attachment_closemodal").onclick = () => m.remove();
+      m.querySelector("#attachment_closemodal").focus();
+      document.onkeydown = (e) => { if (e.key === "Escape") m.remove(); };
+      m.querySelector("#attachFile").onchange = async (e) => { await fetch("/mock_upload/" + id.replace("_id", ""), { method: "POST", body: JSON.stringify([...e.target.files].map((f) => [f.name, f.size])) }); list(); };
+      list();
+    }, 200);
+  }
+</script></body></html>`;
+
 // ---- API + routes ---------------------------------------------------------------------
 function attach(page, db, log) {
   let next = 9000;
@@ -291,6 +309,8 @@ function attach(page, db, log) {
     const html = (body) => route.fulfill({ contentType: "text/html", body });
     if (p === "/top" || p.startsWith("/now/nav/ui/classic/params/target/")) return html(topPage);
     if (p === "/$vtb.do") return html(boardPage(db));
+    if (p === "/attachment.do") return html(attachmentPage);
+    if (p === "/mock_files") { const n = u.searchParams.get("id").replace("_id", ""); return json(((db[n] || {}).files || []).map(([name]) => name)); }
     if (p.startsWith("/story/")) { const n = p.split("/").pop(); return html(storyPage(n, db[n], { css: db.formCss, fields: db.formFields, afterUpdate: db[n].copyOf ? `location.href='/story/${db[n].copyOf}'` : "closePopup()" })); }
     if (p === "/rm_story.do" && req.method() === "GET") { const n = u.searchParams.get("sys_id").replace("_id", ""); return html(storyPage(n, db[n], { css: db.formCss, fields: db.formFields })); }
     if (p.startsWith("/copy/")) {

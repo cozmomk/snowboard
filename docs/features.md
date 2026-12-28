@@ -34,7 +34,7 @@ On the Agile board's **Sprint Planning** tab, **As a list / As cards / By person
 
 Click a story, in any view or in the backlog, and it opens in [the story view](#the-story-view): the same key facts, tabs, fields and update box as on the board. The arrows at the top go through the stories around it. What you save shows in the page's lists at once.
 
-- **Story form**, at the top, opens ServiceNow's own form, for attaching files or anything else. So does the story number
+- **Story form**, at the top, opens ServiceNow's own form, for anything the story view doesn't have. So does the story number
 - **Only on the board:** labels, and starting a checklist. Once a checklist is there, you can tick and add items here too
 - Prefer the form? Turn off ⚙ > **Totals** > **Story view**
 
@@ -142,7 +142,8 @@ Click a card's number or its note line to open it. The switch at the top goes be
 - **Linked fields** (sprint, project, assignee and so on) offer a short list first: the team's current and next sprints, its members, and what the group used lately. Type to search everything, by number or description
 - **Search in ServiceNow…**, last in each list, opens ServiceNow's own search window. If nothing opens, allow pop-ups for the site
 - **+ New enhancement…**, after a search, opens ServiceNow's new enhancement form with your text filled in. Saving there also fills in the field
-- **The board's own panel**, linked at the bottom, is where you create labels, upload files and reorder a checklist
+- **The paperclip** on Attachments opens ServiceNow's own Attachments window: add, rename, download or remove files
+- **The board's own panel**, linked at the bottom, is where you create labels and reorder a checklist
 
 ## Sprint planning
 

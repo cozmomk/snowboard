@@ -2,7 +2,7 @@
 // @name         ServiceNow Sprint Plan Mode
 // @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.103.1
+// @version      3.104.0
 // @description  Plan the sprint, and see and edit more on the cards and in the story view, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -33,7 +33,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.103.1";
+  const VERSION = "3.104.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -3987,35 +3987,44 @@
     const btn = modal.querySelector(`#${view}-view`);
     if (btn && !btn.classList.contains("state-active")) btn.click();
   };
-  // The paperclip: the board's own file picker. Its input is only there while the board's (hidden)
-  // panel is on Attachments, so that view is loaded out of sight and kept until the board has taken
-  // the files (it uploads them itself); then the list is read again and the labels view put back.
-  const attachFiles = async (modal, num, info, redraw) => {
-    const find = () => modal.querySelector(".aside-attachments input[type='file'], input.attach-file");
-    modal.dataset.spmAttaching = num;
-    const done = () => { if (modal.dataset.spmAttaching !== num) return; delete modal.dataset.spmAttaching;
-      if (modal.isConnected && !modal.classList.contains("spm-uv-native") && modal.dataset.spmLabelsFor === num) nativeViewQuiet(modal, "labels"); redraw(); };
-    nativeViewQuiet(modal, "attachments");
-    // the browser opens a file picker only within a few seconds of the click
-    for (let k = 0; k < 25 && !find(); k++) await new Promise((ok) => setTimeout(ok, 100));
-    const input = find();
-    if (!input) { done(); nativeView(modal, "attachments"); redraw(); return; }   // the board's own panel instead
-    input.addEventListener("cancel", done, { once: true });
-    input.addEventListener("change", async () => {
-      const had = Array.isArray(attInfo[info.id]) ? attInfo[info.id].length : 0, want = had + (input.files ? input.files.length : 1);
-      logEvent(`${num} files handed to the board's upload`);
-      for (let k = 0; k < 12; k++) {
-        await new Promise((ok) => setTimeout(ok, 1000 + 500 * k));
-        const before = attInfo[info.id];
-        delete attInfo[info.id];
-        await fetchAttachments(info.id);
-        if (!Array.isArray(attInfo[info.id]) && Array.isArray(before)) attInfo[info.id] = before;
-        if ((attInfo[info.id] || []).length >= Math.min(want, 20)) break;
-      }
-      done();
-    }, { once: true });
-    input.click();
+  // The paperclip: ServiceNow's own Attachments window, the one the story form's paperclip opens. The board has no
+  // code for it, so it comes from ServiceNow's small attachments page, in a see-through frame over this one.
+  // done(opened): the window was closed, or couldn't be opened
+  let attachStop = null;
+  const attachWindow = (id, done) => {
+    if (attachStop || !/^\w+$/.test(id)) return;
+    const frame = mk(document, "iframe", "", "position:fixed;inset:0;width:100%;height:100%;border:0;z-index:2147483001;background:transparent;color-scheme:normal;cursor:progress");
+    frame.id = "sn-spm-attach"; frame.title = "Attachments";
+    let seen = false, gone = 0;
+    const isOpen = () => { try { return !!frame.contentDocument.querySelector(".modal"); } catch { return false; } };
+    const from = Date.now();
+    const stop = attachStop = (tell = true) => {
+      if (attachStop !== stop) return;
+      attachStop = null; clearInterval(timer);
+      frame.remove(); planCover(plan.open);
+      if (tell) done(seen);
+    };
+    const timer = setInterval(() => {
+      if (isOpen()) { seen = true; gone = 0; }
+      else if (seen ? ++gone > 1 : Date.now() - from > 15000) stop();
+    }, 150);
+    frame.addEventListener("load", () => {
+      if (seen) { stop(); return; }   // it went to another page
+      try {
+        const /** @type {any} */ win = frame.contentWindow, doc = win.document;
+        if (!win.saveAttachment) { stop(); return; }
+        doc.body.replaceChildren();   // that page's own list has the same element ids as the window's
+        doc.documentElement.style.background = doc.body.style.background = "transparent";
+        new win.MutationObserver(() => { seen = seen || isOpen(); }).observe(doc.body, { childList: true });
+        win.saveAttachment(CFG.table, id);
+        win.focus();
+      } catch { stop(); }
+    });
+    frame.src = "/attachment.do";
+    document.body.append(frame);
+    planCover(true);   // the buttons in the page's corners would sit on top
   };
+  CLEANUPS.attachWindow = () => attachStop && attachStop(false);
   const drawPanels = (side, modal, num, info) => {
     if (uvHeld) return;
     let box = side.parentElement && side.parentElement.querySelector(":scope > .spm-uv-panels");
@@ -4034,7 +4043,6 @@
       nativeLabels(modal).map((l) => `${l.name}${l.active ? 1 : 0}`).join(","),
       Array.isArray(att) ? att.map((a) => a.id).join(",") : att && (att.error || "loading"), native].join("|");
     const /** @type {any} */ at = box.contains(document.activeElement) && document.activeElement.tagName === "INPUT" ? document.activeElement : null;
-    if (modal.dataset.spmAttaching === num && box.dataset.key) return;   // the labels panel is away meanwhile
     if (box.dataset.key === key || at && at.type !== "checkbox") return;   // never redraw under typing
     const ticked = at && at.dataset.item, draft = box.querySelector(".spm-uv-ckadd input:not(:disabled)")?.value;
     box.dataset.key = key;
@@ -4133,15 +4141,26 @@
       files.append(f);
     }
     const ag = grp("Attachments", Array.isArray(att) && att.length ? att.length : "", files);
-    if (modal.querySelector("#attachments-view")) {
-      const clip = mk(document, "button"); clip.type = "button"; clip.className = "spm-uv-link spm-uv-clip"; clip.setAttribute("aria-label", "Attach files");
+    if (agStory || modal.querySelector("#attachments-view")) {
+      const clip = mk(document, "button"); clip.type = "button"; clip.className = "spm-uv-link spm-uv-clip"; clip.setAttribute("aria-label", "Manage attachments");
       clip.append(paperclipIcon());
-      hoverTip(clip, () => showListTip(clip, "Attach files", ["Choose files to add to this story"]));
-      clip.addEventListener("click", (e) => { e.preventDefault(); hideNoteTip(); attachFiles(modal, num, info, () => { box.dataset.key = ""; drawPanels(side, modal, num, info); }); });
+      hoverTip(clip, () => showListTip(clip, "Manage attachments", ["Add, rename or remove files in ServiceNow's own window"]));
+      clip.addEventListener("click", (e) => { e.preventDefault(); hideNoteTip(); attachWindow(info.id, async (opened) => {
+        const again = () => { box.dataset.key = ""; drawPanels(side, modal, num, info); };
+        if (!opened) { if (agStory) agForm(info.id); else { nativeView(modal, "attachments"); again(); } return; }   // the form, or the board's own panel, instead
+        box.querySelector(".spm-uv-clip")?.focus();
+        const before = attInfo[info.id];
+        delete attInfo[info.id];
+        await fetchAttachments(info.id);
+        if (!Array.isArray(attInfo[info.id]) && Array.isArray(before)) attInfo[info.id] = before;
+        const had = document.activeElement === document.body || box.contains(document.activeElement) && document.activeElement.classList.contains("spm-uv-clip");
+        if (modal.isConnected) again();
+        if (had) box.querySelector(".spm-uv-clip")?.focus();
+      }); });
       ag.querySelector(".spm-uv-gh").append(clip);
     }
     parts.push(ag);
-    if (agStory) { ag.querySelector(".spm-uv-gh").append(link("Attach in the form", () => agForm(info.id))); box.replaceChildren(...parts); if (ticked) box.querySelector(`input[data-item="${ticked}"]`)?.focus(); return; }
+    if (agStory) { box.replaceChildren(...parts); if (ticked) box.querySelector(`input[data-item="${ticked}"]`)?.focus(); return; }
     // The board's own panel
     const more = mk(document, "div"); more.className = "spm-uv-native-bar";
     more.append(mk(document, "span", native ? "The board's panel is open below." : "In the board's panel:"));

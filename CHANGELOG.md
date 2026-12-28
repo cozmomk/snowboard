@@ -6,6 +6,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.104.0 | Story view: the paperclip opens **ServiceNow's own Attachments window**, to add, rename, download or remove files, also on the Sprint Planning page |
 | 3.103.1 | Story view: the search lists in the right column no longer have **their left side cut off** when the column is narrow. They're as wide as the section, and long names wrap |
 | 3.103.0 | Plan the sprint: a story cancelled with a comment now and then gets a small **thumbs up** instead of the fireworks |
 | 3.102.0 | Sprint Planning page: a story now **opens in the story view**, as on the board, in every view and from the backlog. Arrows go to the next story, and **Story form** opens ServiceNow's own form. ⚙ > Totals > **Story view** turns it off |

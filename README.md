@@ -47,7 +47,7 @@ It works as you, with your own ServiceNow permissions. It can't see or change an
 | You might ask | Answer |
 | --- | --- |
 | **What it reads** | The stories on your board and what they link to, such as sprints, projects, notes and checklists |
-| **What it changes** | Only what you tell it to. Edits you make on a card or in the story view, and stories you drag in **By person**, save right away, like any ServiceNow edit. On the story form, nothing is saved until you click **Save** or **Update** |
+| **What it changes** | Only what you tell it to. Edits you make on a card or in the story view, and stories you drag on the Sprint Planning page, save right away, like any ServiceNow edit. On the story form, nothing is saved until you click **Save** or **Update** |
 | **What it creates** | A copy of a story, when you click **⇥** or submit **Delivered part** while planning, and checklist items you type |
 | **What others see** | Your edits, under your name, in the story's normal history. Not your view of the board |
 | **Where data goes** | Nowhere but your own ServiceNow site. No tracking, and no AI service |
@@ -179,6 +179,7 @@ Clicked ⇥ by mistake? Click **Delete** on the copy. The original keeps its old
 | Write a work note | Hover over the note on the card and click the speech bubble |
 | See who has too much on | Look at the rings around people at the top of the board; hover for the numbers |
 | See each person's stories and points in a planned sprint | On the Agile board, open **Sprint Planning**, choose **By person** at the top and open a sprint. Drag a story to another person or sprint to move it, or up and down to reorder. The gear picks the columns |
+| Use your card style or Plan the sprint on the Sprint Planning page | On the Agile board, open **Sprint Planning**. Choose **As cards** at the top and open a sprint, or click **▶ Plan the sprint** at the bottom right |
 | Change the sprint, assignee or another field | Click the card's number, then the value |
 | Add an enhancement that doesn't exist yet | Search for it in the story's Enhancement field, then choose **+ New enhancement…** |
 | Set how many points a person can take | ⚙ > **Totals** > **Per person** (80 to start with) |

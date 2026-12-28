@@ -26,7 +26,20 @@ The sprint total and rings need a board with one sprint and no swimlanes.
 
 ## The Sprint Planning page
 
-On the Agile board's **Sprint Planning** tab, **As a list / By person** at the top changes how each open sprint shows its stories. Your choice is remembered.
+On the Agile board's **Sprint Planning** tab, **As a list / As cards / By person** at the top changes how each open sprint shows its stories. Your choice is remembered. The backlog stays a list.
+
+**▶ Plan the sprint** is on this page too, in every view, while Sprint planning is on. It goes through the unfinished stories of the sprints listed there, whatever the page's search shows. See [Sprint planning](#sprint-planning).
+
+### As cards
+
+- **Your card style:** the same Original, Quiet or Metric rail as on the board, with everything you picked in ⚙. Labels are the one exception: they belong to a board
+- **Edit on the card:** points, a work note and checklist items, as on the board
+- **Click a card** to open the story in ServiceNow's own window
+- **⇥** copies a story to the next sprint, while Sprint planning is on
+- **Drag a card** beside another to change the order, or onto another sprint to move it there. It saves right away, with **Undo**
+- **Cancelled stories** are left out, and **the page's search** applies
+
+### By person
 
 - **One row per person:** stories, points against the capacity per person in ⚙, and what's over it. Most points first, Unassigned last
 - **Stories without points** are counted beside the name, since they make a total look too low

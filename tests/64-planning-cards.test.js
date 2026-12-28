@@ -7,7 +7,7 @@ const STATES = { "-6": "Draft", 1: "Ready", 2: "Work in progress", 3: "Complete"
 const SPRINTS = [[A, "EX 1", "2026-10-05 08:00:00", "Current"], [B, "EX 2", "2026-10-19 08:00:00", "Planning"]];
 const story = (n, sprint, who, state, points, title = `Story ${n}`) => ({ id: String(n).padStart(32, "0"), num: `STRY00900${n}`, sprint, who, state, points, title, mod: "1" });
 const seed = () => [story(10, A, "u1", "2", "50", "First story"), story(11, A, "u2", "1", "8"), story(12, A, "u1", "3", "5"), story(13, A, "", "4", "3"), story(20, B, "u2", "1", "2")];
-const HTML = `<!doctype html><body style="margin:0;font:14px Lato,Arial"><script>
+const HTML = `<!doctype html><meta charset="utf-8"><body style="margin:0;font:14px Lato,Arial"><script>
   window.opened = [];
   function toggle(b) { b.closest(".panel").querySelector(".panel-collapse").classList.toggle("in"); }
 </script><style>.panel-collapse{display:none}.panel-collapse.in{display:block}.filters-left{display:flex;padding:6px}.panel-heading{padding:8px;background:#e4ecef}</style>

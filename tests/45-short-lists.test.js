@@ -1,6 +1,6 @@
 // Opening a linked field in the story view offers a short, relevant list before anything is typed,
 // as the story form does; the project's phase is part of the Project hover, not a field; the
-// paperclip on Attachments opens the board's own file picker.
+// paperclip on Attachments opens ServiceNow's own Attachments window.
 const { start } = require("./lib/harness");
 const { seedDb } = require("./lib/mock");
 
@@ -95,12 +95,21 @@ module.exports = async (check) => {
     const tip = await b.evaluate(() => [...document.querySelectorAll(".spm-note-tip > div")].map((e) => e.textContent).join("|"));
     check("it is in the Project's hover", /\|Phase: Design(\||$)/.test(tip), tip);
 
-    const [picker] = await Promise.all([h.page.waitForEvent("filechooser", { timeout: 4000 }).catch(() => null), b.click(".spm-uv-clip")]);
-    check("the paperclip opens the file picker", !!picker);
-    if (picker) await picker.setFiles([{ name: "photo.png", mimeType: "image/png", buffer: Buffer.from("abc") }]);
+    const win = h.page.frameLocator("#gsft_main").frameLocator("#sn-spm-attach");
+    await b.click(".spm-uv-clip");
+    await win.locator("#attachment").waitFor({ timeout: 4000 });
+    await h.until(async () => (await win.locator("#attachment_list").innerText()) === "plan.pdf", 4000, "its list").catch(() => {});
+    check("the paperclip opens ServiceNow's Attachments window for this story", (await win.locator("#attachment").getAttribute("data-target")) === "rm_story/STRY0000001_id" && (await win.locator("#attachment_list").innerText()) === "plan.pdf");
+    await win.locator("#attachFile").setInputFiles([{ name: "photo.png", mimeType: "image/png", buffer: Buffer.from("abc") }]);
+    await h.until(async () => /photo/.test(await win.locator("#attachment_list").innerText()), 4000, "uploaded");
+    await win.locator("#attachment_closemodal").press("Escape");
     await h.until(() => b.evaluate(() => /photo\.png/.test(document.querySelector(".spm-uv-files")?.textContent || "")), 6000, "listed").catch(() => {});
-    const after = await b.evaluate(() => ({ files: document.querySelector(".spm-uv-files").textContent, view: document.querySelector(".sn-navhub-btn.state-active")?.id, labels: document.querySelectorAll(".spm-uv-label").length, native: document.querySelector(".vtb-card-details-modal").classList.contains("spm-uv-native") }));
-    check("the board uploads the file; the list shows it, and the labels are back", /plan\.pdf.*photo\.png/.test(after.files) && after.view === "labels-view" && after.labels === 3 && !after.native, after);
+    const after = await b.evaluate(() => ({ files: document.querySelector(".spm-uv-files").textContent, frame: !!document.querySelector("#sn-spm-attach"), story: !!document.querySelector(".vtb-card-details-modal"), focus: document.activeElement.classList.contains("spm-uv-clip"), labels: document.querySelectorAll(".spm-uv-label").length }));
+    check("closed: the story view is still there, lists the new file, and the paperclip has the focus", /plan\.pdf.*photo\.png/.test(after.files) && !after.frame && after.story && after.focus && after.labels === 3, after);
+    await h.page.context().route(/\/attachment\.do/, (r) => r.fulfill({ contentType: "text/html", body: "<body>Not here</body>" }));
+    await b.click(".spm-uv-clip");
+    await h.until(() => b.evaluate(() => document.querySelector(".vtb-card-details-modal").classList.contains("spm-uv-native")), 4000, "the board's panel").catch(() => {});
+    check("no such window on this instance: the board's own attachments panel", await b.evaluate(() => !document.querySelector("#sn-spm-attach") && document.querySelector(".sn-navhub-btn.state-active")?.id === "attachments-view"));
     check("no page errors", h.log.errors.length === 0, h.log.errors);
   } finally { await h.close(); }
 };

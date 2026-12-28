@@ -73,6 +73,14 @@ module.exports = async (check) => {
     check("the page's own look for buttons doesn't get in", looks.every((x) => !/255, 0, 0\)|255, 192, 203/.test(x)), looks);
     check("nothing that only a board has: no labels, no Board card, no links to the board's panel", !/Labels|board's panel/i.test(await text(".spm-uv-panels")) && !(await win.locator("text=Board card").count()), await text(".spm-uv-panels"));
 
+    const files = p.frameLocator("#sn-spm-attach");
+    await win.locator(".spm-uv-clip").click();
+    await files.locator("#attachment").waitFor({ timeout: 4000 });
+    check("the paperclip opens ServiceNow's Attachments window for this story", (await files.locator("#attachment").getAttribute("data-target")) === `rm_story/${at(10).id}`);
+    await files.locator("#attachment_closemodal").press("Escape");
+    await h.until(async () => !(await p.locator("#sn-spm-attach").count()), 3000, "the window to close");
+    check("Esc closes that window only", (await win.count()) === 1 && (await forms()) === "");
+
     await win.locator(".sn-focus-textarea-value").click();
     await win.locator(".vtb-card-details-description textarea").fill("Better words");
     await win.locator(".vtb-card-details-description .spm-sk-compsave").click();

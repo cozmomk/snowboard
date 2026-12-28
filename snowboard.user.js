@@ -2,7 +2,7 @@
 // @name         ServiceNow Sprint Plan Mode
 // @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.114.0
+// @version      3.115.0
 // @description  Plan the sprint, and see and edit more on the cards and in the story view, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -33,7 +33,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.114.0";
+  const VERSION = "3.115.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   // Two different versions would draw over each other without end, so only one runs in a frame. From v3.109 the newest
@@ -491,10 +491,12 @@
       #sn-spm-by-toasts .spm-bad{background:${C.red}}
       #sn-spm-by-toasts button{border:0;background:none;padding:4px;color:#fff;font:inherit;font-weight:600;cursor:pointer}#sn-spm-by-toasts button:hover{text-decoration:underline}
       /* This page styles buttons more strongly than a class does */
-      #sn-spm-by-note{position:fixed;z-index:2147483500;width:min(360px,calc(100vw - 16px));box-sizing:border-box;padding:12px;border:1px solid ${C.border};border-radius:4px;background:#fff;color:${C.text};font-family:${FONT};box-shadow:0 4px 14px rgba(3,45,66,.3)}
+      #sn-spm-by-note{position:fixed;z-index:2147483500;width:min(440px,calc(100vw - 16px));box-sizing:border-box;padding:12px;border:1px solid ${C.border};border-radius:4px;background:#fff;color:${C.text};font-family:${FONT};box-shadow:0 4px 14px rgba(3,45,66,.3)}
       #sn-spm-by-note .spm-sk-composer{margin:0;gap:8px}#sn-spm-by-note b{font-weight:600}#sn-spm-by-note textarea{min-height:76px;box-sizing:border-box}
       #sn-spm-by-note .spm-sk-compbtn{min-width:0;min-height:0;height:28px;margin:0;padding:0 12px;border:1px solid color-mix(in srgb,currentColor 25%,transparent);border-radius:4px;background:none;color:inherit;font:inherit;font-size:13px}
       #sn-spm-by-note .spm-sk-compsave{background:${C.original};border-color:${C.original};color:#fff}
+      #sn-spm-by-note .spm-by-also{display:flex;align-items:center;gap:6px;margin:0;font-size:13px;font-weight:400;cursor:pointer}#sn-spm-by-note .spm-by-also input{flex:none;width:auto;height:auto;margin:0}
+      #sn-spm-by-note .spm-by-also > span{display:flex;min-width:0;white-space:pre}#sn-spm-by-note .spm-by-also span span{flex:none}#sn-spm-by-note .spm-by-also a{min-width:0;overflow:clip;text-overflow:ellipsis;color:${C.original}}
       .spm-by-story a{color:${SP.link}}
       .spm-by-text,.spm-by-head > *{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .spm-by-pts,.spm-by-none{justify-self:start;min-width:26px;text-align:center;border-radius:10px;padding:0 8px;font-size:13px;font-weight:700;line-height:18px;background:${SP.link};color:#fff}
@@ -7195,6 +7197,11 @@
     hoverTip(a, () => showListTip(a, ...tip()));
     return a;
   };
+  // "Also post this on the enhancement: " and a link to it, here and in the note box on a Sprint Planning row
+  const planParentLine = (text, to, f) => {
+    const known = to.number !== `the ${f}`;
+    return [px("span", "", text), planTipLink([known && to.number, to.name].filter(Boolean).join(" ") || "open it", to.id, to.table, () => [to.name || to.number, to.lines.length ? to.lines : known ? [`Number: ${to.number}`] : []])];
+  };
   const planStoryLink = (num) => {
     const rec = plan.recs[num], id = plan.info[num].id;
     if (!rec) return planLink(num, id);
@@ -7462,9 +7469,7 @@
         l.hidden = !to;
         if (!to) return;
         cb.checked = there || planAlsoOn(d, f); cb.disabled = there;
-        const known = to.number !== `the ${f}`;
-        name.replaceChildren(px("span", "", `${there ? "Posted" : "Also post this"} on the ${f}: `),
-          planTipLink([known && to.number, to.name].filter(Boolean).join(" ") || "open it", to.id, to.table, () => [to.name || to.number, to.lines.length ? to.lines : known ? [`Number: ${to.number}`] : []]));
+        name.replaceChildren(...planParentLine(`${there ? "Posted" : "Also post this"} on the ${f}: `, to, f));
       };
       cb.addEventListener("change", () => { d.also[f] = cb.checked; planEdit(d); });
       l.addEventListener("spm-check", fill);
@@ -8278,6 +8283,20 @@
     bar.className = "spm-sk-compbar"; said.className = "spm-sk-compmsg"; said.setAttribute("role", "status");
     cancel.type = post.type = "button"; cancel.className = "spm-sk-compbtn"; post.className = "spm-sk-compbtn spm-sk-compsave";
     bar.append(said, cancel, post); box.append(head, ta, bar); pop.append(box);
+    // The enhancement and epic the story is under, once they're read: ticked, they get the same note
+    const parents = /** @type {{ to: { id: string, table: string, number: string }, cb: HTMLInputElement, name: HTMLElement, f: string, posted?: boolean, tried?: number }[]} */ ([]);
+    const lineFor = (x) => { x.name.replaceChildren(...planParentLine(`${x.posted ? "Posted" : "Also post this"} on the ${x.f}: `, x.to, x.f)); x.cb.checked = x.posted || x.cb.checked; x.cb.disabled = !!x.posted; };
+    api(`/api/now/table/${CFG.table}/${id}?sysparm_fields=${[...PLAN_PARENTS, ...UV_LINK_FIELDS.filter((x) => PLAN_PARENTS.includes(x.split(".")[0]))].join(",")}&sysparm_display_value=all&sysparm_exclude_reference_link=true`, true).then((rec) => {
+      if (!pop.isConnected) return;
+      for (const f of PLAN_PARENTS) {
+        const to = rec && f in rec && planParent({ shared: { [f]: uvVal(rec[f]) }, names: {} }, rec, f);
+        if (!to) continue;
+        const l = mk(document, "label"), cb = mk(document, "input"), name = mk(document, "span"), x = { to, cb, name, f };
+        l.className = "spm-by-also"; cb.type = "checkbox"; cb.dataset.also = f; cb.disabled = post.disabled;
+        l.append(cb, name); parents.push(x); lineFor(x); bar.before(l);
+      }
+      place();
+    }).catch((err) => { if (pop.isConnected && !said.textContent) said.textContent = `Its enhancement and epic can't be read (${err.message})`; });
     // Beside its cell, also once the page is scrolled or the row drawn again
     const place = () => {
       const at = cell.isConnected && cell.getBoundingClientRect();
@@ -8291,36 +8310,48 @@
       pop.remove();
       document.removeEventListener("pointerdown", outside, true); document.removeEventListener("scroll", place, true); window.removeEventListener("resize", place);
     };
-    let tried = 0;   // when a save's answer never came
+    const own = { to: { id, table: CFG.table, number: num }, posted: false, tried: 0 };   // tried: when a save's answer never came
+    const there = () => [own, ...parents].filter((x) => x.posted).map((x) => x.to.number).join(", ").replace(/, ([^,]*)$/, " and $1");
+    const busy = (on) => { post.disabled = cancel.disabled = on; ta.readOnly = on || own.posted; for (const x of parents) x.cb.disabled = on || !!x.posted; };   // the same words everywhere: no editing once they're on one
+    // The story first: what the box was opened for. A retry never posts twice
     const send = async () => {
-      const text = ta.value.trim(), at = Date.now();
+      const text = ta.value.trim();
       if (post.disabled) return;
       if (!text) { ta.focus(); return; }
-      post.disabled = cancel.disabled = ta.readOnly = true;
-      said.classList.remove("spm-sk-comperr"); said.textContent = "Posting…";
-      try {
-        if (!tried || !(await noteLanded(id, text, tried))) await apiPatch(id, { [CFG.notesField]: text });
-      } catch (err) {
-        if (dropped(err)) tried = tried || at;
-        post.disabled = cancel.disabled = ta.readOnly = false;
-        said.classList.add("spm-sk-comperr"); said.textContent = `Not posted: ${err.why ? `${err.why} (${err.message})` : err.message}. Your text is still here; try again.`;
-        place(); ta.focus();
-        return;
+      busy(true);
+      said.classList.remove("spm-sk-comperr");
+      for (const x of [own, ...parents.filter((p) => p.cb.checked)]) {
+        if (x.posted) continue;
+        const { to } = x, at = Date.now();
+        said.textContent = x === own ? "Posting…" : `Posting on ${to.number}…`;
+        try {
+          if (!x.tried || !(await noteLanded(to.id, text, x.tried, to.table))) await apiPatch(to.id, { [CFG.notesField]: text }, to.table);
+        } catch (err) {
+          if (dropped(err)) x.tried = x.tried || at;
+          busy(false);
+          const why = err.why ? `${err.why} (${err.message})` : err.message;
+          said.classList.add("spm-sk-comperr"); said.textContent = x === own ? `Not posted: ${why}. Your text is still here; try again.` : `The note is on ${there()}, but not on ${to.number}: ${why}. Post again to retry only what's missing, or close this.`;
+          if (own.posted) cancel.textContent = "Close";
+          place(); ta.focus();
+          return;
+        }
+        x.posted = true;
+        if (x !== own) { lineFor(x); logEvent(`${num} work note also posted on ${to.number} (${text.length} characters)`); continue; }
+        const ni = noteInfo[id] || { count: 0 };
+        noteInfo[id] = { count: ni.count + 1, last: Date.now() };
+        noteTexts[id] = { text, by: "You", at: 0 };
+        logEvent(`${num} work note added from its row (${text.length} characters)`);
+        byReload(id);
+        byPerson();
       }
-      const ni = noteInfo[id] || { count: 0 };
-      noteInfo[id] = { count: ni.count + 1, last: Date.now() };
-      noteTexts[id] = { text, by: "You", at: 0 };
-      logEvent(`${num} work note added from its row (${text.length} characters)`);
       close();
-      byLast = num; byToast(`Work note added to ${num}`, { num });
-      byReload(id);
-      byPerson();
+      byLast = num; byToast(`Work note added to ${there()}`, { num });
     };
     stopCardEvents(pop);
     for (const ev of ["keyup", "keypress"]) pop.addEventListener(ev, (e) => e.stopPropagation());
     pop.addEventListener("keydown", (e) => {
       e.stopPropagation();   // not the page's shortcuts
-      if (e.key === "Escape" && !ta.readOnly) { e.preventDefault(); close(); }
+      if (e.key === "Escape" && !post.disabled) { e.preventDefault(); close(); }
       else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); }
     });
     cancel.addEventListener("click", close); post.addEventListener("click", send);

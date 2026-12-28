@@ -2,7 +2,7 @@
 // @name         ServiceNow Sprint Plan Mode
 // @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.98.0
+// @version      3.99.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -37,7 +37,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.98.0";
+  const VERSION = "3.99.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -7250,7 +7250,7 @@
       .spm-pl-opts .spm-pl-opthead{padding:6px 8px 2px;font-size:11px;font-weight:600;color:${C.muted};cursor:default}.spm-pl-opts .spm-pl-optclear{border-top:1px solid ${C.line}}.spm-pl-opts .spm-pl-optnote{color:${C.muted};cursor:default}
       #sn-spm-plan button.spm-pl-undo{float:right;padding:0;border:0;background:none;color:${C.original};font-size:11px;line-height:inherit;cursor:pointer;text-decoration:underline}#sn-spm-plan button[hidden]{display:none}
       .spm-pl-note{display:block;margin:6px 0 0;font-size:11px;font-weight:400;color:${C.muted}}#sn-spm-plan .spm-pl-note textarea{display:block;min-height:48px;font-size:13px}
-      .spm-pl-also{display:flex;align-items:center;gap:6px;margin:6px 0 0;font-size:13px;font-weight:400;cursor:pointer}.spm-pl-also[hidden]{display:none}.spm-pl-also input{flex:none;margin:0}.spm-pl-also span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .spm-pl-also{display:flex;align-items:center;gap:6px;margin:6px 0 0;font-size:13px;font-weight:400;cursor:pointer}.spm-pl-also[hidden]{display:none}.spm-pl-also input{flex:none;margin:0}.spm-pl-also a{min-width:0;overflow:clip;text-overflow:ellipsis;color:${C.original}}.spm-pl-also > span{display:flex;min-width:0;white-space:pre}.spm-pl-also span span{flex:none}
       .spm-pl-slot{flex:1 1 0;min-width:0;position:relative;display:flex}.spm-pl-slot > .spm-pl-card{background:#fff;border-color:${C.border};transition:transform .2s ease,box-shadow .2s ease}
       .spm-pl-next{border:1px dashed ${C.border}}.spm-pl-next > .spm-pl-k{margin-top:8px}
       .spm-pl-of{align-self:flex-end;padding-bottom:6px;font-size:13px;color:${C.muted}}
@@ -7435,7 +7435,7 @@
     const id = d.shared[f];
     if (!/^\w+$/.test(id || "")) return null;
     const link = d.names[`both.${f}`] || uvLink(rec, f), number = ((link.lines || []).find((l) => /^Number: /.test(l)) || "").slice(8) || (id === uvVal(rec[f]) && /^[A-Z]+\d+$/.test(uvDisp(rec[f])) ? uvDisp(rec[f]) : "");
-    return { id, table: UV_TABLES[f], number: number || `the ${f}`, name: link.name === number ? "" : link.name };
+    return { id, table: UV_TABLES[f], number: number || `the ${f}`, name: link.name === number ? "" : link.name, lines: link.lines || [] };
   };
   const planParentText = (d) => (d.mode === "split" && !settings().planOneNote ? d.copyNote : d.note).trim();
   const planPosted = (d) => Object.values(d.posted).map((p) => p.number).join(" and ");
@@ -7816,6 +7816,22 @@
     a.title = table === CFG.table ? "Open the story form in a new tab" : "Open it in a new tab";
     return a;
   };
+  // The same link, with the record's details on hover (its own title would be a second tooltip). tip(): [heading, lines]
+  const planTipLink = (num, id, table, tip) => {
+    const a = planLink(num, id, table);
+    a.removeAttribute("title");
+    hoverTip(a, () => showListTip(a, ...tip()));
+    return a;
+  };
+  const planStoryLink = (num) => {
+    const rec = plan.recs[num], id = plan.info[num].id;
+    if (!rec) return planLink(num, id);
+    const short = (t) => { const s = t.replace(/\s+/g, " ").trim(); return s.length > 240 ? `${s.slice(0, 240).trimEnd()}…` : s; };
+    return planTipLink(num, id, CFG.table, () => [uvVal(rec.short_description) || num, [["State", uvDisp(rec.state)], ["Points", uvDisp(rec.story_points)], ["Sprint", uvDisp(rec.sprint)], ["Assigned to", uvDisp(rec.assigned_to)],
+      ...["enhancement", "epic", "project"].map((f) => [{ enhancement: "Enhancement", epic: "Epic", project: "Project" }[f], uvVal(rec[f]) ? uvLink(rec, f).name : ""]),
+      ["Created", uvDisp(rec.sys_created_on)], ["Updated", uvDisp(rec.sys_updated_on)], ["Description", short(uvVal(rec.description))], ["Acceptance criteria", short(htmlToText(uvVal(rec.acceptance_criteria)))]]
+      .filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`)]);
+  };
   const planSelect = (label, options, value, onChange) => {
     const s = px("select", "spm-input"); s.setAttribute("aria-label", label);
     const list = options.some((o) => o.value === value) ? options : [{ value, label: value ? value : "Pick one…" }, ...options];
@@ -8019,7 +8035,7 @@
     if (!rec || plan.loading) { if (!plan.msg) body.append(px("div", "spm-pl-k", "Loading the story…")); return; }
     const d = planDraft(num);
     const meta = px("div", "spm-pl-meta");
-    meta.append(planLink(num, info.id), px("span", "", uvDisp(rec.assigned_to) || "Unassigned"));
+    meta.append(planStoryLink(num), px("span", "", uvDisp(rec.assigned_to) || "Unassigned"));
     const enh = () => (d.names["both.enhancement"] || { name: info.enhancementText || "" }).name;
     const enhLine = px("span", "spm-pl-enh", enh()); enhLine.addEventListener("spm-check", () => { enhLine.textContent = enh(); });
     meta.append(enhLine);
@@ -8073,7 +8089,9 @@
         l.hidden = !to;
         if (!to) return;
         cb.checked = there || !!d.also[f]; cb.disabled = there;
-        name.textContent = `${there ? "Posted" : "Also post this"} on the ${f}: ${[to.number === `the ${f}` ? "" : to.number, to.name].filter(Boolean).join(" ")}`; name.title = name.textContent;
+        const known = to.number !== `the ${f}`;
+        name.replaceChildren(px("span", "", `${there ? "Posted" : "Also post this"} on the ${f}: `),
+          planTipLink([known && to.number, to.name].filter(Boolean).join(" ") || "open it", to.id, to.table, () => [to.name || to.number, to.lines.length ? to.lines : known ? [`Number: ${to.number}`] : []]));
       };
       cb.addEventListener("change", () => { if (cb.checked) d.also[f] = true; else delete d.also[f]; planEdit(d); });
       l.addEventListener("spm-check", fill);
@@ -8105,7 +8123,7 @@
   // A story that was submitted, opened again from the rail: what was saved, nothing to fill in
   const planSaved = (num, body) => {
     const r = plan.results[num], info = plan.info[num], meta = px("div", "spm-pl-meta"), box = px("div", "spm-pl-saved");
-    meta.append(planLink(num, info.id), px("span", "", info.assigneeName || "Unassigned"), px("span", "", info.enhancementText || ""));
+    meta.append(planStoryLink(num), px("span", "", info.assigneeName || "Unassigned"), px("span", "", info.enhancementText || ""));
     box.append(px("b", "", "Saved. "), planSavedLine(r));
     if (r.copy) box.append(". Completed copy: ", planLink(r.copy.number, r.copy.sys_id), r.open ? " (check its State)" : "");
     box.append(...planAlsoLine(r));

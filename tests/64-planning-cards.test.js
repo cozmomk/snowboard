@@ -56,7 +56,7 @@ async function page(h, stories) {
   await p.evaluate(() => {
     const load = async (t) => { t.innerHTML = await window.mockRows(t.id); };
     window.reloads = 0;
-    window.angular = { element: (e) => ({ isolateScope: () => ({ $evalAsync(fn) { fn(); }, getTableData() { window.reloads++; load(e.querySelector("tbody")); } }), scope: () => ({ hdr: { getStoryPoints() {} } }) }) };
+    window.angular = { element: (e) => ({ isolateScope: () => ({ $evalAsync(fn) { fn(); }, getTableData() { window.reloads++; (window.reloaded = window.reloaded || []).push(e.querySelector("tbody").id); load(e.querySelector("tbody")); } }), scope: () => ({ hdr: { getStoryPoints() {} } }) }) };
     return Promise.all([...document.querySelectorAll("tbody")].map(load));
   });
   await p.waitForSelector(".spm-by-switch");
@@ -77,6 +77,15 @@ async function cards(check) {
     await p.waitForSelector(".spm-ag-card .spm-rail-pts");
     check("a card per story in ServiceNow's order, in place of its list; cancelled ones left out", (await nums()) === "10,11,12" && !(await p.isVisible(".sn-ag-table >> nth=0")) &&
       (await p.textContent(".spm-ag-box .spm-by-note")) === "1 cancelled story left out", await nums());
+    await h.wait(2500);
+    const passes = await p.evaluate(async () => {
+      let n = 0; const was = document.querySelectorAll;
+      document.querySelectorAll = function (q) { if (q === ".spm-ag-card") n++; return was.call(this, q); };
+      await new Promise((ok) => setTimeout(ok, 3500));
+      document.querySelectorAll = was;
+      return n;
+    });
+    check("on a page nobody touches, the cards aren't gone over again and again", passes <= 2, passes);
     check("only the button for cards is pressed, and Open all is for people", (await p.evaluate(() => [...document.querySelectorAll(".spm-by-switch [aria-pressed=true]")].map((b) => b.textContent).join())) === "As cards" && !(await p.isVisible(".spm-by-all")));
     check("Metric rail: the points in the rail, the short number and the state on top", /^50/.test(await card(10).locator(".spm-rail-pts").textContent()) && (await card(10).locator(".spm-sk-num").textContent()) === "#90010" &&
       /Work in progress/.test(await card(10).locator(".spm-sk-top").textContent()), await card(10).innerText());
@@ -160,10 +169,17 @@ async function planning(check) {
     await p.waitForTimeout(200);
     check("the next story opens without a problem, though the page has its own animate and scrollTo", !(await p.$(".spm-pl-msg")) && h.log.errors.length === 0, [await plan(), h.log.errors]);
     check("moved to the next sprint", saves.length === 1 && saves[0].num === "STRY0090010" && saves[0].sprint === B, saves);
-    const before = await p.evaluate(() => window.reloads);
+    const C = "c".repeat(32);
+    const before = await p.evaluate((id) => {
+      document.querySelector(".ag_sprint_planning").insertAdjacentHTML("beforeend", `<div class="panel"><a class="edit-sprint-link" href="/rm_sprint.do?sys_id=${id}">EX 3</a><div class="sn-ag-table"><table><tbody id="${id}"></tbody></table></div></div>`);
+      window.reloaded = [];
+      return window.reloads;
+    }, C);
     await p.keyboard.press("Escape");
     await h.until(() => p.evaluate((n) => window.reloads > n && !document.querySelector("#sn-spm-plan"), before), 4000, "the lists");
     check("closing it loads ServiceNow's lists again", await p.evaluate((b) => document.getElementById(b).textContent.includes("STRY0090010"), B));
+    const reloaded = await p.evaluate((id) => { document.getElementById(id).closest(".panel").remove(); return window.reloaded; }, C);
+    check("only the sprints the story left and went to, not every sprint on the page", [...new Set(reloaded)].sort().join() === [A, B].join(), reloaded);
     const at = () => p.evaluate(() => document.querySelector(".spm-pl-meta a")?.textContent), ready = () => h.until(() => p.evaluate(() => !!document.querySelector(".spm-rl-card.spm-cur") && !document.querySelector(".spm-pl-go:disabled")), 8000, "the window");
     await p.click("[data-mode=person]"); await p.waitForSelector(".spm-by-who"); await p.click(".spm-by-all");
     check("By person: ⇥ on the rows of unfinished stories", (await p.evaluate(() => [...document.querySelectorAll(".spm-by-story")].map((l) => l.querySelector("a").textContent.slice(-2) + !!l.querySelector(".spm-by-go")).sort().join())) === "11true,12false");

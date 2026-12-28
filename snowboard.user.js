@@ -2,7 +2,7 @@
 // @name         ServiceNow Sprint Plan Mode
 // @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.110.0
+// @version      3.111.0
 // @description  Plan the sprint, and see and edit more on the cards and in the story view, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -33,7 +33,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.110.0";
+  const VERSION = "3.111.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   // Two different versions would draw over each other without end, so only one runs in a frame. From v3.109 the newest
@@ -2515,6 +2515,8 @@
       cardFieldsSig = sig;
     }
     const ag = agCardsOn(), cards = ag ? agCards() : findCards();
+    boardCount = cards.length;
+    if (cards.length && !boardFirst) boardFirst = Date.now();
     if (!cards.length && document.querySelector("li.vtb-card")) {
       noteOnce("no-numbers", "No story numbers (STRY…) found on this board's cards, so nothing is added to them. If this is a story board, its cards have changed: use Check this page in ⚙ and send the result");
     }
@@ -6418,7 +6420,7 @@
   // Complete, the story itself is changed, and the next one loads.
   // In the code, "copy" is the completed copy and "orig" the story itself.
   const PLAN_KINDS = { state: "choice", story_points: "number", sprint: "sprint", description: "text", acceptance_criteria: "html" };   // the rest: ref
-  const plan = { open: false, at: 0, queue: [], drafts: {}, recs: {}, results: {}, info: {}, stories: [], sprints: [], next: {}, nextBad: {}, full: {}, ahead: {}, run: null, sprint: "", busy: false, msg: "", sig: "" };
+  const plan = { open: false, at: 0, queue: [], drafts: {}, recs: {}, results: {}, touched: new Set(), info: {}, stories: [], sprints: [], next: {}, nextBad: {}, full: {}, ahead: {}, run: null, sprint: "", busy: false, msg: "", sig: "" };
   const planRoot = () => document.getElementById("sn-spm-plan");
   const px = (tag, cls, text) => { const n = mk(document, tag, text); if (cls) n.className = cls; return n; };
   const planFieldOn = (f) => !!settings()[`plan_${f}`];
@@ -6791,7 +6793,9 @@
     tryAgain(plan.info[num].id, "getUserName", ...Object.keys(d.alsoTried), ...(d.made ? [d.made.sys_id] : []));
     const step = (text) => { const n = planRoot()?.querySelector(".spm-pl-say"); if (n) n.textContent = text; };
     const http = (err) => /^HTTP/.test(err.message);
+    const touch = () => { for (const id of [uvVal(plan.recs[num].sprint), d.orig.sprint, plan.sprint]) if (id) plan.touched.add(id); };
     let moved = false;
+    touch();   // the sprint it was in, before the save, and (below) the one it is in after
     try {
       // someone else changed it since it was read: show that, and let the next Submit go ahead
       let rec = await planLoadRec(num);
@@ -6911,7 +6915,7 @@
     } catch (err) {
       say(planBegun(d) ? `Couldn't read the story (${err.message}). What was already saved stays: submit again to go on from there.` : `Couldn't check the story before saving (${err.message}), so nothing was saved.`, true);
     } finally {
-      plan.busy = false;
+      plan.busy = false; touch();
       if (!moved && plan.msg.includes(SIGNED_OUT)) d.keep = true;   // what was typed outlasts the reload that signing in takes
       planKeep(num); planDraw(moved);
     }
@@ -7094,7 +7098,7 @@
     const run = plan.run = {}, left = () => !plan.open || plan.run !== run;   // closed meanwhile, or closed and opened again
     settingsCache = null;   // ⚙ is in the page's top frame: a switch flipped just now counts
     ensureStyles(); ensurePlanStyles();
-    Object.assign(plan, { open: true, asked, fields: false, loading: true, busy: false, msg: "", bad: false, queue: [], at: 0, results: {}, recs: {}, skipped: {}, again: false, titles: {}, find: "", tab: "all", rail: null, railKeys: false, shown: null, sprints: [], stories: [], sprint: "", full: {}, ahead: {}, last: null, back: document.activeElement });
+    Object.assign(plan, { open: true, asked, fields: false, loading: true, busy: false, msg: "", bad: false, queue: [], at: 0, results: {}, touched: new Set(), recs: {}, skipped: {}, again: false, titles: {}, find: "", tab: "all", rail: null, railKeys: false, shown: null, sprints: [], stories: [], sprint: "", full: {}, ahead: {}, last: null, back: document.activeElement });
     // the stories are read again each time, so drafts are kept only for what was typed
     for (const n of Object.keys(plan.drafts)) if (!plan.drafts[n].dirty) delete plan.drafts[n];   // (a half-finished save stays, to go on from there)
     const root = px("div", "spm-ui"); root.id = "sn-spm-plan";
@@ -7144,7 +7148,8 @@
     hideNoteTip();
     planRoot()?.remove();
     planCover(false);
-    if (planningRoot() && Object.keys(plan.results).length) for (const { id } of bySprints()) { if (byReads[id]) byReads[id].sig = null; byReloadList(id); }
+    // only the sprints a save touched: loading every sprint's list again can be a hundred requests
+    if (planningRoot() && plan.touched.size) for (const { id } of bySprints()) if (plan.touched.has(id)) { if (byReads[id]) byReads[id].sig = null; byReloadList(id); }
     if (plan.back && plan.back.isConnected) plan.back.focus();
   };
   // no redraw: the click that closes the pop-over still lands on what's under it
@@ -8777,7 +8782,9 @@
     for (const a of card.querySelectorAll("a")) a.draggable = false;   // the whole card is dragged, not the link
     return { num, leaf, card };
   });
-  const byToList = (panel) => { panel.classList.remove("spm-by-on"); panel.querySelector(".spm-by, .spm-ag-box")?.remove(); };
+  // Only when it differs: setting a class again counts as a change on the page, so the cards were gone over without end
+  const byPanelOn = (panel, on) => { if (panel.classList.contains("spm-by-on") !== on) panel.classList.toggle("spm-by-on", on); };
+  const byToList = (panel) => { byPanelOn(panel, false); panel.querySelector(".spm-by, .spm-ag-box")?.remove(); };
   const byClear = () => { document.querySelectorAll(".spm-by-on").forEach(byToList); document.querySelectorAll(".spm-by-switch").forEach((n) => n.remove()); lsOff(); byToast(); document.getElementById("sn-spm-by-note")?.remove(); };
   CLEANUPS.byPerson = byClear;
   let byWatching = false;
@@ -8830,7 +8837,7 @@
         for (const ev of ["mouseover", "focusin"]) box.addEventListener(ev, (e) => e.stopPropagation());
         list.before(box);
       }
-      panel.classList.add("spm-by-on");
+      byPanelOn(panel, true);
       const look = JSON.stringify([rows, notes, capacity(), settings().spBySort, cols, byAllOpen, [...byFlipped], [...bySaving], isOn() && settings().rollover]);
       if (box.bySig === look || box.querySelector(".spm-by-edit")) continue;
       box.bySig = look;
@@ -8848,14 +8855,16 @@
   const boardPassMs = 5000;
   // Many cards take long to go over, and on a large board answers and changes keep coming. Those wait until the
   // last pass is four times as long ago as it took (3 s at most), so the page stays free for the user. What the
-  // user does (a click, a choice, a setting, a save) shows at once. A pass under 150 ms (a normal board): no wait
-  let boardTook = 0, boardDone = 0, boardNow = true;
-  const boardWait = () => (boardNow || boardTook < 150 ? 0 : Math.max(0, boardDone + Math.min(4 * boardTook, 3000) - Date.now()));
+  // user does (a click, a choice, a setting, a save) shows at once. A pass under 150 ms (a normal board): no wait.
+  // Nor while a board of up to 300 cards opens: on a slow computer its cards were filled in seconds later
+  let boardTook = 0, boardDone = 0, boardNow = true, boardFirst = 0, boardCount = 0;
+  const boardOpening = () => boardCount <= 300 && Date.now() - boardFirst < 15000;
+  const boardWait = () => (boardNow || boardTook < 150 || boardOpening() ? 0 : Math.max(0, boardDone + Math.min(4 * boardTook, 3000) - Date.now()));
   let boardDirty = true, boardSettle = false, boardAt = 0, boardSig = "", boardWatch = null, boardKick = 0;
   // our own parts and an open popup don't change the cards; a tooltip of ours on the page neither
   const fromBoard = (m) => {
     const n = m.target.nodeType === 1 ? m.target : m.target.parentElement;
-    if (!n || n.closest(".spm-ui, .modal")) return false;
+    if (!n || n.closest(".spm-ui, .modal, #sn-spm-controls")) return false;
     return n !== document.body || [...m.addedNodes, ...m.removedNodes].some((x) => x.nodeType === 1 && !x.classList.contains("spm-ui"));
   };
   // soon, so an answer shows at once and what depends on it is asked for right away. canWait: an answer to a read

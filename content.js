@@ -1676,6 +1676,10 @@
     return false;
   };
 
+  // Some pages (the Agile board's) put their own animate and scrollTo on every element: these are the browser's
+  const animate = (n, frames, options) => Element.prototype.animate.call(n, frames, options);
+  const scrollBox = (n, to) => Element.prototype.scrollTo.call(n, to);
+
   // Table API call using the session token ServiceNow exposes as g_ck
   // A read that keeps failing isn't sent again right away: after the second failure the same address
   // waits 5 seconds, then twice as long each time, up to 5 minutes. Without this, a table that is
@@ -4442,7 +4446,7 @@
     if (matchMedia("(prefers-reduced-motion: reduce)").matches || !groups[0].animate) return;
     groups.forEach((g) => g.getAnimations().forEach((a) => a.cancel()));
     const now = groups.map((g) => g.getBoundingClientRect().top);
-    groups.forEach((g, i) => { if (Math.abs(was[i] - now[i]) > 1) g.animate([{ transform: `translateY(${was[i] - now[i]}px)` }, { transform: "none" }], { duration: 160, easing: "ease-out" }); });
+    groups.forEach((g, i) => { if (Math.abs(was[i] - now[i]) > 1) animate(g, [{ transform: `translateY(${was[i] - now[i]}px)` }, { transform: "none" }], { duration: 160, easing: "ease-out" }); });
   };
   const uvDrag = (e, g) => {
     const aside = g.closest(".sn-aside-wrapper");
@@ -4824,7 +4828,7 @@
     hideNoteTip();
     const box = modal.querySelector(".sn-aside-wrapper"), g = !add && modal.querySelector(".spm-uv-panels [data-grp='checklist']");
     if (!g || !box) { wantChecklist = { num, at: Date.now(), add: !!add }; cardView(); return; }
-    box.scrollTo({ top: box.scrollTop + g.getBoundingClientRect().top - box.getBoundingClientRect().top - 12, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    scrollBox(box, { top: box.scrollTop + g.getBoundingClientRect().top - box.getBoundingClientRect().top - 12, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     g.focus({ preventScroll: true });
     g.classList.add("spm-uv-here");
     setTimeout(() => g.classList.remove("spm-uv-here"), 1600);
@@ -7595,7 +7599,7 @@
     if (matchMedia("(prefers-reduced-motion: reduce)").matches || !card.animate) return null;
     const a = card.getBoundingClientRect(), b = to.getBoundingClientRect(), from = getComputedStyle(card).transform;
     card.classList.remove("spm-lift"); card.classList.add("spm-fly");
-    const move = card.animate([{ transform: from }, { transform: `translate(${b.left - slot.getBoundingClientRect().left}px,${b.top - a.top}px)` }], { duration: a.width ? 320 : 0, easing: "cubic-bezier(.3,.7,.2,1)", fill: "forwards" });
+    const move = animate(card, [{ transform: from }, { transform: `translate(${b.left - slot.getBoundingClientRect().left}px,${b.top - a.top}px)` }], { duration: a.width ? 320 : 0, easing: "cubic-bezier(.3,.7,.2,1)", fill: "forwards" });
     return new Promise((/** @type {(done?: any) => void} */ done) => {
       const end = () => { clearTimeout(timer); document.removeEventListener("keydown", end, true); document.removeEventListener("pointerdown", end, true); move.finish(); done(); };
       const timer = setTimeout(end, 450);
@@ -7617,7 +7621,7 @@
       const x = Math.cos(angle) * far * 1.25, y = Math.sin(angle) * far - 25, turn = `rotate(${angle}rad)`;   // wider than tall, and a little upwards
       const spark = mk(document, "span", "", `position:absolute;left:-3px;top:-3px;width:${long ? 12 : 6}px;height:${long ? 3 : 6}px;border-radius:3px;background:${colors[i % colors.length]};opacity:0`);
       layer.append(spark);
-      spark.animate([
+      animate(spark, [
         { transform: `translate(0,0) ${turn} scale(.4)`, opacity: 1, easing: "cubic-bezier(.1,.7,.3,1)" },
         { transform: `translate(${x}px,${y}px) ${turn} scale(1)`, opacity: 1, offset: 0.55, easing: "ease-in" },
         { transform: `translate(${x * 1.08}px,${y + 38}px) ${turn} scale(.2)`, opacity: 0 }
@@ -8160,7 +8164,7 @@
   const planRailTo = (num, smooth) => {
     const { list } = plan.rail, el = planCardAt(num);
     if (!el || el.hidden) return;
-    list.scrollTo({ top: el.offsetTop - (list.clientHeight - el.offsetHeight) / 2, behavior: smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto" });
+    scrollBox(list, { top: el.offsetTop - (list.clientHeight - el.offsetHeight) / 2, behavior: smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto" });
   };
   // The story in the window is out of the list's sight (or filtered out): a button leads back to it
   const planRailLost = () => {
@@ -8278,12 +8282,12 @@
     const moved = plan.shown !== num, was = plan.queue.indexOf(plan.shown);
     planRail(moved);
     if (moved && was >= 0 && num && body.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      body.animate([{ opacity: 0, transform: `translateY(${plan.at > was ? 14 : -14}px)` }, { opacity: 1, transform: "none" }], { duration: 180, easing: "ease-out" });
+      animate(body, [{ opacity: 0, transform: `translateY(${plan.at > was ? 14 : -14}px)` }, { opacity: 1, transform: "none" }], { duration: 180, easing: "ease-out" });
     }
     plan.shown = num;
     const now = width();   // each draw makes a new bar: it grows from where the last one stood
     if (before && now && Math.abs(now - before) > 0.5 && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      root.querySelector(".spm-pl-fill").animate([{ width: `${before}px` }, { width: `${now}px` }], { duration: 500, easing: "ease-out" });
+      animate(root.querySelector(".spm-pl-fill"), [{ width: `${before}px` }, { width: `${now}px` }], { duration: 500, easing: "ease-out" });
     }
     body.scrollTop = focus ? 0 : scroll;
     if (plan.railKeys && plan.rail.list.contains(document.activeElement)) return;   // the arrow keys go on in the rail

@@ -60,6 +60,25 @@ module.exports = async (check) => {
     check("ServiceNow's list is hidden in that sprint only", !(await seen(".sn-ag-table")) && await seen(".sn-ag-table", 3));
     check("only the open sprint is read", reads.length === 1 && reads[0] === A, reads);
 
+    const bar = (sel) => p.evaluate((q) => [...document.querySelector(q).querySelectorAll(".spm-by-piece")].map((n) => `${n.dataset.state} ${n.textContent}`).join(), sel);
+    check("a person's bar is split by state, finished first, with a line at the capacity once it's passed", (await bar(".spm-by-who")) === "Complete 36.5,Work in progress 50" &&
+      await p.evaluate(() => { const [a, b] = document.querySelectorAll(".spm-by-who"), box = a.querySelector(".spm-by-bar").getBoundingClientRect(), line = a.querySelector(".spm-by-cap").getBoundingClientRect();
+        return Math.abs((line.left + 1 - box.left) / box.width - 80 / 86.5) < .01 && !b.querySelector(".spm-by-cap"); }), await bar(".spm-by-who"));
+    check("the whole sprint adds everyone up, against their capacity together", (await bar(".spm-by-total")) === "Complete 36.5,Work in progress 50,Ready 20,Draft 3" && (await p.textContent(".spm-by-total .spm-by-sum")) === "109.5 / 240", await bar(".spm-by-total"));
+    check("...and names each state with its points", (await p.evaluate(() => [...document.querySelectorAll(".spm-by-key button")].map((b) => b.textContent).join())) === "Complete36.5,Work in progress50,Ready20,Draft3");
+    await p.hover(".spm-by-who .spm-by-piece");
+    check("pointing at a piece tells its state, points and stories", await p.evaluate(() => /Complete36.5 points of 86.5, 1 story/.test(document.body.textContent)));
+    await p.click(".spm-by-who .spm-by-piece");
+    check("clicking a piece shows that person's stories in that state only", (await nums()) === "11", await nums());
+    await p.click(".spm-by-who .spm-by-piece");
+    check("...and again, all of them", (await nums()) === "10,11", await nums());
+    await p.click(".spm-by-who .spm-by-name");
+    await p.focus(".spm-by-key [data-state=Draft]"); await p.keyboard.press("Enter");
+    check("a state's name shows its stories for everyone, by keyboard too, and the totals stay", (await nums()) === "13,14" && (await people())[0].startsWith("Alex Rivera|2 stories|86.5") && await p.evaluate(() => document.activeElement.getAttribute("aria-pressed") === "true"), await nums());
+    await p.click(".spm-by-clear");
+    check("Show every state brings the rest back", (await nums()) === "12,13,14", await nums());
+    for (const who of ["Jordan Lee", "Unassigned"]) await p.click(`.spm-by-group[data-name="${who}"] .spm-by-name`);
+
     await p.focus(".spm-by-who"); await p.keyboard.press("Enter");
     check("a person opens to their stories, and keeps the focus", (await nums()) === "10,11" && await p.evaluate(() => document.activeElement.getAttribute("aria-expanded") === "true"), await nums());
     await p.click(".spm-by-story a");
@@ -67,7 +86,7 @@ module.exports = async (check) => {
 
     await p.click(".spm-by-all");
     check("Open all shows everyone's stories, one without points says so", (await nums()) === "10,11,12,13,16,14" && (await p.textContent(".spm-by-none")) === "no points", await nums());
-    await p.click(".spm-by-who");
+    await p.click(".spm-by-who .spm-by-name");
     check("one person can still be closed", (await nums()) === "12,13,16,14", await nums());
     await p.click(".spm-by-all");
     check("Close all: no stories, the column headings stay", (await nums()) === "" && await seen(".spm-by-head"));
@@ -136,7 +155,7 @@ module.exports = async (check) => {
 
 // Dragging a story saves its person, its sprint or both; Undo puts it back
 async function dragging(check) {
-  const h = await start({ settings: { spBy: "person" } });
+  const h = await start({ settings: { spBy: "person" }, viewport: { width: 1600, height: 1200 } });
   try {
     const p = h.page, stories = seed(), saves = [];
     let refuse = false, slow = 0, keepWho = false, lose = false, clearWho = false, hideWho = false;
@@ -418,7 +437,7 @@ async function pages(check) {
       window.angular = { element: (e) => ({ isolateScope: () => (e.contains(body) ? s : undefined), scope: () => ({}) }) };
       body.innerHTML = ids.map((id) => `<tr id="sn_ag_id_${id}"><td>${id}</td></tr>`).join("");
     }, [all.filter((s) => !search || s.title === "Report").slice(from, from + 100).map((s) => s.id), `^ORDERBYglobal_rank^sprint=${A}${search ? "^short_descriptionLIKEReport" : ""}`, search ? 150 : 260]);
-    const totals = () => p.evaluate(() => [...document.querySelectorAll(".spm-by-sum b")].map((n) => n.textContent).join());
+    const totals = () => p.evaluate(() => [...document.querySelectorAll(".spm-by-who .spm-by-sum b")].map((n) => n.textContent).join());
     const is = async (want, what) => { await h.until(async () => (await totals()) === want, 4000, what).catch(() => {}); return (await totals()) === want; };
     await list(false, 0);
     await p.waitForSelector(".spm-by-switch"); await p.click(".panel >> nth=0 >> .toggle-icon"); await p.waitForSelector(".spm-by-who");

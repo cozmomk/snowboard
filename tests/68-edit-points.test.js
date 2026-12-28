@@ -59,7 +59,7 @@ module.exports = async (check) => {
     const pts = (n) => p.locator(".spm-by-story", { hasText: `STRY00900${n}` }).locator(".spm-by-num"), box = p.locator(".spm-by-edit");
     const toast = () => p.evaluate(() => [...document.querySelectorAll(".spm-by-toast span")].map((x) => x.textContent).join("; "));
     const said = (re) => h.until(async () => re.test(await toast()), 5000, `${re}`).catch(async (e) => { throw new Error(`${e.message}: ${await toast()}`); });
-    const sums = () => p.evaluate(() => [...document.querySelectorAll(".spm-by-sum b")].map((b) => b.textContent).join());
+    const sums = () => p.evaluate(() => [...document.querySelectorAll(".spm-by-who .spm-by-sum b")].map((b) => b.textContent).join());
 
     await pts(10).dblclick();
     check("a double-click opens a box with the points in it", (await box.inputValue()) === "5" && await box.evaluate((i) => document.activeElement === i));

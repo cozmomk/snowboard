@@ -42,7 +42,7 @@ This review assumes SNOWboard goes to **named people who know Agile boards and S
 | --- | --- |
 | Confusion about a screen that looks different | What it saves to real stories |
 | Service desk calls: the first check is ⚙ > **Script on**, off | How updates reach people's browsers |
-| Training: they know what a rollover or a work note is | What it can read with that person's access |
+| Training: they know what a sprint or a work note is | What it can read with that person's access |
 
 Power users often have **more access** than others, so a bad update or a bug could reach further. That's why the update fix comes first. If the script is later offered more widely, the support side needs a fresh look.
 
@@ -55,9 +55,9 @@ Power users often have **more access** than others, so a bad update or a bug cou
 | **Where does it send data?** | Only to the ServiceNow site the page is on. Every request uses a relative address |
 | **Whose access does it use?** | The signed-in user's. It uses the page's own session token and never stores it |
 | **What can it change?** | Story fields, work notes and checklist items, when the user edits them. It can also make a copy of a story, with ServiceNow's own **Copy Story**. Labels, attachments and new enhancements go through ServiceNow's own controls |
-| **What does it save on its own?** | Nothing. On the story form it fills in fields, but they stay unsaved until the user clicks **Save** or **Update** |
+| **What does it save on its own?** | Nothing. A new enhancement it fills in on the story form stays unsaved until the user clicks **Save** or **Update** |
 | **What's the most sensitive thing it reads?** | Work-note text for stories on the board, and when each story changed state (`sys_audit`, or the record history if that's refused) |
-| **What does it keep?** | Settings and recent steps, in the browser. During a rollover that includes two story titles, for up to 30 minutes. One on/off cookie |
+| **What does it keep?** | Settings and recent steps, in the browser. No story text. One on/off cookie |
 | **Does it run code from the page?** | No. It uses no `eval`, and never inserts text as HTML |
 | **How much load does it add?** | One batched read of the board's stories about every 20 seconds, plus smaller reads for the parts that are switched on. None while **Script on** is off |
 | **Where does it run?** | On any `service-now.com` or `servicenowservices.com` site. It acts only where it finds a board or a story |
@@ -142,7 +142,7 @@ While the script was being built, screenshots of a test board and copies of its 
 ServiceNow records who changed what and when, as usual. It doesn't say whether they used the script.
 
 - **For a small group,** a list of who has it and which version is enough.
-- **If you need it in the record,** move the rollover to a [ServiceNow button](#if-the-pilot-goes-well).
+- **If you need it in the record,** move the end-of-sprint step to a [ServiceNow button](#if-the-pilot-goes-well).
 
 ---
 
@@ -152,12 +152,12 @@ These came up in earlier versions and are fixed in 3.85.0.
 
 | Problem | What stops it now |
 | --- | --- |
-| An early version copied the same story in a loop, in production | It never copies without a click, asks before copying a story again within 12 hours, and switches off old versions. An automated test covers it |
+| An early version copied the same story in a loop, in production | It copies only when you submit a planned story, warns about a story split in the last 12 hours, and switches off old versions. An automated test covers it |
 | "Saved" could show when ServiceNow hadn't saved | A save counts only when ServiceNow's answer, or a second read, shows the new value |
 | A teammate's newer change could be overwritten | The story is read again just before saving. If it changed, you see the newer value before anything is replaced |
 | A retry after a dropped connection could save twice | It looks for the copy, note or checklist item before trying again |
 | Text from the page could have been run as code | It accepts one exact, known value and calls that function by name |
-| Story text was kept in the script's step history and a cookie | Only story numbers and actions are kept there, apart from the two titles during a rollover |
+| Story text was kept in the script's step history and a cookie | Only story numbers and actions are kept there |
 | Tests weren't available to reviewers | They're in `tests/`, and anyone can run them |
 
 ---
@@ -170,8 +170,7 @@ These came up in earlier versions and are fixed in 3.85.0.
 2. **Have a second person read** the parts that save (risk 2).
 3. **Try it on the test instance,** with someone who has ordinary access as well as a power user (risk 4):
    - Edit points, a work note and a field, then check the story's history
-   - Copy one story with **⇥**, then delete that copy
-   - Plan one story with each answer: delivered part, no progress, finished and cancelled
+   - Plan one story with **⇥**, with each answer: delivered part, no progress, finished and cancelled
    - Save a value the form would refuse, to see whether the server stops it (risk 3)
    - Turn **Script on** off, and check that the board is plain ServiceNow again
 
@@ -183,7 +182,7 @@ These came up in earlier versions and are fixed in 3.85.0.
 
 ### If the pilot goes well
 
-The rollover (copy, close the copy, move the original) could become a **button in ServiceNow itself**, with your normal change control and audit trail. The pilot would show whether it's worth building. The board extras are harder to build natively, so keeping them in the script may still make sense.
+The end-of-sprint step (copy, close the copy, move the original) could become a **button in ServiceNow itself**, with your normal change control and audit trail. The pilot would show whether it's worth building. The board extras are harder to build natively, so keeping them in the script may still make sense.
 
 ---
 
@@ -200,7 +199,6 @@ The rollover (copy, close the copy, move the original) could become a **button i
 | `addCheckItem` | One new checklist item | Typing it and pressing Enter |
 | `planMakeCopy` | ServiceNow's own Copy Story action | **Submit** in the planning window |
 | `planSubmit` | The order of saves for one planned story, through the two functions it calls | **Submit** |
-| `startRollover`, then `processForm` | Opens the story and clicks ServiceNow's Copy Story | **⇥** on a card |
 
 `recentPicks` also sends a `POST`, but only to read the user's recent choices for a field.
 
@@ -209,7 +207,9 @@ The rollover (copy, close the copy, move the original) could become a **button i
 - **`openRecordLink`** opens a story through the board's own click handler. It's the closest the script comes to running something from the page.
 - **`htmlToText` and `entryText`** read formatted notes. They parse HTML in a separate document and use only the text.
 - **`suppressOldVersions`** switches off old copies that could loop.
-- **The `CFG` block** at the top holds the defaults. `autoClickCopy` must stay `false`.
+- **The `CFG` block** at the top holds the defaults.
+
+**Changed since:** 3.101.0 removed the side-by-side copy on the story form, which clicked ServiceNow's Copy Story for the user. **⇥** now opens the planning window, so `planMakeCopy` is the only way the script copies a story.
 
 **What was checked for this version**
 

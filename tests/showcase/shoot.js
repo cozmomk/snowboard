@@ -157,30 +157,6 @@ const pictures = {
       await (await h.board().$(".vtb-card-details-modal .modal-content")).screenshot({ path: file });
     } finally { await h.close(); }
   },
-  async rollover(on, file) {
-    const h = await open(on, { width: 1312, height: on ? 1020 : 940 });
-    try {
-      if (on) {
-        await h.board().addStyleTag({ content: "#classic_iframe { height:810px !important; }" });   // a taller screen: the whole form in view
-        await h.turnOn();
-        await h.clickRollover("STRY0002038");
-        await h.until(() => h.log.copies.length === 1 && h.ref(), 12000, "side by side");
-        await h.until(() => h.ref().evaluate(() => g_form.getValue("sprint") === "S2"), 8000, "next sprint");
-        await h.until(() => h.main().evaluate(() => !!document.getElementById("rm_story.work_notes")), 5000, "notes");
-        await h.main().fill("[id='rm_story.story_points']", "5");
-        await h.main().fill("[id='rm_story.work_notes']", "Map and desk picker done. Double bookings move to the next sprint.");
-        await h.wait(1500);
-      } else {
-        await h.board().click(`${CARD} a.open-record-button`);
-        await h.until(() => h.main(), 5000, "form");
-        await h.wait(1200);
-      }
-      await h.page.addStyleTag({ content: FONTS });   // the status box is in the top page
-      await h.page.evaluate(() => document.fonts.ready);
-      await h.wait(500);
-      await h.page.screenshot({ path: file, clip: { x: 0, y: 78, width: 1312, height: on ? 942 : 610 } });
-    } finally { await h.close(); }
-  },
   // the other card style: only an "after"
   async circles(on, file) {
     if (!on) return false;

@@ -168,23 +168,24 @@ Goes through your own unfinished stories, one at a time, in the sprints that hav
 - **If someone else changed the story,** nothing is saved and the latest values load
 - **If a save stops halfway,** it says what was saved. Submitting again carries on without making a second copy
 
-### ⇥ Copy one story
+### ⇥ Plan one story
 
-The button is at the top right of each open card. It makes the copy and opens both stories side by side. The steps are in the [README](../README.md#do-one-story).
+The button is at the top right of each open card that's in a sprint. It opens the planning window at that story, with the other stories in its sprint in the list beside it.
 
-- **Copy, left:** State is set to Complete for you. Points and Work notes are yellow, for you to fill in
-- **Original, right:** Sprint is set to the next one, and the points follow the copy's. An empty Theme, Product, Enhancement or Project is filled from the copy; a filled one is never replaced
+- **Someone else's story** can be planned this way too. It joins the list for that visit, and its points aren't counted with yours
+
+### The story form
+
+While Sprint planning is on, a story's form gets a few helpers:
+
 - **Short form:** only the main fields show. **Show all fields** brings back the rest
 - **Missing fields** are outlined red. **✕ not needed** clears one for that story
 - **Bar along the bottom:** the last step done and what to do next
-- **If you update the copy first,** the original reopens for its sprint change
-- **If you delete the copy,** the original stays open on its own
-
-You can also start from an open story, with the yellow **Copy Story** button in its top bar.
+- **Copy Story** is ServiceNow's own, and works as it always does
 
 ## Form edits and rules
 
-- **On story forms, you save.** The script fills in fields, and nothing is stored until you click ServiceNow's **Save** or **Update**
+- **On story forms, you save.** Nothing is stored until you click ServiceNow's **Save** or **Update**
 - **On cards, in the story view and in the planning window,** your edit is saved when you confirm it
 - **Edits outside the form skip its browser-side rules** (UI policies and client scripts). The server's rules and your permissions still apply
 

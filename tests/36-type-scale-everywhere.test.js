@@ -24,7 +24,7 @@ module.exports = async (check) => {
       check(`${cardStyle}: card and total text only at 11, 13, 14 or 20px`, bad.length === 0, bad);
       if (cardStyle !== "metric") continue;
       await h.page.click("#sn-spm-gear");
-      for (const tab of ["cards", "totals", "view", "rollover"]) {
+      for (const tab of ["cards", "totals", "view", "form"]) {
         await h.page.click(`#sn-spm-settings [data-tab="${tab}"].spm-tab`);
         const s = await h.page.evaluate(offScale, "#sn-spm-settings");
         check(`settings, ${tab}: text on the scale`, s.length === 0, s);

@@ -1,5 +1,5 @@
 // ServiceNow's story window has round corners and a ✕ over the form's top right corner: the
-// COPY / ORIGINAL header ends before the ✕, and the form's frame follows the round corners.
+// script's header ends before the ✕, and the form's frame follows the round corners.
 const { start } = require("./lib/harness");
 
 module.exports = async (check) => {

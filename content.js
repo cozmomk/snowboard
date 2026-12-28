@@ -14,7 +14,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.105.0";
+  const VERSION = "3.106.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -429,6 +429,11 @@
         padding:8px 12px;border-radius:4px;background:${C.navy};color:#fff;font-size:14px;box-shadow:0 4px 14px rgba(3,45,66,.3)}
       #sn-spm-by-toasts .spm-bad{background:${C.red}}
       #sn-spm-by-toasts button{border:0;background:none;padding:4px;color:#fff;font:inherit;font-weight:600;cursor:pointer}#sn-spm-by-toasts button:hover{text-decoration:underline}
+      /* This page styles buttons more strongly than a class does */
+      #sn-spm-by-note{position:fixed;z-index:2147483500;width:min(360px,calc(100vw - 16px));box-sizing:border-box;padding:12px;border:1px solid ${C.border};border-radius:4px;background:#fff;color:${C.text};font-family:${FONT};box-shadow:0 4px 14px rgba(3,45,66,.3)}
+      #sn-spm-by-note .spm-sk-composer{margin:0;gap:8px}#sn-spm-by-note b{font-weight:600}#sn-spm-by-note textarea{min-height:76px;box-sizing:border-box}
+      #sn-spm-by-note .spm-sk-compbtn{min-width:0;min-height:0;height:28px;margin:0;padding:0 12px;border:1px solid color-mix(in srgb,currentColor 25%,transparent);border-radius:4px;background:none;color:inherit;font:inherit;font-size:13px}
+      #sn-spm-by-note .spm-sk-compsave{background:${C.original};border-color:${C.original};color:#fff}
       .spm-by-story a{color:${SP.link}}
       .spm-by-text,.spm-by-head > *{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .spm-by-pts,.spm-by-none{justify-self:start;min-width:26px;text-align:center;border-radius:10px;padding:0 8px;font-size:13px;font-weight:700;line-height:18px;background:${SP.link};color:#fff}
@@ -7873,7 +7878,8 @@
     state: { name: "state", label: "State", kind: "choice", say: (x) => x.d || "no state", now: "is now " },
     priority: { name: "priority", label: "Priority", kind: "choice", say: (x) => (x.v ? `priority ${x.d}` : "no priority"), now: "now has " },
     short_description: { name: "title", label: "Title", kind: "text", say: (x) => `“${x.v}”`, now: "is now called " },
-    assigned_to: { name: "assignee", label: "Assigned to", kind: "ref", say: (x) => (x.v ? `assigned to ${x.d}` : "unassigned"), now: "is now " }
+    assigned_to: { name: "assignee", label: "Assigned to", kind: "ref", say: (x) => (x.v ? `assigned to ${x.d}` : "unassigned"), now: "is now " },
+    [CFG.notesField]: { name: "work note", label: "Work notes", kind: "note", say: () => "", now: "" }   // adds one: byNote
   };
   const byField = (name) => { const key = String(name || "").replace(/^original_task\./, ""); return Object.hasOwn(BY_EDITS, key) ? key : ""; };
   // The box goes beside what the cell shows, which is hidden meanwhile: in ServiceNow's lists that is Angular's
@@ -7881,6 +7887,7 @@
     const field = BY_EDITS[key];
     if (bySaving.has(story.id) || cell.querySelector(".spm-by-edit")) return;
     hideNoteTip();
+    if (field.kind === "note") { byNote(cell, story); return; }
     if (field.kind === "choice" || field.kind === "ref") { byPick(cell, story, key, was); return; }
     const number = field.kind === "number", input = mk(document, "input"); input.className = "spm-by-edit";
     if (number) { input.type = "number"; input.step = "any"; input.min = "0"; }
@@ -7911,6 +7918,73 @@
     cell.append(input);
     input.focus(); input.select();
   };
+  // A new work note, in a box over the page: the lists are drawn again at any time, which would take the text along.
+  // A posted note can't be taken back, so only Post (or Ctrl/⌘+Enter) sends it, never a click elsewhere
+  const byNote = (cell, story) => {
+    const { id, num } = story, open = document.getElementById("sn-spm-by-note");
+    if (open) {
+      const ta = open.querySelector("textarea"), said = open.querySelector(".spm-sk-compmsg");
+      if (open.dataset.story === id || ta.value.trim()) { if (open.dataset.story !== id && !ta.readOnly) said.textContent = "Post or cancel this note first"; ta.focus(); return; }
+      open.remove();
+    }
+    const pop = mk(document, "div"), box = mk(document, "div"), head = mk(document, "b", `New work note on ${num}`);
+    pop.id = "sn-spm-by-note"; pop.className = "spm-ui"; pop.dataset.story = id; box.className = "spm-sk-composer";
+    pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", head.textContent);
+    const ta = mk(document, "textarea"), bar = mk(document, "div"), said = mk(document, "span"), cancel = mk(document, "button", "Cancel"), post = mk(document, "button", "Post");
+    ta.rows = 4; ta.placeholder = "Add a work note…"; ta.setAttribute("aria-label", `Work note for ${num}`);
+    bar.className = "spm-sk-compbar"; said.className = "spm-sk-compmsg"; said.setAttribute("role", "status");
+    cancel.type = post.type = "button"; cancel.className = "spm-sk-compbtn"; post.className = "spm-sk-compbtn spm-sk-compsave";
+    bar.append(said, cancel, post); box.append(head, ta, bar); pop.append(box);
+    // Beside its cell, also once the page is scrolled or the row drawn again
+    const place = () => {
+      const at = cell.isConnected && cell.getBoundingClientRect();
+      if (!at || !at.width) return;
+      const w = pop.offsetWidth, h = pop.offsetHeight, under = at.bottom + 4;
+      pop.style.left = `${Math.max(8, Math.min(at.left, document.documentElement.clientWidth - w - 8))}px`;
+      pop.style.top = `${Math.max(8, Math.min(under + h > innerHeight - 8 ? at.top - h - 4 : under, innerHeight - h - 8))}px`;
+    };
+    const outside = (e) => { if (!pop.isConnected) close(); else if (!pop.contains(e.target) && !ta.value.trim()) close(); };
+    const close = () => {
+      pop.remove();
+      document.removeEventListener("pointerdown", outside, true); document.removeEventListener("scroll", place, true); window.removeEventListener("resize", place);
+    };
+    let tried = 0;   // when a save's answer never came
+    const send = async () => {
+      const text = ta.value.trim(), at = Date.now();
+      if (post.disabled) return;
+      if (!text) { ta.focus(); return; }
+      post.disabled = cancel.disabled = ta.readOnly = true;
+      said.classList.remove("spm-sk-comperr"); said.textContent = "Posting…";
+      try {
+        if (!tried || !(await noteLanded(id, text, tried))) await apiPatch(id, { [CFG.notesField]: text });
+      } catch (err) {
+        if (dropped(err)) tried = tried || at;
+        post.disabled = cancel.disabled = ta.readOnly = false;
+        said.classList.add("spm-sk-comperr"); said.textContent = `Not posted: ${err.why ? `${err.why} (${err.message})` : err.message}. Your text is still here; try again.`;
+        place(); ta.focus();
+        return;
+      }
+      const ni = noteInfo[id] || { count: 0 };
+      noteInfo[id] = { count: ni.count + 1, last: Date.now() };
+      noteTexts[id] = { text, by: "You", at: 0 };
+      logEvent(`${num} work note added from its row (${text.length} characters)`);
+      close();
+      byLast = num; byToast(`Work note added to ${num}`, { num });
+      byReload(id);
+      byPerson();
+    };
+    stopCardEvents(pop);
+    for (const ev of ["keyup", "keypress"]) pop.addEventListener(ev, (e) => e.stopPropagation());
+    pop.addEventListener("keydown", (e) => {
+      e.stopPropagation();   // not the page's shortcuts
+      if (e.key === "Escape" && !ta.readOnly) { e.preventDefault(); close(); }
+      else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); }
+    });
+    cancel.addEventListener("click", close); post.addEventListener("click", send);
+    document.addEventListener("pointerdown", outside, true); document.addEventListener("scroll", place, true); window.addEventListener("resize", place);
+    document.body.append(pop);
+    place(); ta.focus();
+  };
   // A choice or a person: the story view's own editors
   const byPick = async (cell, story, key, was) => {
     const { label, kind } = BY_EDITS[key], host = mk(document, "span"); host.className = "spm-by-edit spm-by-pick";
@@ -7940,16 +8014,26 @@
     host.addEventListener("keyup", (e) => { if (e.key === "Escape") pick?.blur(); }, true);   // the first Esc goes to the browser's own list of choices
     if (pick) try { pick.showPicker(); } catch {}   // the double-click opened it, so the choices show at once
   };
+  const byRowTable = (id) => document.getElementById(`sn_ag_id_${id}`)?.closest(".sn-ag-table");
+  // After a save: everything is read again, ServiceNow's own list and total once nothing is being typed in it
+  const byReload = (id) => {
+    for (const r of Object.values(byReads)) r.sig = null;
+    const list = () => {
+      const table = byRowTable(id);
+      if (!table) return;
+      if (table.querySelector(".spm-by-edit")) setTimeout(list, 500); else agSaved([bySprintOf(table.closest(".panel"))?.id || ""]);
+    };
+    list();
+  };
   const bySaveField = async (story, F, was, to, undoing) => {
     const { id, num } = story, { name, kind, say, now } = BY_EDITS[F], number = kind === "number";
     if (bySaving.has(id)) return;
     const same = (a, b) => sameValue(a.v, b.v, number), is = (k) => k === F || k.endsWith(`.${F}`);
-    const rowTable = () => document.getElementById(`sn_ag_id_${id}`)?.closest(".sn-ag-table");
     const put = (x) => {
       const own = { [CFG.pointsField]: { points: x.v }, state: { state: x.d }, short_description: { title: x.v }, assigned_to: { who: x.v, name: x.d } }[F];
       for (const read of Object.values(byReads)) if (read.rows) read.rows = read.rows.map((r) => (r.id !== id ? r : { ...r, ...own, cells: Object.fromEntries(Object.entries(r.cells).map(([k, c]) => [k, is(k) ? x : c])) }));
       byMoves++;
-      const table = rowTable(), ng = table && !table.closest(".spm-by-on") && lsScope(table), item = ng && ng.items?.find((i) => uvVal(i.sys_id) === id);
+      const table = byRowTable(id), ng = table && !table.closest(".spm-by-on") && lsScope(table), item = ng && ng.items?.find((i) => uvVal(i.sys_id) === id);
       if (item) ng.$evalAsync(() => { for (const k of Object.keys(item)) if (is(k)) item[k] = { value: x.v, display_value: x.d }; });
     };
     const read = async () => {
@@ -7975,18 +8059,12 @@
     else if (sent && !at) byToast(`The ${name} of ${num} may have been saved, it couldn't be checked: ${failed.message}. Reload the page to see`, { bad: true, num });
     else byToast(`The ${name} of ${num} ${number ? "weren't" : "wasn't"} saved: ${failed.why ? `${failed.why} (${failed.message})` : failed.message}`, { bad: true, num });
     bySaving.delete(id);
-    for (const r of Object.values(byReads)) r.sig = null;
-    const reload = () => {   // ServiceNow's own list and total, once nothing is being typed in it
-      const table = rowTable();
-      if (!table) return;
-      if (table.querySelector(".spm-by-edit")) setTimeout(reload, 500); else agSaved([bySprintOf(table.closest(".panel"))?.id || ""]);
-    };
-    reload();
+    byReload(id);
     byPerson();
   };
   // The cell of ServiceNow's own list at an event, when it can be edited: { td, key, name, item }
   const lsCell = (td) => {
-    const table = td.closest(".sn-ag-table"), name = table.querySelectorAll("th")[td.cellIndex]?.dataset.spmCol, key = byField(name);
+    const table = td.closest(".sn-ag-table"), head = table.querySelectorAll("th")[td.cellIndex]?.dataset, name = head && (head.spmCol || head.spmTyped), key = byField(name);
     const id = td.parentElement.id.slice(9), item = key && lsScope(table)?.items?.find((x) => uvVal(x.sys_id) === id);
     return item && name in item ? { id, key, item, x: item[name] } : null;
   };
@@ -8124,7 +8202,7 @@
       if (th.dataset.spmCol === undefined) {
         let col = "";
         try { col = W.angular.element(th).scope().column?.name || ""; } catch {}
-        if (!col || BY_TYPED.test(col)) { th.dataset.spmCol = ""; continue; }
+        if (!col || BY_TYPED.test(col)) { th.dataset.spmCol = ""; th.dataset.spmTyped = col; continue; }   // not sorted
         th.dataset.spmCol = col; th.tabIndex = 0;
       }
       if (!th.dataset.spmCol) continue;
@@ -8190,7 +8268,7 @@
     document.querySelectorAll(".sn-ag-table .spm-by-can").forEach((n) => n.classList.remove("spm-by-can"));
     document.querySelectorAll(".sn-ag-table .spm-by-go").forEach((n) => n.remove());
     for (const table of document.querySelectorAll(".sn-ag-table")) if (lsSorts.has(lsId(table))) lsClear(table);
-    document.querySelectorAll("th[data-spm-col]").forEach((th) => { delete th.dataset.spmCol; th.removeAttribute("aria-sort"); th.removeAttribute("tabindex"); });
+    document.querySelectorAll("th[data-spm-col]").forEach((th) => { delete th.dataset.spmCol; delete th.dataset.spmTyped; th.removeAttribute("aria-sort"); th.removeAttribute("tabindex"); });
   };
   const bySwitch = (root) => {
     const bar = root.querySelector(".filters-left");
@@ -8458,7 +8536,7 @@
     return { num, leaf, card };
   });
   const byToList = (panel) => { panel.classList.remove("spm-by-on"); panel.querySelector(".spm-by, .spm-ag-box")?.remove(); };
-  const byClear = () => { document.querySelectorAll(".spm-by-on").forEach(byToList); document.querySelectorAll(".spm-by-switch").forEach((n) => n.remove()); lsOff(); byToast(); };
+  const byClear = () => { document.querySelectorAll(".spm-by-on").forEach(byToList); document.querySelectorAll(".spm-by-switch").forEach((n) => n.remove()); lsOff(); byToast(); document.getElementById("sn-spm-by-note")?.remove(); };
   CLEANUPS.byPerson = byClear;
   let byWatching = false;
   function byPerson() {

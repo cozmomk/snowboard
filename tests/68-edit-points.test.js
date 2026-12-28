@@ -20,7 +20,7 @@ module.exports = async (check) => {
     const at = (n) => stories.find((s) => s.num.endsWith(n));
     let mode = "";
     const f = (value, display_value = value) => ({ value, display_value });
-    const rec = (s) => ({ sys_id: f(s.id), number: f(s.num), short_description: f(s.title), state: f(s.state, STATES[s.state]), priority: f(s.priority, PRIOS[s.priority]), assigned_to: f(IDS[s.who], s.who), story_points: f(s.points), order: f("7"), sprint: f(s.sprint), assignment_group: f("g".repeat(8), "Team") });
+    const rec = (s) => ({ sys_id: f(s.id), number: f(s.num), short_description: f(s.title), state: f(s.state, STATES[s.state]), priority: f(s.priority, PRIOS[s.priority]), assigned_to: f(IDS[s.who], s.who), story_points: f(s.points), order: f("7"), work_notes: f("", s.notes || ""), sprint: f(s.sprint), assignment_group: f("g".repeat(8), "Team") });
     const send = (r, result, status = 200) => r.fulfill({ status, contentType: "application/json", body: JSON.stringify({ result }) });
     await p.context().route(/agile_board\.do/, (r) => r.fulfill({ contentType: "text/html", body: HTML }));
     await p.context().route(/\/api\/now\/table\/rm_story\?.*sprint%3D/, (r) => send(r, stories.filter((s) => s.sprint === A).map(rec)));
@@ -30,7 +30,7 @@ module.exports = async (check) => {
         saves.push([s.num.slice(-2), r.request().postDataJSON()]);
         if (mode === "refuse") return send(r, null, 403);
         if (mode === "policy") return r.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: { message: "Operation Failed", detail: "Acceptance criteria is mandatory" }, status: "failure" }) });
-        for (const [k, v] of Object.entries(r.request().postDataJSON())) s[{ story_points: "points", short_description: "title", assigned_to: "who" }[k] || k] = k === "assigned_to" ? Object.keys(IDS).find((n) => IDS[n] === v) : v;
+        for (const [k, v] of Object.entries(r.request().postDataJSON())) s[{ story_points: "points", short_description: "title", assigned_to: "who", work_notes: "notes" }[k] || k] = k === "assigned_to" ? Object.keys(IDS).find((n) => IDS[n] === v) : v;
         if (mode === "lose") return r.abort("connectionreset");
       }
       return send(r, r.request().method() === "PATCH" ? Object.fromEntries(Object.entries(rec(s)).map(([k, v]) => [k, v.value])) : rec(s));
@@ -40,14 +40,14 @@ module.exports = async (check) => {
     await p.exposeFunction("mockItems", (id) => stories.filter((s) => (s.sprint || "backlog") === id).map((s) => ({ ...rec(s), sys_id: s.id, assigned_to: { display_value: s.who, link: `https://x/api/now/table/sys_user/${IDS[s.who]}` } })));
     await p.goto(new URL("/$agile_board.do", p.url()).href);
     await p.evaluate(async () => {
-      const scopes = new Map(), cols = [{ name: "original_task", label: "Number", width: 3 }, { name: "story_points", label: "Points", width: 1 }, ...["short_description:Title", "state:State", "priority:Priority", "assigned_to:Assigned to", "order:Order"].map((x) => ({ name: x.split(":")[0], label: x.split(":")[1], width: 2 }))];
+      const scopes = new Map(), cols = [{ name: "original_task", label: "Number", width: 3 }, { name: "story_points", label: "Points", width: 1 }, ...["short_description:Title", "state:State", "priority:Priority", "assigned_to:Assigned to", "order:Order", "work_notes:Work notes"].map((x) => ({ name: x.split(":")[0], label: x.split(":")[1], width: 2 }))];
       window.heads = 0;
       for (const t of document.querySelectorAll(".sn-ag-table")) {
         const body = t.querySelector("tbody");
         t.querySelector("thead").innerHTML = `<tr><th></th>${cols.map((c) => `<th>${c.label}</th>`).join("")}</tr>`;
         [...t.querySelectorAll("th")].slice(1).forEach((th, i) => scopes.set(th, { column: cols[i] }));
         const s = { displayColumns: cols, items: [], query: "ORDERBYglobal_rank", pagination: { totalItems: 1 }, $evalAsync(fn) { fn(); s.draw(); },
-          draw() { body.innerHTML = s.items.map((x) => `<tr id="sn_ag_id_${x.sys_id}"><td></td><td><a href="/rm_story.do?sys_id=1">${x.number.value}</a></td><td><span class="badge">${x.story_points.value}</span></td>${["short_description", "state", "priority", "assigned_to", "order"].map((k) => `<td>${x[k].display_value}</td>`).join("")}</tr>`).join(""); },
+          draw() { body.innerHTML = s.items.map((x) => `<tr id="sn_ag_id_${x.sys_id}"><td></td><td><a href="/rm_story.do?sys_id=1">${x.number.value}</a></td><td><span class="badge">${x.story_points.value}</span></td>${["short_description", "state", "priority", "assigned_to", "order", "work_notes"].map((k) => `<td>${x[k].display_value}</td>`).join("")}</tr>`).join(""); },
           async getTableData() { s.items = await window.mockItems(body.id); s.draw(); } };
         scopes.set(t, s);
         await s.getTableData();
@@ -135,6 +135,33 @@ module.exports = async (check) => {
     check("and the person, whom that list knows by address", last() === '["20",{"assigned_to":"u1"}]' && (await cell(20, 6).textContent()) === "Alex Rivera", last());
     await cell(20, 7).dblclick();
     check("Order isn't edited: ServiceNow may replace it", !(await box.count()));
+
+    // Work notes: a new one is added, and only by Post
+    const note = p.locator("#sn-spm-by-note"), area = note.locator("textarea"), count = saves.length;
+    await cell(20, 8).dblclick();
+    check("double-clicking Work notes opens a box for a new note", (await area.inputValue()) === "" && await area.evaluate((i) => document.activeElement === i) && /STRY0090020/.test(await note.textContent()));
+    const where = await note.evaluate((x) => { const b = x.getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight; });
+    check("...on the page", where);
+    await p.mouse.click(5, 5);
+    check("a click elsewhere closes an empty one", !(await note.count()));
+    await cell(20, 8).dblclick(); await area.fill("Waiting for the vendor"); await p.mouse.click(5, 5); await h.wait(700);
+    check("one with text stays, and isn't posted", (await area.inputValue()) === "Waiting for the vendor" && saves.length === count);
+    await cell(10, 8).dispatchEvent("dblclick");
+    check("another story's waits for it", /Post or cancel this note first/.test(await note.textContent()) && /0090020/.test(await note.textContent()));
+    mode = "policy"; await note.locator("text=Post").last().click(); await h.until(async () => /Not posted: Acceptance/.test(await note.textContent()), 4000, "the refusal");
+    check("a refused note keeps its text, with the reason", (await area.inputValue()) === "Waiting for the vendor");
+    mode = "lose"; await area.press("Control+Enter"); await h.until(async () => /Not posted: (?!Acc)/.test(await note.textContent()), 4000, "the lost answer");
+    mode = ""; const sent = saves.length;
+    await p.context().route(/sys_journal_field/, (r) => send(r, [{ value: at(20).notes, sys_created_on: new Date().toISOString().slice(0, 19).replace("T", " "), sys_created_by: "me" }]));
+    await area.press("Control+Enter"); await said(/Work note added to STRY0090020/);
+    check("after a lost answer it isn't posted twice", saves.length === sent && last() === '["20",{"work_notes":"Waiting for the vendor"}]' && !(await note.count()), last());
+    check("no Undo, and the list shows it", !(await p.locator("#sn-spm-by-toast >> text=Undo").count()) && await h.until(async () => (await cell(20, 8).textContent()) === "Waiting for the vendor", 4000, "the note").then(() => true));
+    await p.click("[data-mode=person]"); await p.waitForSelector(".spm-by-story");
+    await of(10, 4).dblclick(); await area.fill("Second"); await note.locator(".spm-sk-compsave").click(); await said(/Work note added to STRY0090010/);
+    await h.until(async () => (await of(10, 4).textContent()) === "Second", 4000, "By person's note");
+    check("By person too", last() === '["10",{"work_notes":"Second"}]', last());
+    await of(10, 4).dblclick(); await area.fill("No"); await area.press("Escape");
+    check("Escape closes it without posting", !(await note.count()) && last() === '["10",{"work_notes":"Second"}]');
     check("no page errors", !h.log.errors.length, h.log.errors);
   } finally { await h.close(); }
 };

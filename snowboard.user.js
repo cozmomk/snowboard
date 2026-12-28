@@ -2,7 +2,7 @@
 // @name         ServiceNow Sprint Plan Mode
 // @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.95.0
+// @version      3.96.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -37,7 +37,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.95.0";
+  const VERSION = "3.96.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -69,6 +69,7 @@
     sprintTotalAnchor: "",
     sprintCapacityField: "",
     doneStates: /complete|closed|done/i,          // capacity rings: green ("done")
+    draftStates: /^\s*draft\s*$/i,                // planning queue: points not committed yet; anything else unfinished is committed
     toDoStates: /^\s*(draft|ready)\s*$/i,         // ...grey ("to do"); anything else open is blue ("doing")
     skipStates: /cancel/i,                        // ...not counted                      // rm_sprint field with the sprint's capacity in points; empty = find one (capacity, velocity…)                        // CSS selector of the board title for the sprint total; empty = find it
     planFireworks: 1 / 8,                         // planning queue: chance of a small firework from the button after a save (0 = never)
@@ -265,6 +266,7 @@
     ["assigned_to", "Assigned to", "each"], ["enhancement", "Enhancement", "both"], ["epic", "Epic", "both"], ["project", "Project", "both"],
     ["theme", "Theme", "both"], ["product", "Product", "both"], ["release", "Release", "both"], ["description", "Description", "both"], ["acceptance_criteria", "Acceptance criteria", "both"]];
   SETTINGS.push(...PLAN_FIELDS.map(([f, label, , on]) => ({ section: "plan", key: `plan_${f}`, label, def: !!on })),
+    { section: "plan", key: "planMine", label: "Only my own stories", hint: "Plan the sprint goes through the stories assigned to you, and its bars count only those. Off: everyone's stories on the board", def: true },
     { section: "plan", key: "planOneNote", label: "Same update on both stories", hint: "When a story is partly done, your update goes on both the completed copy and this story. Off: a box for each", def: true },
     { section: "plan", key: "planSubtract", label: "Take completed points off", hint: "When a story is partly done, the points remaining start at the story's points minus the points completed. Off: they repeat the points completed. Either way you can change them", def: true });
   const planKeysList = () => [...PLAN_FIELDS.map(([f]) => `plan_${f}`), "planOneNote", "planSubtract"];
@@ -1253,7 +1255,7 @@
     { id: "totals", title: "Totals", groups: [["On the board", ["totals", "sprintTotal", "capacityRings"]], ["On the Sprint Planning page", ["spPeople"]], ["Capacity", ["@capacity"]]] },
     { id: "view", title: "Card view", groups: [["", ["cvOn"]], ["When you open a card", ["cvFacts", "cvDetails", "@order", "cvSplit"]]] },
     { id: "rollover", title: "Rollover", groups: [["While rolling a story over", ["sideBySide", "condensed"]]] },
-    { id: "plan", title: "Plan", groups: [["Fields in the planning queue", PLAN_FIELDS.map(([f]) => `plan_${f}`)], ["Partly done", ["planOneNote", "planSubtract"]]] }
+    { id: "plan", title: "Plan", groups: [["Stories in the planning queue", ["planMine"]], ["Fields in the planning queue", PLAN_FIELDS.map(([f]) => `plan_${f}`)], ["Partly done", ["planOneNote", "planSubtract"]]] }
   ];
   // The options that do something on the cards as they are set now
   const inPanel = (k) => k === "sizeBar" ? shown("points") !== "off" : k === "wrapNote" ? shown("note") === "text" : k === "ageColors" ? shown("note") !== "off" || shown("step") !== "off" : true;
@@ -7205,7 +7207,8 @@
       .spm-pl-head{display:flex;align-items:center;gap:8px;padding:8px 12px 8px 16px;font-size:13px;border-bottom:1px solid ${C.line}}
       .spm-pl-head select{width:auto;max-width:260px;padding:3px 8px}
       .spm-pl-bar{flex:1;min-width:0;display:flex;align-items:center;gap:8px;margin:0 8px;color:${C.muted};white-space:nowrap}
-      .spm-pl-track{flex:1;min-width:24px;height:6px;border-radius:3px;background:#e1e6ea;overflow:hidden}.spm-pl-fill{height:100%;border-radius:3px;background:${C.copy}}
+      .spm-pl-track{flex:1;min-width:24px;height:6px;border-radius:3px;background:#cfd8de;overflow:hidden;display:flex}.spm-pl-fill{flex:none;height:100%;background:${C.copy}}.spm-pl-fill.spm-com{background:${C.original}}
+      .spm-pl-pt::before{content:"";display:inline-block;width:8px;height:8px;margin-right:4px;border-radius:2px;background:#cfd8de}.spm-pl-pt.spm-com::before{background:${C.original}}
       .spm-pl-head > .spm-pl-fieldsbtn{margin-left:auto}
       .spm-pl-body{padding:12px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
       .spm-pl-body > *{flex:0 0 auto}
@@ -7298,6 +7301,15 @@
     for (let k = 0; k < 40 && (uvChoices.state || {}).loading; k++) await new Promise((r) => setTimeout(r, 150));
     return rows.map((r) => ({ num: uvVal(r.number), info: storyInfo(r), copy: CFG.copyTitle.test(uvVal(r.short_description)), title: uvVal(r.short_description) }));
   };
+  // Whose stories: the signed-in user's, unless ⚙ > Plan says everyone's. plan.me is empty for everyone
+  const planMyId = async () => {
+    const id = String((W.NOW && W.NOW.user_id) || (W.g_user && W.g_user.userID) || "");
+    if (/^\w+$/.test(id)) return id;
+    const rows = await api(`/api/now/table/sys_user?sysparm_query=${encodeURIComponent("sys_id=javascript:gs.getUserID()")}&sysparm_fields=sys_id&sysparm_limit=2`).catch(() => null);
+    if (!rows || rows.length !== 1 || !/^\w+$/.test(rows[0].sys_id || "")) throw new Error("ServiceNow didn't say who is signed in, so your stories can't be told apart. To plan everyone's, turn off ⚙ > Plan > Only my own stories");
+    return rows[0].sys_id;
+  };
+  const planIsMine = (info) => !plan.me || info.assignee === plan.me;
   // Every sprint on the board that still has unfinished stories, in date order, and which one to
   // plan: the one ServiceNow calls Current, else by date. A sprint that started less than two days
   // ago gives way to the one before it, whose leftovers are what planning day is about.
@@ -7356,8 +7368,9 @@
     if (!d.pointsTouched) d.orig.story_points = d.mode !== "split" || (off && (!done || !was)) ? was : off ? String(Math.max(0, +(was - done).toFixed(2))) : done;
     return d;
   };
-  // Closed, or moved to another sprint, after the queue was made: said once before it can be submitted
-  const planGone = (rec) => (CFG.noRolloverStates.test(uvDisp(rec.state)) ? `is already ${uvDisp(rec.state)}` : uvVal(rec.sprint) !== plan.sprint ? `is ${uvVal(rec.sprint) ? `already in ${uvDisp(rec.sprint)}` : "no longer in a sprint"}` : "");
+  // Closed, moved to another sprint or given to someone else after the queue was made: said once before it can be submitted
+  const planGone = (rec) => (CFG.noRolloverStates.test(uvDisp(rec.state)) ? `is already ${uvDisp(rec.state)}` : uvVal(rec.sprint) !== plan.sprint ? `is ${uvVal(rec.sprint) ? `already in ${uvDisp(rec.sprint)}` : "no longer in a sprint"}`
+    : plan.me && "assigned_to" in rec && uvVal(rec.assigned_to) !== plan.me ? (uvVal(rec.assigned_to) ? `is now assigned to ${uvDisp(rec.assigned_to)}` : "is no longer assigned to you") : "");
   const planSayGone = (num) => {
     const rec = plan.recs[num], gone = num === planCurrent() && rec && !(plan.results[num] || {}).done && planGone(rec);
     if (gone) { plan.msg = `This story ${gone}: it was changed after this list was made. Use Skip to leave it as it is.`; plan.bad = true; }
@@ -7696,7 +7709,9 @@
     planDraw();
     fetchChoices("state");
     try {
-      const all = (await planFind()).filter((x, k, l) => l.findIndex((y) => y.num === x.num) === k), ended = (x) => CFG.noRolloverStates.test(x.info.stateLabel || "");
+      plan.me = settings().planMine ? await planMyId() : "";
+      if (!plan.open) return;
+      const all = (await planFind()).filter((x, k, l) => planIsMine(x.info) && l.findIndex((y) => y.num === x.num) === k), ended = (x) => CFG.noRolloverStates.test(x.info.stateLabel || "");
       const open = all.filter((x) => x.info.sprint && !ended(x) && !x.copy);
       plan.stories = open.map((x) => x.num);
       plan.titles = Object.fromEntries(all.map((x) => [x.num, x.title]));
@@ -8018,7 +8033,11 @@
   };
   const planSummary = (body) => {
     const done = plan.queue.filter((n) => (plan.results[n] || {}).done), left = plan.queue.filter((n) => !(plan.results[n] || {}).done);
-    if (!plan.queue.length) { if (!plan.msg) body.append(px("div", "", planningRoot() ? "No unfinished stories to plan in the sprints on this page." : "No unfinished stories to plan on this board. Stories hidden by the board's filter aren't included.")); return; }
+    if (!plan.queue.length) {
+      const where = planningRoot() ? "in the sprints on this page" : "on this board", hidden = planningRoot() ? "" : " Stories hidden by the board's filter aren't included.";
+      if (!plan.msg) body.append(px("div", "", plan.me ? `None of the unfinished stories ${where} are assigned to you.${hidden} To plan everyone's, turn off ⚙ > Plan > Only my own stories.` : `No unfinished stories to plan ${where}.${hidden}`));
+      return;
+    }
     const total = +done.reduce((sum, n) => sum + (plan.results[n].finished && !plan.results[n].open ? Number(plan.results[n].points) || 0 : 0), 0).toFixed(2);
     const tally = total ? `, ${total} ${total === 1 ? "point" : "points"} recorded as completed` : "";
     body.append(px("b", "", left.length ? `${done.length} planned, ${left.length} skipped${tally}` : `All ${done.length} planned${tally}`));
@@ -8036,28 +8055,34 @@
   };
   // The sprint being closed: the points still in unfinished stories, and the ones completed. Counted from
   // the board's stories when the window opened, then from what was submitted here.
+  // Draft points are told apart from the committed ones: every other unfinished state.
   const planTally = () => {
     const done = {};
-    let active = 0;
+    let active = 0, draft = 0;
     for (const [n, i] of Object.entries(plan.closed || {})) if (i.sprint === plan.sprint) done[n] = Number(i.points) || 0;
     for (const n of plan.queue) {
       const r = plan.results[n];
-      active += Number(r ? r.here : plan.recs[n] ? uvVal(plan.recs[n].story_points) : plan.info[n].points) || 0;
+      const left = Number(r ? r.here : plan.recs[n] ? uvVal(plan.recs[n].story_points) : plan.info[n].points) || 0;
+      const state = (r && r.state) || (plan.recs[n] ? uvDisp(plan.recs[n].state) : plan.info[n].stateLabel);
+      active += left;
+      if (CFG.draftStates.test(state || "")) draft += left;
       if (r && r.finished) done[r.copy ? r.copy.number : n] = Number(r.points) || 0;
     }
-    return { active: +active.toFixed(2), done: +Object.values(done).reduce((a, b) => a + b, 0).toFixed(2) };
+    return { active: +active.toFixed(2), draft: +draft.toFixed(2), committed: +(active - draft).toFixed(2), done: +Object.values(done).reduce((a, b) => a + b, 0).toFixed(2) };
   };
   const planBar = () => {
-    const { active, done } = planTally(), all = active + done, points = `${active} ${active === 1 ? "point" : "points"} still active`;
+    const { active, draft, committed, done } = planTally(), all = active + done;
+    const labels = [...(committed ? [["spm-com", `${committed} pts committed`]] : []), ...(draft ? [["spm-dra", `${draft} pts in draft`]] : [])], points = labels.map(([, t]) => t).join(", ") || "none left active";
     if (!all) return null;
-    const row = px("div", "spm-pl-bar"), track = px("div", "spm-pl-track"), fill = px("div", "spm-pl-fill");
+    const row = px("div", "spm-pl-bar"), track = px("div", "spm-pl-track"), fill = px("div", "spm-pl-fill"), rest = px("div", "spm-pl-fill spm-com");
     track.setAttribute("role", "progressbar"); track.setAttribute("aria-label", "Sprint progress"); track.setAttribute("aria-valuenow", String(Math.round(done / all * 100)));
-    track.setAttribute("aria-valuemin", "0"); track.setAttribute("aria-valuemax", "100"); track.setAttribute("aria-valuetext", `${points}, ${done} completed`);
+    track.setAttribute("aria-valuemin", "0"); track.setAttribute("aria-valuemax", "100"); track.setAttribute("aria-valuetext", `${done} pts completed, ${points}`);
     fill.style.width = `${done / all * 100}%`;
-    track.append(fill);
-    row.append(track, px("span", "", active ? points : "✓ No points left active"));
+    rest.style.width = `${committed / all * 100}%`;   // what's left of the track is draft
+    track.append(fill, rest);
+    row.append(track, ...(active ? labels.map(([cls, text]) => px("span", `spm-pl-pt ${cls}`, text)) : [px("span", "", "✓ No points left active")]));
     const copies = (plan.copies || []).filter((i) => i.sprint === plan.sprint), more = +copies.reduce((sum, i) => sum + (Number(i.points) || 0), 0).toFixed(2);
-    row.title = `${planSprintName(plan.sprint)}${planningRoot() ? "" : ", stories shown on this board"}: ${done} points completed, ${active} still active. The bar is full when every active point is completed or moved on.${copies.length ? ` Not in the queue or the bar: ${copies.length} unfinished "Copy of" ${copies.length === 1 ? "story" : "stories"} (${more} points).` : ""}`;
+    row.title = `${planSprintName(plan.sprint)}${planningRoot() ? (plan.me ? ", your stories" : "") : `, ${plan.me ? "your stories" : "stories"} shown on this board`}: ${done} points completed (green), ${committed} committed (blue: in Ready, Work in progress or any other state past Draft) and ${draft} still in Draft (grey). The bar is all green when every active point is completed or moved on.${copies.length ? ` Not in the queue or the bar: ${copies.length} unfinished "Copy of" ${copies.length === 1 ? "story" : "stories"} (${more} points).` : ""}`;
     return row;
   };
   // ---- The rail beside the window: every story in the queue, to look through, jump to and come back to.
@@ -8196,7 +8221,7 @@
     if (num && !plan.recs[num] && old) box.style.minHeight = `${old.offsetHeight}px`;   // no jump in size while a story loads
     plan.sig = planSig();
     const head = px("div", "spm-pl-head");
-    head.append(px("b", "", "Planning"));
+    head.append(px("b", "", plan.me ? "Planning my stories" : "Planning"));
     if (plan.sprints.length) {
       const pick = planSelect("Sprint to plan", plan.sprints.map((s) => ({ value: s.id, label: s.name })), plan.sprint, planSetSprint);
       pick.disabled = plan.busy;
@@ -8283,7 +8308,7 @@
     if (b) return;
     b = mk(document, "button", "▶ Plan the sprint", `padding:8px 16px;border-radius:18px;border:0;color:#fff;background:${C.original};font:600 13px ${FONT};cursor:pointer;box-shadow:0 4px 14px rgba(3,45,66,.3)`);
     b.id = "sn-spm-plan-btn"; b.type = "button";
-    b.title = "Go through this sprint's unfinished stories one by one: record what's done, move the rest, or close them";
+    b.title = "Go through your unfinished stories in this sprint one by one: record what's done, move the rest, or close them";
     b.addEventListener("click", (e) => { if (e.isTrusted && window.__spmPlan) window.__spmPlan.open(); });
     wrap.prepend(b);
   };

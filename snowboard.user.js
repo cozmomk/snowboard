@@ -2,7 +2,7 @@
 // @name         ServiceNow Sprint Plan Mode
 // @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.114.0
+// @version      3.115.0
 // @description  Plan the sprint, and see and edit more on the cards and in the story view, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -33,7 +33,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.114.0";
+  const VERSION = "3.115.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   // Two different versions would draw over each other without end, so only one runs in a frame. From v3.109 the newest
@@ -256,6 +256,7 @@
     { section: "lanes", key: "capacityRings", label: "Capacity rings on people", hint: "On single-sprint boards: a ring around each person's avatar in the filter bar, filled with their points (done, doing, to do) against their capacity", def: true },
     { section: "lanes", key: "sprintTotal", label: "Sprint total", hint: "On single-sprint boards (no swimlanes): stories, points and the share of the sprint capacity, beside the board's title", def: true },
     { section: "agile", key: "spPeople", label: "As cards and By person", hint: "On the Agile board's Sprint Planning page: a switch that shows each sprint's stories as cards, in your card style, or grouped by who they're assigned to, with their points against the capacity per person", def: true },
+    { section: "agile", key: "spStates", label: "Points by state in the bars", hint: "By person, on the Agile board's Sprint Planning page: each capacity bar is split by state, and a click on a state shows only its stories. Off: one plain bar with how full it is, in percent", def: true },
     { section: "agile", key: "spStory", label: "Story view", hint: "On the Agile board's Sprint Planning page: a story opens in the story view, as on a board, with the same choices as Card view. Off: ServiceNow's story form", def: true },
     { section: "form", key: "condensed", label: "Condensed story form", hint: "Main fields only (Show all fields still works)", def: true }
   ];
@@ -445,6 +446,7 @@
       .spm-by-piece{flex:0 1 auto;min-width:3px;height:100%;overflow:hidden;display:flex;flex-wrap:wrap;justify-content:center;font-size:11px;font-weight:700;line-height:18px;cursor:pointer}.spm-by-piece::before{content:"";width:0;height:100%}
       .spm-by-piece > span{padding:0 3px;white-space:nowrap}.spm-by-piece:hover{filter:brightness(1.12)}
       .spm-by-piece:first-child{border-radius:3px 0 0 3px}.spm-by-piece.spm-end{border-radius:0 3px 3px 0}.spm-by-piece.spm-end:first-child{border-radius:3px}
+      .spm-by-fill{height:100%;border-radius:3px;background:rgb(var(--now-color--primary-1,0,128,163));color:#fff;text-align:center}.spm-by-fill.spm-over{background:${C.red}}.spm-by-pct{padding:0 4px;font-size:11px;font-weight:700;line-height:18px}
       .spm-by-cap{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:${C.red};box-shadow:0 0 0 1px ${SP.bg};pointer-events:none}
       .spm-by-key{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;box-sizing:border-box;padding:0 16px 8px 74px;font-size:13px}
       .spm-by-key.spm-by-key button{display:inline-flex;align-items:center;gap:6px;min-width:0;min-height:0;margin:0;border:0;border-radius:4px;padding:2px 6px;background:none;color:inherit;font:inherit;font-size:13px;cursor:pointer}
@@ -1282,12 +1284,12 @@
   // ⓘ tooltips, dependent options inline, and problems as one banner.
   const SHORT = { sizeBar: "Story size bar", cvOn: "Restyle the card view", cvFacts: "Key facts strip", cvDetails: "Story details", cvSplit: "Story tabs",
     rollover: "⇥ Plan this story", wrapTitle: "Wrap long titles", wrapNote: "Wrap the note", ageColors: "Highlight overdue ages", totals: "Column and swimlane totals",
-    sprintTotal: "Sprint total by the title", spPeople: "By person switch", spStory: "Story view", capacityRings: "Capacity rings on people",
+    sprintTotal: "Sprint total by the title", spPeople: "By person switch", spStates: "Points by state", spStory: "Story view", capacityRings: "Capacity rings on people",
     condensed: "Condensed story form" };
   /** @type {{ id: string, title: string, groups: [title: string, keys: string[]][] }[]} */
   const TABS = [
     { id: "cards", title: "Cards", groups: [["Card style", ["cardStyle"]], ["Pick what to add", ["@picks"]], ["On every card", ["sizeBar", "rollover", "wrapTitle", "wrapNote", "ageColors"]]] },
-    { id: "totals", title: "Totals", groups: [["On the board", ["totals", "sprintTotal", "capacityRings"]], ["On the Sprint Planning page", ["spPeople", "spStory"]], ["Capacity", ["@capacity"]]] },
+    { id: "totals", title: "Totals", groups: [["On the board", ["totals", "sprintTotal", "capacityRings"]], ["On the Sprint Planning page", ["spPeople", "spStates", "spStory"]], ["Capacity", ["@capacity"]]] },
     { id: "view", title: "Card view", groups: [["", ["cvOn"]], ["When you open a card", ["cvFacts", "cvDetails", "@order", "cvSplit"]]] },
     { id: "form", title: "Story form", groups: [["When you open a story's form", ["condensed"]]] },
     { id: "plan", title: "Plan", groups: [["Stories in the planning queue", ["planMine"]], ["Fields in the planning queue", PLAN_FIELDS.map(([f]) => `plan_${f}`)], ["Partly done", ["planOneNote", "planSubtract"]]] }
@@ -7981,6 +7983,16 @@
     if (cap && points > cap) { const line = mk(document, "span"); line.className = "spm-by-cap"; line.style.left = `${cap / full * 100}%`; bar.append(line); }
     return bar;
   };
+  // Without the states: one fill, and how full it is
+  const byPlainBar = (points, cap) => {
+    const bar = mk(document, "span"), pct = cap ? Math.round(points / cap * 100) : 0; bar.className = "spm-by-bar" + (cap ? "" : " spm-none");
+    if (!cap) { bar.setAttribute("aria-hidden", "true"); return bar; }
+    bar.setAttribute("role", "img"); bar.setAttribute("aria-label", `${pct}% of capacity`);
+    const fill = mk(document, "span"), text = mk(document, "span", `${pct}%`); fill.className = "spm-by-fill" + (points > cap ? " spm-over" : ""); text.className = "spm-by-pct";
+    fill.style.width = `${Math.min(100, points / cap * 100)}%`;
+    if (pct < 12) bar.append(fill, text); else { fill.append(text); bar.append(fill); }   // beside a fill too short to hold it
+    return bar;
+  };
   // The whole sprint, above its people: its bar, and the states by name, which can be clicked too
   const byTotal = (sprint, groups, cap) => {
     const rows = groups.flatMap((g) => g.rows), states = byStates(rows), points = byRound(rows.reduce((n, r) => n + (Number(r.points) || 0), 0));
@@ -7990,7 +8002,8 @@
     const row = mk(document, "div"), key = mk(document, "div"), sum = cell("spm-by-sum"); row.className = "spm-by-total"; key.className = "spm-by-key";
     sum.append(mk(document, "b", String(points)), all ? ` / ${all}` : "");
     if (all) sum.title = `${points} of ${all} points: ${byCount(people, "person", "people")} with stories here × ${cap}. Change the capacity per person in ⚙ > Totals`;
-    row.append(cell(""), cell(""), cell("spm-by-name", "Whole sprint"), cell("", byCount(rows.length, "story", "stories")), byBar(states, points, all, all, only, pick), sum, cell("spm-by-flag" + (over ? " spm-over" : ""), over ? `${byRound(points - all)} over` : ""));
+    row.append(cell(""), cell(""), cell("spm-by-name", "Whole sprint"), cell("", byCount(rows.length, "story", "stories")), settings().spStates ? byBar(states, points, all, all, only, pick) : byPlainBar(points, all), sum, cell("spm-by-flag" + (over ? " spm-over" : ""), over ? `${byRound(points - all)} over` : ""));
+    if (!settings().spStates) return [row];
     key.setAttribute("role", "group"); key.setAttribute("aria-label", "Points by state. Pick one to show only its stories");
     for (const x of states) {
       const b = mk(document, "button"), dot = mk(document, "i"); b.type = "button"; b.dataset.by = `${sprint}|state|${x.name}`; b.dataset.state = x.name;
@@ -8493,7 +8506,7 @@
     return head;
   };
   const byDraw = (box, sprint, groups, notes, cols) => {
-    if (!groups.some((g) => g.rows.some((r) => (r.state || "No state") === byOnly.get(sprint)))) byOnly.delete(sprint);   // the last one left that state
+    if (!settings().spStates || !groups.some((g) => g.rows.some((r) => (r.state || "No state") === byOnly.get(sprint)))) byOnly.delete(sprint);   // switched off, or the last one left that state
     const cap = capacity(), only = byOnly.get(sprint), parts = [...byTotal(sprint, groups, cap), byHead(sprint, cols)];
     box.style.setProperty("--spm-by-cols", `16px ${cols.map((c) => `minmax(${Math.max(56, c.width * 34)}px,${c.width}fr)`).join(" ")}`);
     box.style.setProperty("--spm-by-min", `${Math.max(800, 88 + cols.reduce((n, c) => n + Math.max(56, c.width * 34) + 12, 0))}px`);
@@ -8505,7 +8518,7 @@
       const face = cell("spm-by-face", g.who ? initials(g.name).slice(0, 2) : "?");
       face.style.background = byHue(g.who);
       const arrow = cell("spm-by-arrow", open ? "▾" : "▸"), sum = cell("spm-by-sum");
-      const bar = byBar(byStates(g.rows), points, g.who ? cap : 0, cap, only, (state) => byShowOnly(sprint, state, [key]));
+      const bar = !settings().spStates ? byPlainBar(points, g.who ? cap : 0) : byBar(byStates(g.rows), points, g.who ? cap : 0, cap, only, (state) => byShowOnly(sprint, state, [key]));
       for (const n of [face, arrow]) n.setAttribute("aria-hidden", "true");
       sum.append(mk(document, "b", String(points)), g.who ? ` / ${cap}` : ""); sum.title = g.who ? `${points} of ${cap} points. Change the capacity per person in ⚙ > Totals` : "Points nobody has yet";
       const flags = [over ? `${byRound(points - cap)} over` : "", g.blank ? `${byCount(g.blank, "story", "stories")} without points` : ""].filter(Boolean).join(", ");
@@ -8967,7 +8980,7 @@
         list.before(box);
       }
       byPanelOn(panel, true);
-      const look = JSON.stringify([rows, notes, capacity(), settings().spBySort, cols, byOnly.get(id), byAllOpen, [...byFlipped], [...bySaving], isOn() && settings().rollover]);
+      const look = JSON.stringify([rows, notes, capacity(), settings().spBySort, settings().spStates, cols, byOnly.get(id), byAllOpen, [...byFlipped], [...bySaving], isOn() && settings().rollover]);
       if (box.bySig === look || box.querySelector(".spm-by-edit")) continue;
       box.bySig = look;
       if (asCards) { agDraw(box, id, rows, notes); continue; }

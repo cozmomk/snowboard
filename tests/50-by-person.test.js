@@ -73,6 +73,13 @@ module.exports = async (check) => {
     await p.click(".spm-by-who .spm-by-piece");
     check("...and again, all of them", (await nums()) === "10,11", await nums());
     await p.click(".spm-by-who .spm-by-name");
+    const states = (on) => p.evaluate((v) => localStorage.setItem("sn_spm_settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("sn_spm_settings")), spStates: v })), on);
+    await states(false);
+    await h.until(() => p.evaluate(() => !document.querySelector(".spm-by-piece")), 6000, "plain bars");
+    check("Points by state off in ⚙: one plain bar each, with how full it is, and no states to click", (await p.evaluate(() => [...document.querySelectorAll(".spm-by-bar")].map((b) => b.textContent + (b.querySelector(".spm-over") ? " over" : "")).join())) === "46%,108% over,25%,0%," && !(await seen(".spm-by-key")),
+      await p.evaluate(() => [...document.querySelectorAll(".spm-by-bar")].map((b) => b.textContent).join()));
+    await states(true);
+    await p.waitForSelector(".spm-by-key");
     await p.focus(".spm-by-key [data-state=Draft]"); await p.keyboard.press("Enter");
     check("a state's name shows its stories for everyone, by keyboard too, and the totals stay", (await nums()) === "13,14" && (await people())[0].startsWith("Alex Rivera|2 stories|86.5") && await p.evaluate(() => document.activeElement.getAttribute("aria-pressed") === "true"), await nums());
     await p.click(".spm-by-clear");

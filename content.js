@@ -428,8 +428,8 @@
       .spm-by-piece:first-child{border-radius:3px 0 0 3px}.spm-by-piece.spm-end{border-radius:0 3px 3px 0}.spm-by-piece.spm-end:first-child{border-radius:3px}
       .spm-by-fill{height:100%;border-radius:3px;background:rgb(var(--now-color--primary-1,0,128,163));color:#fff;text-align:center}.spm-by-fill.spm-over{background:${C.red}}.spm-by-pct{padding:0 4px;font-size:11px;font-weight:700;line-height:18px}
       .spm-by-cap{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:${C.red};box-shadow:0 0 0 1px ${SP.bg};pointer-events:none}
-      /* the sprint's own bar, in ServiceNow's header row. As a size container it asks for no width itself, so it only takes what's free there */
-      .spm-by-top{container-type:inline-size;flex:1 1 0;min-width:0;align-self:center;font-family:inherit;font-size:14px;color:${SP.text}}
+      /* the sprint's own bar, in ServiceNow's header row. As a size container it asks for no width itself, so it only takes what's free there; 1000, as the dates beside it grow too */
+      .spm-by-top{container-type:inline-size;flex:1000 1 0;min-width:0;align-self:center;font-family:inherit;font-size:14px;color:${SP.text}}
       .spm-by-top > div{display:flex;align-items:center;gap:12px;padding:0 24px;white-space:nowrap}.spm-by-top .spm-by-bar{flex:1 1 0;min-width:0;background:${SP.bg}}.spm-by-top b{font-weight:700}
       .spm-by-top .spm-by-piece:focus-visible{outline:2px solid ${SP.link};outline-offset:1px}
       @container (max-width:470px){.spm-by-top .spm-by-stories{display:none}}

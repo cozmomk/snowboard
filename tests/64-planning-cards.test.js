@@ -169,6 +169,14 @@ async function planning(check) {
     await p.waitForTimeout(200);
     check("the next story opens without a problem, though the page has its own animate and scrollTo", !(await p.$(".spm-pl-msg")) && h.log.errors.length === 0, [await plan(), h.log.errors]);
     check("moved to the next sprint", saves.length === 1 && saves[0].num === "STRY0090010" && saves[0].sprint === B, saves);
+    const covered = await p.evaluate(() => {
+      const go = document.querySelector(".spm-pl-go").getBoundingClientRect(), stack = document.createElement("div");
+      stack.id = "sn-spm-by-toasts"; stack.className = "spm-ui"; stack.style.cssText = `left:${go.x}px;top:${go.y}px;bottom:auto;transform:none`;
+      stack.innerHTML = '<div class="spm-by-toast">A row was saved</div>'; document.body.append(stack);
+      const hit = document.elementFromPoint(go.x + 10, go.y + 10); stack.remove();
+      return !hit.closest(".spm-pl-go");
+    });
+    check("a message about a row doesn't cover Submit", !covered);
     const C = "c".repeat(32);
     const before = await p.evaluate((id) => {
       document.querySelector(".ag_sprint_planning").insertAdjacentHTML("beforeend", `<div class="panel"><a class="edit-sprint-link" href="/rm_sprint.do?sys_id=${id}">EX 3</a><div class="sn-ag-table"><table><tbody id="${id}"></tbody></table></div></div>`);

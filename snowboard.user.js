@@ -2,7 +2,7 @@
 // @name         ServiceNow Sprint Plan Mode
 // @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.112.0
+// @version      3.112.1
 // @description  Plan the sprint, and see and edit more on the cards and in the story view, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -33,7 +33,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.112.0";
+  const VERSION = "3.112.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   // Two different versions would draw over each other without end, so only one runs in a frame. From v3.109 the newest
@@ -471,6 +471,7 @@
       .spm-ag-card.spm-by-above{box-shadow:-4px 0 0 ${SP.link}}.spm-ag-card.spm-by-below{box-shadow:4px 0 0 ${SP.link}}
       .panel.spm-by-drop > *{box-shadow:0 0 0 2px ${SP.link}}
       #sn-spm-by-toasts{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:2147483600;display:flex;flex-direction:column;align-items:center;gap:8px;width:max-content;max-width:min(640px,90vw)}
+      body:has(#sn-spm-plan) #sn-spm-by-toasts{z-index:2147482999}
       .spm-by-toast{display:flex;align-items:center;gap:16px;
         padding:8px 12px;border-radius:4px;background:${C.navy};color:#fff;font-size:14px;box-shadow:0 4px 14px rgba(3,45,66,.3)}
       #sn-spm-by-toasts .spm-bad{background:${C.red}}

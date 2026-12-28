@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.94.2";
+  const VERSION = "3.95.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -109,7 +109,7 @@
   };
   // One feature failing must not stop the others: each runs on its own, and a failure is reported once
   const FEATURE_NAMES = { boardCards: "Board cards (badges, icons, card styles)", boardTotals: "Point totals, sprint total and capacity rings",
-    plan: "The planning queue", cardView: "The story view", processForm: "Story form helpers", copyStep: "The rollover steps", toggle: "The Sprint planning button", byPerson: "By person on the Sprint Planning page" };
+    plan: "The planning queue", cardView: "The story view", processForm: "Story form helpers", copyStep: "The rollover steps", toggle: "The Sprint planning button", byPerson: "As cards and By person on the Sprint Planning page" };
   // A part that keeps failing (5 passes in a row) is switched off until the page reloads, and what it
   // drew is taken away, so that ServiceNow's own page shows instead of a half-drawn one
   const failures = {}, partsOff = new Set(), CLEANUPS = {};   // CLEANUPS: part -> how to remove what it drew
@@ -236,7 +236,7 @@
     { section: "lanes", key: "totals", label: "Point totals", hint: "Columns, swimlanes, and each column in a swimlane", def: true },
     { section: "lanes", key: "capacityRings", label: "Capacity rings on people", hint: "On single-sprint boards: a ring around each person's avatar in the filter bar, filled with their points (done, doing, to do) against their capacity", def: true },
     { section: "lanes", key: "sprintTotal", label: "Sprint total", hint: "On single-sprint boards (no swimlanes): stories, points and the share of the sprint capacity, beside the board's title", def: true },
-    { section: "agile", key: "spPeople", label: "By person", hint: "On the Agile board's Sprint Planning page: a switch that groups each sprint's stories by who they're assigned to, with their points against the capacity per person", def: true },
+    { section: "agile", key: "spPeople", label: "As cards and By person", hint: "On the Agile board's Sprint Planning page: a switch that shows each sprint's stories as cards, in your card style, or grouped by who they're assigned to, with their points against the capacity per person", def: true },
     { section: "form", key: "sideBySide", label: "Side-by-side copy and original", hint: "Two popups while rolling a story over", def: true },
     { section: "form", key: "condensed", label: "Condensed story form", hint: "Main fields only (Show all fields still works)", def: true }
   ];
@@ -435,6 +435,19 @@
       .spm-by-story.spm-by-above{box-shadow:inset 0 2px 0 ${SP.link}}.spm-by-story.spm-by-below{box-shadow:inset 0 -2px 0 ${SP.link}}
       .sn-ag-table th[aria-sort]{cursor:pointer}.sn-ag-table th[aria-sort]:hover span{text-decoration:underline}.sn-ag-table th[aria-sort]:focus-visible{outline:2px solid ${SP.link};outline-offset:-2px}
       .sn-ag-table th[aria-sort=ascending]::after{content:" ▲"}.sn-ag-table th[aria-sort=descending]::after{content:" ▼"}
+      .spm-ag-box{font-size:14px;color:${SP.text};background:${SP.soft}}
+      .spm-ag-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:8px;margin:0;padding:12px 16px;list-style:none}
+      :where(.spm-ag-cards) .vtb-card{position:relative;box-sizing:border-box;min-width:0;margin:0;padding:8px 12px;overflow:hidden;list-style:none;background:${SP.bg};border:1px solid ${SP.line};border-radius:4px;font-size:14px;line-height:1.35;cursor:pointer}
+      :where(.spm-ag-cards) .vtb-card:hover{border-color:${SP.line2}}
+      :where(.spm-ag-cards) .sn-card-component_headline{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      :where(.spm-ag-cards) .vtb-card-component-meta-wrapper{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px}
+      :where(.spm-ag-cards) .avatar{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;color:#fff;font-size:11px;font-weight:600;overflow:hidden}
+      :where(.spm-ag-cards) .sub-avatar{display:flex;align-items:center;justify-content:center}
+      :where(.spm-ag-cards) .vtb-checklist-compact:not([hidden]){display:flex;align-items:center;gap:4px}
+      :where(.spm-ag-cards) .vtb-card-component_meta_last{margin-left:auto;text-align:right}
+      :where(.spm-ag-cards) .open-record-button{display:block;color:${SP.link}}
+      .spm-ag-card.spm-ag-card.spm-ag-card :is(.spm-sk-addck,.spm-sk-ckfoot){display:none !important}
+      .spm-ag-card.spm-by-above{box-shadow:-4px 0 0 ${SP.link}}.spm-ag-card.spm-by-below{box-shadow:4px 0 0 ${SP.link}}
       .panel.spm-by-drop > *{box-shadow:0 0 0 2px ${SP.link}}
       #sn-spm-by-toasts{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:2147483600;display:flex;flex-direction:column;align-items:center;gap:8px;width:max-content;max-width:min(640px,90vw)}
       .spm-by-toast{display:flex;align-items:center;gap:16px;
@@ -1438,8 +1451,8 @@
     }
     if (planningRoot()) {
       const links = n(".ag_sprint_planning .edit-sprint-link");
-      part("Sprint Planning: sprints", links, "By person");
-      part("Sprint Planning: toolbar", n(".ag_sprint_planning .filters-left"), "By person");
+      part("Sprint Planning: sprints", links, "As cards, By person, Plan the sprint");
+      part("Sprint Planning: toolbar", n(".ag_sprint_planning .filters-left"), "As cards, By person");
     }
     if (onStoryForm()) {
       part("Story form: number", storyNumber() ? 1 : 0, "rollover");
@@ -2126,7 +2139,7 @@
   };
   let rescueBusy = false;
   const rescueOriginal = () => {
-    if (rescueBusy || !document.body || !isBoardFrame()) return;
+    if (rescueBusy || !document.body || !(isBoardFrame() || planningRoot())) return;
     const wf = getWf();
     if (wf.step !== "COPY_OPEN" || !wf.copyDeleted || !wf.origId) return;
     const rp = document.getElementById("sn-spm-ref-popup");
@@ -2748,16 +2761,28 @@
   // The project's Green / Yellow / Red, for its circle, and Blocked: read with the cards, only when shown
   const statusFields = () => [...(shown("project") === "circle" ? ["project.status", "project.overall_health"] : []), ...blockedFields()];
   const blockedFields = () => (shown("blocked") !== "off" ? ["blocked", "blocked_reason"] : []);
+  const storyFields = () => `sys_id,number,story_points,state,${CFG.sprintField},assigned_to,sys_created_on,sys_updated_on,${[...cardFields().map((m) => m.field), ...statusFields()].join(",")},enhancement.short_description,project,project.short_description,project.sys_class_name`;
+  const storyInfo = (r) => {
+    const v = (f) => (r[f] && typeof r[f] === "object" ? r[f].value : r[f]) || "";
+    const d = (f) => (r[f] && typeof r[f] === "object" ? r[f].display_value : r[f]) || "";
+    return { id: v("sys_id"), points: v("story_points"), state: v("state"), stateLabel: d("state"),
+      empty: cardFields().filter((m) => !absentFields.has(m.field) && !String(v(m.field)).trim()).map((m) => m.field),
+      enhancement: d("enhancement"), enhancementText: d("enhancement.short_description") || v("enhancement.short_description"),
+      project: d("project"), projectId: v("project"), projectTable: v("project.sys_class_name"), projectText: d("project.short_description") || v("project.short_description") || (v("project") ? d("project") : ""),
+      projectStatus: [d("project.status"), d("project.overall_health")].find((x) => statusHue(x)) || "",
+      blocked: v("blocked") === "true", blockedReason: d("blocked_reason").trim(),
+      sprint: v(CFG.sprintField), sprintLabel: d(CFG.sprintField), assignee: v("assigned_to"), assigneeName: d("assigned_to"),
+      created: parseUtc(v("sys_created_on")), updated: parseUtc(v("sys_updated_on")) };
+  };
   const fetchCardInfo = (nums) => {
     if (cardFetching || !nums.length) return;
     cardFetching = true;
     cardFetchAt = Date.now();
     for (const n of nums) askedAt[n] = cardFetchAt;
-    const extra = [...cardFields().map((m) => m.field), ...statusFields()].join(",");
     inBatches(nums, 150, (chunk) => {
       const q = encodeURIComponent(`numberIN${chunk.join(",")}`);
       // enhancement.short_description: dot-walked, so one request covers the Enhancement text too
-      return api(`/api/now/table/${CFG.table}?sysparm_query=${q}&sysparm_fields=sys_id,number,story_points,state,${CFG.sprintField},assigned_to,sys_created_on,sys_updated_on,${extra},enhancement.short_description,project,project.short_description,project.sys_class_name` +
+      return api(`/api/now/table/${CFG.table}?sysparm_query=${q}&sysparm_fields=${storyFields()}` +
         `&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=${chunk.length}`, true)
         .then((rows) => {
           let changed = false;
@@ -2773,17 +2798,8 @@
             }
           }
           for (const r of rows || []) {
-            const v = (f) => (r[f] && typeof r[f] === "object" ? r[f].value : r[f]) || "";
-            const d = (f) => (r[f] && typeof r[f] === "object" ? r[f].display_value : r[f]) || "";
-            const num = v("number"), was = cardInfo[num];
-            cardInfo[num] = { id: v("sys_id"), points: v("story_points"), state: v("state"), stateLabel: d("state"),
-              empty: cardFields().filter((m) => !absentFields.has(m.field) && !String(v(m.field)).trim()).map((m) => m.field),
-              enhancement: d("enhancement"), enhancementText: d("enhancement.short_description") || v("enhancement.short_description"),
-              project: d("project"), projectId: v("project"), projectTable: v("project.sys_class_name"), projectText: d("project.short_description") || v("project.short_description") || (v("project") ? d("project") : ""),
-              projectStatus: [d("project.status"), d("project.overall_health")].find((x) => statusHue(x)) || "",
-              blocked: v("blocked") === "true", blockedReason: d("blocked_reason").trim(),
-              sprint: v(CFG.sprintField), sprintLabel: d(CFG.sprintField), assignee: v("assigned_to"), assigneeName: d("assigned_to"),
-              created: parseUtc(v("sys_created_on")), updated: parseUtc(v("sys_updated_on")) };
+            const num = uvVal(r.number), was = cardInfo[num];
+            cardInfo[num] = storyInfo(r);
             changed = changed || !was || JSON.stringify(was) !== JSON.stringify(cardInfo[num]);
           }
           if (changed) boardChanged();
@@ -2838,6 +2854,7 @@
     for (const ev of ["click", "dblclick", "pointerdown", "dragstart"]) node.addEventListener(ev, (e) => e.stopPropagation());
     node.addEventListener("mousedown", (e) => {
       e.stopPropagation();
+      if (node.closest(".spm-ag-card")) return;   // the browser's own dragging there
       if (e.button !== 0 || e.ctrlKey || !e.isTrusted) return;
       e.preventDefault();   // as the board does: no text selection, no dragging of the link itself
       const f = e.target.closest("[tabindex], a[href]");   // the focus still moves, so a field being edited is left as before
@@ -2886,6 +2903,7 @@
           info.points = val;
           pill.dataset.busy = "";
           setPill(pill, val);
+          if (planningRoot()) byReloadList(info.sprint);   // ServiceNow's own list and total
         })
         .catch((err) => { pill.dataset.busy = ""; setPill(pill, info.points); alert(`Points for ${num} weren't saved (${err.message}).`); });
     };
@@ -2905,6 +2923,7 @@
   const NG_CLICK_OK = /^\s*openClassicFormDialog\(\s*\$event\s*\)\s*;?\s*$/;
 
   const openRecordLink = (a) => {
+    if (a.closest(".spm-ag-card")) { a.click(); return true; }   // a link of ours, with its own handler
     const $ = W.jQuery;
     try {   // 1) the link's own click handlers, without bubbling to the card
       const events = $ && $._data && $._data(a, "events");
@@ -3065,7 +3084,7 @@
     if (el.getAttribute("aria-expanded") !== open) el.setAttribute("aria-expanded", open);
   };
   const boardCards = () => {
-    if (!CFG.boardCards || !document.body || !isBoardFrame()) return;
+    if (!CFG.boardCards || !document.body || !(isBoardFrame() || agCardsOn())) return;
     ensureStyles();
     // the fields to check changed (⚙ in the top frame): read the stories again with the new list
     const sig = [...cardFields().map((m) => m.field), ...statusFields()].join(",");
@@ -3073,7 +3092,7 @@
       if (cardFieldsSig !== null) { for (const o of [cardInfo, askedAt]) for (const k of Object.keys(o)) delete o[k]; absentFields.clear(); cardFetchAt = 0; }
       cardFieldsSig = sig;
     }
-    const cards = findCards();
+    const ag = agCardsOn(), cards = ag ? agCards() : findCards();
     if (!cards.length && document.querySelector("li.vtb-card")) {
       noteOnce("no-numbers", "No story numbers (STRY…) found on this board's cards, so nothing is added to them. If this is a story board, its cards have changed: use Check this page in ⚙ and send the result");
     }
@@ -3117,7 +3136,7 @@
     });
     wrapLater.forEach(({ fill }, i) => fill(caps[i]));
     wrapLater = [];
-    const notesOn = shown("note") !== "off", listsOn = shown("check") !== "off" && !cardPlan.plain;
+    const notesOn = shown("note") !== "off", listsOn = shown("check") !== "off" && (ag || !cardPlan.plain);
     if (shown("step") !== "off") fetchStateDates([...new Set(cards.map((c) => (cardInfo[c.num] || {}).id).filter(Boolean))]);
     if (shown("desc") !== "off") fetchCardDescs(cards.map((c) => cardInfo[c.num]).filter(Boolean));
     if (notesOn || listsOn) {
@@ -3126,7 +3145,7 @@
       if (notesOn && missing.length) fetchNotes(missing);
       else if (notesOn && Date.now() - notesAt > 60000) fetchNotes(ids);
       if (settings().quietCards || !settings().sketchCards) fetchNoteTexts(ids);
-      const withList = !listsOn ? [] : [...new Set(cards.filter((c) => c.card.querySelector(".vtb-checklist-compact, .sn-card-component_checklist"))
+      const withList = !listsOn ? [] : [...new Set(cards.filter((c) => ag || c.card.querySelector(".vtb-checklist-compact, .sn-card-component_checklist"))
         .map((c) => (cardInfo[c.num] || {}).id).filter(Boolean))];
       const unread = withList.filter((id) => !checkInfo[id]);
       if (unread.length) fetchChecklists(unread);
@@ -7243,17 +7262,25 @@
       @media (prefers-reduced-motion:reduce){.spm-rl,.spm-rl *{animation:none !important;transition:none !important}}`;
     document.head.appendChild(css);
   };
+  // What there is to plan: the stories a board shows, or those of every sprint listed on the Sprint Planning page
+  const planFind = async () => {
+    if (!planningRoot()) {
+      for (let k = 0; k < 40 && ((uvChoices.state || {}).loading || !Object.keys(cardInfo).length || cardFetching); k++) await new Promise((r) => setTimeout(r, 150));
+      return findCards().filter(({ num, card }) => cardInfo[num] && isShown(card)).map(({ num, card }) => ({ num, info: { ...cardInfo[num] }, copy: isCopyCard(card),   // (the board refreshes its own while this is open)
+        title: (card.getAttribute("aria-label") || "").trim() || ownText(cardTitleBlock(card) || document.createElement("i")) }));
+    }
+    const ids = bySprints().map((s) => s.id);
+    if (!ids.length) return [];
+    const rows = await api(`/api/now/table/${CFG.table}?sysparm_query=${encodeURIComponent(`${CFG.sprintField}IN${ids.join(",")}^ORDERBYglobal_rank`)}` +
+      `&sysparm_fields=short_description,${storyFields()}&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=${BY_LIMIT}`);
+    if (!rows) throw new Error("no answer");
+    if (rows.length >= BY_LIMIT) throw new Error(`more than ${BY_LIMIT} stories in the sprints on this page`);
+    for (let k = 0; k < 40 && (uvChoices.state || {}).loading; k++) await new Promise((r) => setTimeout(r, 150));
+    return rows.map((r) => ({ num: uvVal(r.number), info: storyInfo(r), copy: CFG.copyTitle.test(uvVal(r.short_description)), title: uvVal(r.short_description) }));
+  };
   // Every sprint on the board that still has unfinished stories, in date order, and which one to
   // plan: the one ServiceNow calls Current, else by date. A sprint that started less than two days
   // ago gives way to the one before it, whose leftovers are what planning day is about.
-  const planStories = () => {
-    const seen = new Set();
-    return findCards().filter(({ num, card }) => {
-      const i = cardInfo[num];
-      if (!i || !i.sprint || seen.has(num) || !isShown(card) || CFG.noRolloverStates.test(i.stateLabel || "") || isCopyCard(card)) return false;
-      return seen.add(num);
-    }).map(({ num }) => num);
-  };
   const planPickSprint = (list, now = Date.now()) => {
     const live = list.find((s) => /^(current|active)$/i.test(s.state));
     if (live) return live.id;
@@ -7649,13 +7676,13 @@
     planDraw();
     fetchChoices("state");
     try {
-      for (let k = 0; k < 40 && ((uvChoices.state || {}).loading || !Object.keys(cardInfo).length || cardFetching); k++) await new Promise((r) => setTimeout(r, 150));
-      plan.stories = planStories();
-      plan.titles = Object.fromEntries(findCards().map(({ num, card }) => [num, (card.getAttribute("aria-label") || "").trim() || ownText(cardTitleBlock(card) || document.createElement("i"))]));
-      plan.info = Object.fromEntries(plan.stories.map((n) => [n, { ...cardInfo[n] }]));   // the board refreshes its own copy while this is open
-      plan.closed = Object.fromEntries(findCards().filter(({ num, card }) => { const s = (cardInfo[num] || {}).stateLabel || ""; return isShown(card) && CFG.noRolloverStates.test(s) && !CFG.skipStates.test(s); })
-        .map(({ num }) => [num, { ...cardInfo[num] }]));
-      plan.copies = findCards().filter(({ num, card }) => cardInfo[num] && isShown(card) && isCopyCard(card) && !CFG.noRolloverStates.test(cardInfo[num].stateLabel || "")).map(({ num }) => ({ ...cardInfo[num] }));
+      const all = (await planFind()).filter((x, k, l) => l.findIndex((y) => y.num === x.num) === k), ended = (x) => CFG.noRolloverStates.test(x.info.stateLabel || "");
+      const open = all.filter((x) => x.info.sprint && !ended(x) && !x.copy);
+      plan.stories = open.map((x) => x.num);
+      plan.titles = Object.fromEntries(all.map((x) => [x.num, x.title]));
+      plan.info = Object.fromEntries(open.map((x) => [x.num, x.info]));
+      plan.closed = Object.fromEntries(all.filter((x) => ended(x) && !CFG.skipStates.test(x.info.stateLabel)).map((x) => [x.num, x.info]));
+      plan.copies = all.filter((x) => x.copy && !ended(x)).map((x) => x.info);
       plan.sprints = await planLoadSprints(plan.stories);
       if (!plan.open) return;
       await planSetSprint(planPickSprint(plan.sprints));
@@ -7667,6 +7694,7 @@
     hideNoteTip();
     planRoot()?.remove();
     planCover(false);
+    if (planningRoot() && Object.keys(plan.results).length) for (const { id } of bySprints()) { if (byReads[id]) byReads[id].sig = null; byReloadList(id); }
     if (plan.back && plan.back.isConnected) plan.back.focus();
   };
   // no redraw: the click that closes the pop-over still lands on what's under it
@@ -7970,7 +7998,7 @@
   };
   const planSummary = (body) => {
     const done = plan.queue.filter((n) => (plan.results[n] || {}).done), left = plan.queue.filter((n) => !(plan.results[n] || {}).done);
-    if (!plan.queue.length) { if (!plan.msg) body.append(px("div", "", "No unfinished stories to plan on this board. Stories hidden by the board's filter aren't included.")); return; }
+    if (!plan.queue.length) { if (!plan.msg) body.append(px("div", "", planningRoot() ? "No unfinished stories to plan in the sprints on this page." : "No unfinished stories to plan on this board. Stories hidden by the board's filter aren't included.")); return; }
     const total = +done.reduce((sum, n) => sum + (plan.results[n].finished && !plan.results[n].open ? Number(plan.results[n].points) || 0 : 0), 0).toFixed(2);
     const tally = total ? `, ${total} ${total === 1 ? "point" : "points"} recorded as completed` : "";
     body.append(px("b", "", left.length ? `${done.length} planned, ${left.length} skipped${tally}` : `All ${done.length} planned${tally}`));
@@ -8009,7 +8037,7 @@
     track.append(fill);
     row.append(track, px("span", "", active ? points : "✓ No points left active"));
     const copies = (plan.copies || []).filter((i) => i.sprint === plan.sprint), more = +copies.reduce((sum, i) => sum + (Number(i.points) || 0), 0).toFixed(2);
-    row.title = `${planSprintName(plan.sprint)}, stories shown on this board: ${done} points completed, ${active} still active. The bar is full when every active point is completed or moved on.${copies.length ? ` Not in the queue or the bar: ${copies.length} unfinished "Copy of" ${copies.length === 1 ? "story" : "stories"} (${more} points).` : ""}`;
+    row.title = `${planSprintName(plan.sprint)}${planningRoot() ? "" : ", stories shown on this board"}: ${done} points completed, ${active} still active. The bar is full when every active point is completed or moved on.${copies.length ? ` Not in the queue or the bar: ${copies.length} unfinished "Copy of" ${copies.length === 1 ? "story" : "stories"} (${more} points).` : ""}`;
     return row;
   };
   // ---- The rail beside the window: every story in the queue, to look through, jump to and come back to.
@@ -8217,7 +8245,7 @@
   }
   // The board's frame offers the queue to the page's top frame, where the button sits
   const planTick = () => {
-    if (isBoardFrame()) {
+    if (isBoardFrame() || planningRoot()) {
       try { window.top.__spmPlan = { win: window, open: planOpen }; } catch {}
       if (plan.open && !isOn() && !plan.busy) planClose();
       if (plan.open && !plan.busy && plan.sig !== planSig()) planDraw();   // a field was switched in ⚙
@@ -8226,7 +8254,7 @@
     const wrap = document.getElementById("sn-spm-controls");
     if (!wrap) return;
     let board = null;
-    try { const p = window.__spmPlan; board = p && p.win && !p.win.closed && p.win.document.getElementsByClassName("vtb-card").length ? p : null; } catch {}
+    try { const p = window.__spmPlan; board = p && p.win && !p.win.closed && (p.win.document.getElementsByClassName("vtb-card").length || p.win.document.querySelector(".ag_sprint_planning .edit-sprint-link")) ? p : null; } catch {}
     let covered = false;
     try { covered = !!board && ["sn-spm-plan", "sn-spm-new"].some((id) => board.win.document.getElementById(id)); } catch {}
     if (!covered) planCover(false);   // e.g. the board was left with the dialog open
@@ -8248,9 +8276,11 @@
   const planningRoot = () => (isAgilePage ? document.querySelector(".ag_sprint_planning") : null);
   const BY_LIMIT = 1000, BY_PAGE = 100;   // stories read per sprint; rows ServiceNow's list shows at first
   const BY_HUES = ["#0b5a73", "#6a4a8c", "#8a4b12", "#1f6b3a", "#8b2f55", "#3b4f9a"];
+  const byHue = (who) => (who ? BY_HUES[[...who].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 9973, 7) % BY_HUES.length] : "#5a6a72");
   const byReads = {};                      // sprint -> { at, sig, busy, rows }
   let byAllOpen = false, byFlipped = new Set();   // everyone open or closed, and the ones switched since
   const byOn = () => settings().spBy === "person";
+  const agCardsOn = () => !!planningRoot() && settings().spPeople && settings().spBy === "cards";
   const byIsOpen = (key) => byAllOpen !== byFlipped.has(key);
   // The columns are the ones each person has set up for ServiceNow's own list, in their order. That list names some
   // by way of the original task ("original_task.short_description"): `key` is the story's own field
@@ -8345,6 +8375,7 @@
   const byMoved = new Map(), bySaving = new Set();   // story -> the sprint it went to, until ServiceNow's list has it
   const bySprintOf = (panel) => { const a = panel && panel.querySelector(".edit-sprint-link"); return a ? { id: (/sys_id=(\w{32})/.exec(a.getAttribute("href") || "") || [])[1], name: a.textContent.trim() } : null; };
   const byPanelOf = (id) => [...document.querySelectorAll(".ag_sprint_planning .edit-sprint-link")].map((a) => a.closest(".panel")).find((p) => p && bySprintOf(p).id === id);
+  const bySprints = () => [...document.querySelectorAll(".ag_sprint_planning .edit-sprint-link")].map((a) => bySprintOf(a.closest(".panel"))).filter((x) => x && x.id);
   const byReloadList = (id) => {
     try {
       const panel = byPanelOf(id), ng = W.angular;
@@ -8467,15 +8498,15 @@
   };
   // Where a drop beside another story of the same person puts it in the sprint's whole order
   const byBeside = (e, sprint) => {
-    const line = e.target.closest(".spm-by-story"), rows = byReads[sprint]?.rows, { r } = byDrag;
+    const line = e.target.closest(".spm-by-story, .spm-ag-card"), rows = byReads[sprint]?.rows, { r } = byDrag;
     if (!line || !rows || line.dataset.story === r.id) return null;
-    const box = line.getBoundingClientRect(), below = e.clientY > box.top + box.height / 2;
-    const by = bySort(byCols(sprint));
+    const box = line.getBoundingClientRect(), card = line.matches(".spm-ag-card"), below = card ? e.clientX > box.left + box.width / 2 : e.clientY > box.top + box.height / 2;
+    const by = card ? null : bySort(byCols(sprint));
     if (by) return { sorted: by.label };
     const rest = rows.filter((x) => x.id !== r.id), ref = rest.findIndex((x) => x.id === line.dataset.story), next = below ? ref + 1 : ref;
     const beside = below ? line.nextElementSibling : line.previousElementSibling;
     if (ref < 0 || beside === byDrag.line) return null;   // that's where it is
-    return { el: line, mark: below ? "spm-by-below" : "spm-by-above", order: { after: rest[next - 1]?.id, before: rest[next]?.id }, say: `${r.num} is now right ${below ? "below" : "above"} ${rest[ref].num}` };
+    return { el: line, mark: below ? "spm-by-below" : "spm-by-above", order: { after: rest[next - 1]?.id, before: rest[next]?.id }, say: `${r.num} is now right ${card ? (below ? "after" : "before") : below ? "below" : "above"} ${rest[ref].num}` };
   };
   // Over a person: that person, in that sprint. Anywhere else on a sprint, open or not: the same person, there
   const byPlace = (e) => {
@@ -8506,6 +8537,13 @@
     document.addEventListener("dragend", byDragEnd, true);
     document.addEventListener("pointermove", byDragEnd);   // none come during a drag, so one that never said it ended is over
   };
+  const byDraggable = (line, sprint, story) => line.addEventListener("dragstart", (e) => {
+    if (line.contains(document.activeElement) && document.activeElement.matches("input, textarea")) { e.preventDefault(); return; }   // selecting text in it
+    const at = bySprintOf(line.closest(".panel")), r = story();
+    byDrag = { r, line, was: { sprint, sprintName: at ? at.name : "", who: r.who, name: r.name } };
+    e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", r.num);
+    line.classList.add("spm-by-held");
+  });
   const byHead = (sprint, cols) => {
     const head = mk(document, "div"), now = bySort(cols); head.className = "spm-by-head";
     const cog = byPanelOf(sprint)?.querySelector(".sn-ag-table th [ng-click^='handleColumnConfiguration']");
@@ -8535,7 +8573,7 @@
       row.setAttribute("aria-expanded", String(open));
       const cell = (cls, text = "") => { const c = mk(document, "span", text); c.className = cls; return c; };
       const face = cell("spm-by-face", g.who ? initials(g.name).slice(0, 2) : "?");
-      face.style.background = g.who ? BY_HUES[[...g.who].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 9973, 7) % BY_HUES.length] : "#5a6a72";
+      face.style.background = byHue(g.who);
       const arrow = cell("spm-by-arrow", open ? "▾" : "▸"), bar = cell("spm-by-bar"), sum = cell("spm-by-sum");
       for (const n of [face, arrow, bar]) n.setAttribute("aria-hidden", "true");
       if (g.who) { const fill = cell(over ? "spm-over" : ""); fill.style.width = `${Math.min(100, points / cap * 100)}%`; bar.append(fill); } else bar.style.visibility = "hidden";
@@ -8558,12 +8596,7 @@
         };
         line.draggable = !bySaving.has(r.id);
         line.classList.toggle("spm-by-saving", !line.draggable);
-        line.addEventListener("dragstart", (e) => {
-          const at = bySprintOf(line.closest(".panel"));
-          byDrag = { r, line, was: { sprint, sprintName: at ? at.name : "", who: r.who, name: r.name } };
-          e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", r.num);
-          line.classList.add("spm-by-held");
-        });
+        byDraggable(line, sprint, () => r);
         const grip = cell("spm-by-grip", "≡"); grip.setAttribute("aria-hidden", "true");
         line.append(grip, ...cols.map(show));
         group.append(line);
@@ -8669,7 +8702,7 @@
     if (!box) {
       box = mk(document, "div"); box.className = "spm-ui spm-by-switch";
       const seg = mk(document, "div"); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Show stories");
-      for (const [id, text] of [["list", "As a list"], ["person", "By person"]]) {
+      for (const [id, text] of [["list", "As a list"], ["cards", "As cards"], ["person", "By person"]]) {
         const b = mk(document, "button", text); b.type = "button"; b.dataset.mode = id;
         b.addEventListener("click", () => { setSetting("spBy", id); byPerson(); });
         seg.append(b);
@@ -8679,12 +8712,59 @@
       box.append(seg, all);
       bar.append(box);
     }
-    for (const b of box.querySelectorAll("[data-mode]")) { const on = String((b.dataset.mode === "person") === byOn()); if (b.getAttribute("aria-pressed") !== on) b.setAttribute("aria-pressed", on); }
+    for (const b of box.querySelectorAll("[data-mode]")) { const on = String(b.dataset.mode === (byOn() ? "person" : agCardsOn() ? "cards" : "list")); if (b.getAttribute("aria-pressed") !== on) b.setAttribute("aria-pressed", on); }
     const all = box.querySelector(".spm-by-all"), text = byAllOpen ? "Close all" : "Open all";
     all.hidden = !byOn();
     if (all.textContent !== text) all.textContent = text;
   };
-  const byToList = (panel) => { panel.classList.remove("spm-by-on"); panel.querySelector(".spm-by")?.remove(); };
+  // As cards: a card per story, built like the board's own, so that boardCards gives it the card style. A card stays
+  // in the page while its story does: a note or a number being typed on it isn't lost
+  const agCard = (sprint, r) => {
+    const part = (tag, cls, ...kids) => { const n = mk(document, tag); n.className = cls; n.append(...kids); return n; };
+    const li = part("li", "vtb-card spm-ag-card"), title = r.title || "No title", link = byStoryLink(r), face = mk(document, "span", r.who ? initials(r.name).slice(0, 2) : "?");
+    link.className = "sn-card-component-detail open-record-button";
+    li.dataset.story = r.id; li.setAttribute("aria-label", title);
+    const avatar = part("div", "avatar", part("div", "sub-avatar", face)), who = part("div", "vtb-card-assignees-meta", part("div", "avatar-xs avatar-container", avatar));
+    avatar.style.background = byHue(r.who);
+    who.title = r.who ? r.name : "Unassigned";
+    const count = part("div", "vtb-checklist-compact", checkedIcon(), mk(document, "span")); count.hidden = true;
+    li.append(part("div", "vtb-card-component-wrapper",
+      part("div", "vtb-card-header-wrapper", Object.assign(part("div", "sn-card-component sn-card-component_headline", title), { title })),
+      part("div", "vtb-card-component-meta-wrapper", who, part("div", "vtb-compact-sla-checklist", count),
+        part("div", "vtb-card-component_meta_last", link, part("span", "sn-card-component-time")))));
+    li.addEventListener("click", (e) => { if (!e.target.closest("a, button, input, textarea, .spm-sk-ckdrawer, .spm-sk-composer")) link.click(); });
+    byDraggable(li, sprint, () => li.spmRow);
+    return li;
+  };
+  const agDraw = (box, sprint, rows, notes) => {
+    let list = box.querySelector("ul"), note = box.querySelector(".spm-by-note");
+    if (!list) { list = mk(document, "ul"); list.className = "spm-ag-cards"; note = mk(document, "div"); note.className = "spm-by-note"; box.append(list, note); }
+    const have = new Map([...list.children].map((li) => [li.dataset.story, li]));
+    rows.forEach((r, at) => {
+      const look = JSON.stringify([r.num, r.title, r.who, r.name]);
+      let li = have.get(r.id);
+      if (!li || (li.spmLook !== look && !li.querySelector("textarea, input"))) { const was = li; li = agCard(sprint, r); li.spmLook = look; was?.remove(); }
+      have.delete(r.id);
+      li.spmRow = r;
+      li.draggable = !bySaving.has(r.id);
+      li.classList.toggle("spm-by-saving", !li.draggable);
+      if (list.children[at] !== li) list.insertBefore(li, list.children[at] || null);
+    });
+    for (const li of have.values()) li.remove();
+    note.hidden = !notes.length; note.textContent = notes.join(". ");
+    boardChanged();
+  };
+  // The cards to draw on, with what a board writes on its own cards itself: the checklist's count and the story's age
+  const agCards = () => [...document.querySelectorAll(".spm-ag-card")].map((card) => {
+    const leaf = card.querySelector("a.open-record-button"), num = leaf.textContent, info = cardInfo[num], items = info && checkInfo[info.id];
+    const count = card.querySelector(".vtb-checklist-compact"), time = card.querySelector(".sn-card-component-time");
+    const done = items && items.length ? `${items.filter((i) => i.done).length} of ${items.length}` : "", age = info && info.updated ? `${ageText(info.updated)} ago` : "";
+    if (count.lastChild.textContent !== done) { count.lastChild.textContent = done; count.hidden = !done; }
+    if (time.textContent !== age) time.textContent = age;
+    for (const a of card.querySelectorAll("a")) a.draggable = false;   // the whole card is dragged, not the link
+    return { num, leaf, card };
+  });
+  const byToList = (panel) => { panel.classList.remove("spm-by-on"); panel.querySelector(".spm-by, .spm-ag-box")?.remove(); };
   const byClear = () => { document.querySelectorAll(".spm-by-on").forEach(byToList); document.querySelectorAll(".spm-by-switch").forEach((n) => n.remove()); lsOff(); byToast(); };
   CLEANUPS.byPerson = byClear;
   let byWatching = false;
@@ -8703,13 +8783,16 @@
     ensureStyles();
     bySwitch(root);
     lsTick(root);
+    const asCards = agCardsOn();
     for (const link of root.querySelectorAll(".edit-sprint-link")) {
       const panel = link.closest(".panel"), id = panel && bySprintOf(panel).id;
       if (!panel || !id) continue;
       const list = panel.querySelector(".sn-ag-table"), body = panel.querySelector(`tbody[id="${id}"]`);
       // nothing in ServiceNow's list (loading, empty, or no match for the search): it says so itself
-      const own = byOn() && panel.querySelector(".panel-collapse.in") && list && body ? [...body.querySelectorAll("tr[id^='sn_ag_id_']")] : [];
-      if (!own.length) { byToList(panel); continue; }
+      const own = (byOn() || asCards) && panel.querySelector(".panel-collapse.in") && list && body ? [...body.querySelectorAll("tr[id^='sn_ag_id_']")] : [];
+      const wrong = panel.querySelector(asCards ? ".spm-by" : ".spm-ag-box");
+      if (wrong) byToList(panel);
+      if (!own.length) { if (!asCards || !panel.querySelector(".panel-collapse.in .spm-ag-card :is(textarea, input)")) byToList(panel); continue; }
       const cols = byCols(id);
       const sig = `${body.textContent}|${cols.map((c) => c.name)}`;
       byRead(id, sig, cols);
@@ -8723,9 +8806,9 @@
       const rows = listed.filter((r) => !CFG.skipStates.test(r.state)), cancelled = listed.length - rows.length;
       const notes = [read.rows.length > listed.length ? `Showing ${listed.length} of the sprint's ${read.rows.length} stories, the ones in the list for your search` : "",
         cancelled ? `${byCount(cancelled, "cancelled story", "cancelled stories")} left out` : ""].filter(Boolean);
-      let box = panel.querySelector(".spm-by");
+      let box = panel.querySelector(asCards ? ".spm-ag-box" : ".spm-by");
       if (!box) {
-        box = mk(document, "div"); box.className = "spm-ui spm-by"; box.setAttribute("role", "group"); box.setAttribute("aria-label", `${link.textContent.trim()}, stories by person`);
+        box = mk(document, "div"); box.className = asCards ? "spm-ag-box" : "spm-ui spm-by"; box.setAttribute("role", "group"); box.setAttribute("aria-label", `${link.textContent.trim()}, stories ${asCards ? "as cards" : "by person"}`);
         // The page makes its own tooltips of titles, and closing one hides what it was on (its Prototype library
         // answers to "hide"), which moved a story's other columns over. Unheard, the browser shows the title itself
         for (const ev of ["mouseover", "focusin"]) box.addEventListener(ev, (e) => e.stopPropagation());
@@ -8735,6 +8818,7 @@
       const look = JSON.stringify([rows, notes, capacity(), settings().spBySort, cols, byAllOpen, [...byFlipped], [...bySaving]]);
       if (box.bySig === look) continue;
       box.bySig = look;
+      if (asCards) { agDraw(box, id, rows, notes); continue; }
       byDraw(box, id, byGroups(rows), notes, cols);
     }
   }
@@ -8755,13 +8839,13 @@
   };
   function boardChanged() {   // soon, so an answer shows at once and what depends on it is asked for right away
     boardDirty = true;
-    if (!boardKick && isBoardFrame()) boardKick = setTimeout(() => { boardKick = 0; boardPass(); }, 30);
+    if (!boardKick && (isBoardFrame() || agCardsOn())) boardKick = setTimeout(() => { boardKick = 0; boardPass(); }, 30);
   }
   // While the mouse button is down nothing is drawn: the card being dragged and its gap change with every
   // movement, and drawing then makes the drag stutter and works on the board's copy of the card too
   let boardHeld = false;
   const boardPass = () => {
-    if (!document.body || !isBoardFrame()) return;
+    if (!document.body || !(isBoardFrame() || agCardsOn())) return;
     if (!boardWatch) {
       boardWatch = new MutationObserver((list) => { if (list.some(fromBoard)) { boardDirty = true; titleAt = undefined; } });
       for (const ev of ["click", "keydown", "change"]) document.addEventListener(ev, () => { boardDirty = true; }, true);

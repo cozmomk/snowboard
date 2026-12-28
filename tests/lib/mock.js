@@ -289,7 +289,7 @@ function attach(page, db, log) {
   const allField = (v, d) => ({ value: v ?? "", display_value: d ?? v ?? "" });
   const row = (n, r) => ({
     sys_id: allField(`${n}_id`), number: allField(n), story_points: allField(r.pts),
-    state: allField(r.state, (STATES.find(([v]) => v === r.state) || [])[1]),
+    state: allField(r.state, ([...STATES, ["7", "Cancelled"]].find(([v]) => v === r.state) || [])[1]),
     theme: allField(r.theme, THEMES[r.theme]), product: allField(r.product, PRODUCTS[r.product]), project: allField(r.project, (PROJECTS[r.project] || {}).number),
     "project.short_description": allField((PROJECTS[r.project] || {}).short_description || ""), "project.sys_class_name": allField(r.project ? "pm_project" : ""),
     "project.status": allField((PROJECTS[r.project] || {}).status ? "green" : "", (PROJECTS[r.project] || {}).status || ""),
@@ -347,13 +347,14 @@ function attach(page, db, log) {
       const f = u.searchParams.get("sysparm_fields");
       return json(((db.used || {})[f] || []).map((id) => ({ [f]: id })));
     }
-    // Plan the sprint: one person's stories of these sprints, also those with no card (lane "Z"). db.planReadFails: refused
-    const own = p === "/api/now/table/rm_story" && req.method() === "GET" && /^sprintIN([^^]*)\^assigned_to=(\w+)\^ORDERBYglobal_rank$/.exec(u.searchParams.get("sysparm_query") || "");
+    // Plan the sprint: one person's stories (or everyone's) of these sprints, also those with no card (lane "Z").
+    // db.planReadFails: refused; db.aheadFails: only for the next sprint
+    const own = p === "/api/now/table/rm_story" && req.method() === "GET" && /^sprintIN([^^]*)(?:\^assigned_to=(\w+))?\^ORDERBYglobal_rank$/.exec(u.searchParams.get("sysparm_query") || "");
     if (own) {
       (log.ownReads = log.ownReads || []).push(own[1]);
-      if (db.planReadFails) return json(null, 403);
+      if (db.planReadFails || (db.aheadFails && own[1] === "S2")) return json(null, 403);
       return json(Object.entries(db).filter(([, r]) => !r.deleted).map(([n, r]) => ({ ...row(n, r), short_description: allField(r.sd) }))
-        .filter((r) => own[1].split(",").includes(r.sprint.value) && r.assigned_to.value === own[2]));
+        .filter((r) => own[1].split(",").includes(r.sprint.value) && (!own[2] || r.assigned_to.value === own[2])));
     }
     if (p === "/api/now/table/rm_story" && req.method() === "GET" && /^sys_idIN/.test(u.searchParams.get("sysparm_query") || "")) {
       if (u.searchParams.get("sysparm_fields") === "sys_id,description") {   // the description line (Circles)

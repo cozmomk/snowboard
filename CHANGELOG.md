@@ -6,6 +6,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.109.0 | Plan the sprint: **two batteries** instead of one bar. The sprint you're closing drains as stories are finished or moved on, and the next sprint fills towards your capacity (⚙ > Totals), starting from the points already in it. A red line marks the capacity when it goes over |
 | 3.108.0 | Interrupted saves: if you're **signed out or reload halfway through Delivered part**, Plan the sprint opens at that story again and finishes it, with one copy. **Several edits on one row** of the Sprint Planning page wait their turn, so none is dropped. A **late answer** no longer switches Plan the sprint to another story. An update whose answer was lost isn't posted twice when a colleague adds a note after it. **Later sprints that can't be read** say so, with a Retry, and the story stays in its sprint. |
 | 3.107.0 | Plan the sprint: **Also post this on the enhancement** starts ticked when you pick **Finished**. Untick it to keep the update on the story only |
 | 3.106.0 | Story view: the paperclip opens **ServiceNow's own Attachments window**, to add, rename, download or remove files, also on the Sprint Planning page |

@@ -20,9 +20,9 @@ module.exports = async (check) => {
     const b = await openPlan(h);
     check("my stories without a card or hidden are queued, after the ones shown", (await cards(b)) === "On the board|Not on the board|Hidden by a filter", await cards(b));
     const bar = await b.evaluate(() => ({ text: document.querySelector(".spm-pl-track").getAttribute("aria-valuetext"), tip: document.querySelector(".spm-pl-bar").title }));
-    check("the points bar counts them, finished ones too", bar.text === "8 pts completed, 24 pts committed", bar.text);
+    check("the points bar counts them, finished ones too", bar.text === "24 pts left, 24 committed, 8 completed", bar.text);
     check("its hover says how many the board doesn't show", /2 of the 3 stories in the queue aren't among the cards this board shows/.test(bar.tip), bar.tip);
-    check("only the board's sprints are read, once", (h.log.ownReads || []).join("|") === "S1", h.log.ownReads);
+    check("only the board's sprints and the next one are read, once", (h.log.ownReads || []).join("|") === "S1|S2", h.log.ownReads);
     await b.evaluate(() => document.querySelectorAll(".spm-rl-card")[1].click());
     await h.until(() => b.evaluate(() => (document.querySelector(".spm-pl-title") || {}).value === "Not on the board"), 5000, "the story without a card");
     await b.evaluate(() => document.querySelector("[name='spm-plan-mode'][value='move']").click());
@@ -35,7 +35,7 @@ module.exports = async (check) => {
   h = await start({ seed: seed(), settings: { cardStyle: "metric", planMine: false } });
   try {
     const b = await openPlan(h);
-    check("everyone's: only what the board shows, nothing extra read", (await cards(b)) === "On the board" && !h.log.ownReads, [await cards(b), h.log.ownReads]);
+    check("everyone's: only what the board shows; just the next sprint is read, for its battery", (await cards(b)) === "On the board" && (h.log.ownReads || []).join("|") === "S2", [await cards(b), h.log.ownReads]);
   } finally { await h.close(); }
 
   const no = seed();

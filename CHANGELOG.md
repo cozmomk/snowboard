@@ -6,6 +6,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.94.3 | **Large boards**: a board with many cards and swimlanes no longer freezes. The swimlane totals are measured once per redraw instead of once per cell, and while ServiceNow's answers keep coming in, the board is redrawn less often. What you click or change still shows at once |
 | 3.94.2 | Cards: circles stay on the same line as the checklist and other short text. They move to a line of their own only on a card where they don't fit |
 | 3.94.1 | Story window: ServiceNow's **✕** no longer sits on top of **Show all fields**, and the form's square corners no longer stick out of the window's round ones |
 | 3.94.0 | Plan the sprint: **a list of every story in the queue**, down the right side. Click a card to jump to it, search, or drag along the strip of marks. **Skip for now** marks a story to come back to after the others, a half-filled answer shows on its card, and a bar counts the stories done. It replaces the **Back** button and the "3 of 5" count |

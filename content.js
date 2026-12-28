@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.94.2";
+  const VERSION = "3.94.3";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -1683,7 +1683,7 @@
       const n = (was ? was.n : 0) + 1;
       failedReads[path] = { n, error: err.message, until: n < 2 ? 0 : Date.now() + Math.min(5000 * 2 ** (n - 2), 3e5) };
       throw err;
-    } finally { if (!own) boardChanged(); }
+    } finally { if (!own) boardChanged(true); }
   };
   // ServiceNow ignores a search condition on a field that doesn't exist and answers with other records
   // (checked on a live instance), so sprints found by date and team are checked before one is used
@@ -2786,7 +2786,7 @@
               created: parseUtc(v("sys_created_on")), updated: parseUtc(v("sys_updated_on")) };
             changed = changed || !was || JSON.stringify(was) !== JSON.stringify(cardInfo[num]);
           }
-          if (changed) boardChanged();
+          if (changed) boardChanged(true);
         });
     })
       .catch((err) => { boardChanged(); warnOnce("card-lookup", `Couldn't read the stories on the board (${err.message}); badges, icons and totals can't be filled in`); })
@@ -6485,7 +6485,20 @@
     if (pill.title !== title) pill.title = title;
   };
   // A column within a swimlane: a pill at the top right of the cell
-  const totalCell = (cell, value, title) => {
+  // Where a cell's total goes, measured for all cells before any is drawn: with a read after each cell's
+  // changes, the browser worked the whole page out again for every cell (seconds, on a large board)
+  const cellPlace = (cell, cards, boxes) => {
+    // over the cards' points column: as wide as it, its right edge on the cards' right edge. Measured
+    // on a card that's shown (a card hidden by a filter measures 0 and pushed the total a column
+    // left); with none shown, on the column's header box
+    const cr = cell.getBoundingClientRect(), card = cards.find((c) => c.getBoundingClientRect().width > 0);
+    const rail = card && card.querySelector(":scope > .spm-rail");
+    const hbox = card ? null : boxes.get(cell.id);
+    const ref = card ? card.getBoundingClientRect() : hbox ? hbox.getBoundingClientRect() : null;
+    return { right: ref && ref.width > 0 ? Math.max(0, Math.min(Math.round(cr.right - ref.right), Math.round(cr.width / 2))) : 6,
+      width: rail ? Math.round(rail.getBoundingClientRect().width) : hbox ? Math.round(hbox.getBoundingClientRect().width) : 0 };
+  };
+  const totalCell = (cell, value, title, place) => {
     let t = cell.firstElementChild && cell.firstElementChild.classList.contains("spm-total") ? cell.firstElementChild : null;
     if (!t) {
       t = mk(document, "div");
@@ -6494,17 +6507,8 @@
       t.appendChild(mk(document, "span"));
       cell.prepend(t);
     }
-    if (metricTotals()) {
-      // over the cards' points column: as wide as it, its right edge on the cards' right edge. Measured
-      // on a card that's shown (a card hidden by a filter measures 0 and pushed the total a column
-      // left); with none shown, on the column's header box
-      const cr = cell.getBoundingClientRect();
-      const card = [...cell.querySelectorAll("li.vtb-card")].find((c) => isShown(c) && c.getBoundingClientRect().width > 0);
-      const rail = card && card.querySelector(":scope > .spm-rail");
-      const hbox = !card && [...document.querySelectorAll("li.v-lane-header-item")].find((h) => cell.id && h.id === cell.id)?.querySelector(".spm-total-colbox");
-      const ref = card ? card.getBoundingClientRect() : hbox ? hbox.getBoundingClientRect() : null;
-      const right = ref && ref.width > 0 ? Math.max(0, Math.min(Math.round(cr.right - ref.right), Math.round(cr.width / 2))) : 6;
-      const width = rail ? Math.round(rail.getBoundingClientRect().width) : hbox ? Math.round(hbox.getBoundingClientRect().width) : 0;
+    if (place) {
+      const { right, width } = place;
       styleIf(t, `display:flex;justify-content:flex-end;padding:.3em ${right}px 0 0`);
       styleIf(t.firstElementChild, boxCss(true) + (width ? `;width:${width}px` : ""));
     } else {
@@ -6656,21 +6660,24 @@
       capacityRings();
       return;
     }
+    // Read everything first, then draw (see cellPlace)
+    const boxes = new Map(headers.map((h) => [h.id, h.querySelector(".spm-total-colbox")])), rail = metricTotals(), cells = [], lanes = [];
     for (const sl of swimlanes) {
       const laneShown = isShown(sl);
       let laneTotal = 0;
       for (const cell of sl.querySelectorAll("li.vtb-lane")) {
-        let cellTotal = 0;
-        for (const card of cell.querySelectorAll("li.vtb-card")) if (isShown(card)) cellTotal += cardPoints(card);
+        const cards = [...cell.querySelectorAll("li.vtb-card")].filter(isShown);
+        const cellTotal = cards.reduce((sum, card) => sum + cardPoints(card), 0);
         if (laneShown) {
           colTotals[cell.id] = (colTotals[cell.id] || 0) + cellTotal;
           laneTotal += cellTotal;
         }
-        totalCell(cell, cellTotal, "Points of the visible cards in this column of this swimlane");
+        cells.push([cell, cellTotal, rail ? cellPlace(cell, cards, boxes) : null]);
       }
-      totalLane(afterCount(sl.querySelector(".vtb-swimlane-header-title")), laneTotal,
-        "Points of the visible cards in this swimlane, all columns");
+      lanes.push([afterCount(sl.querySelector(".vtb-swimlane-header-title")), laneTotal]);
     }
+    for (const [cell, total, place] of cells) totalCell(cell, total, "Points of the visible cards in this column of this swimlane", place);
+    for (const [anchor, total] of lanes) totalLane(anchor, total, "Points of the visible cards in this swimlane, all columns");
     showColumns("Points of the visible cards in this column, all swimlanes");
     document.querySelectorAll(".spm-sprint-total").forEach((n) => n.remove());   // several sprints: no single total
     clearRings();
@@ -8746,6 +8753,11 @@
   // boardPassMs stays as the safety net, and carries the regular re-reads. In a hidden tab: only real changes
   // (so a board opened in the background is ready when you get to it).
   const boardPassMs = 5000;
+  // Many cards take long to go over, and on a large board answers and changes keep coming. Those wait until the
+  // last pass is four times as long ago as it took (3 s at most), so the page stays free for the user. What the
+  // user does (a click, a choice, a setting, a save) shows at once. A pass under 150 ms (a normal board): no wait
+  let boardTook = 0, boardDone = 0, boardNow = true;
+  const boardWait = () => (boardNow || boardTook < 150 ? 0 : Math.max(0, boardDone + Math.min(4 * boardTook, 3000) - Date.now()));
   let boardDirty = true, boardSettle = false, boardAt = 0, boardSig = "", boardWatch = null, boardKick = 0;
   // our own parts and an open popup don't change the cards; a tooltip of ours on the page neither
   const fromBoard = (m) => {
@@ -8753,9 +8765,12 @@
     if (!n || n.closest(".spm-ui, .modal")) return false;
     return n !== document.body || [...m.addedNodes, ...m.removedNodes].some((x) => x.nodeType === 1 && !x.classList.contains("spm-ui"));
   };
-  function boardChanged() {   // soon, so an answer shows at once and what depends on it is asked for right away
+  // soon, so an answer shows at once and what depends on it is asked for right away. canWait: an answer to a read
+  function boardChanged(canWait = false) {
     boardDirty = true;
-    if (!boardKick && isBoardFrame()) boardKick = setTimeout(() => { boardKick = 0; boardPass(); }, 30);
+    if (!canWait) boardNow = true;
+    if (boardKick && !canWait) { clearTimeout(boardKick); boardKick = 0; }
+    if (!boardKick && isBoardFrame()) boardKick = setTimeout(() => { boardKick = 0; boardPass(); }, Math.max(30, boardWait()));
   }
   // While the mouse button is down nothing is drawn: the card being dragged and its gap change with every
   // movement, and drawing then makes the drag stutter and works on the board's copy of the card too
@@ -8764,7 +8779,7 @@
     if (!document.body || !isBoardFrame()) return;
     if (!boardWatch) {
       boardWatch = new MutationObserver((list) => { if (list.some(fromBoard)) { boardDirty = true; titleAt = undefined; } });
-      for (const ev of ["click", "keydown", "change"]) document.addEventListener(ev, () => { boardDirty = true; }, true);
+      for (const ev of ["click", "keydown", "change"]) document.addEventListener(ev, (/** @type {any} */ e) => { boardDirty = true; if (ev !== "keydown" || e.key === "Enter") boardNow = true; }, true);
       document.addEventListener("visibilitychange", () => { if (!document.hidden) boardChanged(); });
       const letGo = () => { if (boardHeld) { boardHeld = false; boardChanged(); } };
       addEventListener("mousedown", (e) => { if (e.button === 0) boardHeld = true; }, true);
@@ -8773,14 +8788,17 @@
     }
     if (boardHeld) return;
     const sig = [localStorage.getItem(KEY_SETTINGS), localStorage.getItem(KEY_DISMISS), isOn(), innerWidth, innerHeight].join("|");
-    if (sig !== boardSig) { boardSig = sig; boardDirty = true; settingsCache = null; titleAt = undefined; }
+    if (sig !== boardSig) { boardSig = sig; boardDirty = boardNow = true; settingsCache = null; titleAt = undefined; }
     if (!boardDirty && (document.hidden || (!boardSettle && Date.now() - boardAt < boardPassMs))) return;
+    if (boardWait()) return;
+    boardNow = false;
     boardSettle = boardDirty;   // once more on the next tick: what was drawn can move what is measured
     boardDirty = false; boardAt = Date.now();
     boardWatch.disconnect();              // our own changes now don't count (and being watched makes them slower)
     safely("boardCards", boardCards);     // points badges and missing-field icons are always shown; ⇥ only works when ON
     safely("boardTotals", boardTotals);   // point totals per column, swimlane and cell (visible cards only)
     if (["boardCards", "boardTotals"].some((n) => failures[n] && !partsOff.has(n))) boardDirty = true;   // try again on the next tick, up to safely()'s limit
+    boardDone = Date.now(); boardTook = boardDone - boardAt;
     boardWatch.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true,
       attributeFilter: ["class", "style", "id", "hidden", "title", "aria-label", "data-original-title"] });
   };

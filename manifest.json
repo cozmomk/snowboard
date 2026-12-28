@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SNOWboard for ServiceNow",
-  "version": "3.111.0",
+  "version": "3.112.0",
   "description": "Plan the sprint, and see and edit more on the cards and in the story view, on ServiceNow Visual Task Boards",
   "content_scripts": [
     {

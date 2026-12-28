@@ -46,6 +46,30 @@ module.exports = async (check) => {
     check("everyone's: all their points, of the capacity of the people in both sprints", /^73 of 80 pts/.test(await says(b, "next")), await says(b, "next"));
   } finally { await h.close(); }
 
+  // a story sent further out: the second battery is that sprint's, then the next sprint's again
+  const far = seed();
+  far.sprints.S3 = { sys_id: "S3", short_description: "BA 2026-11-02", start_date: "2026-11-02 08:00:00", assignment_group: "G" };
+  Object.assign(far.STRY0000014, { sprint: "S3", pts: "30" });
+  h = await start({ seed: far, settings: { cardStyle: "metric" } });
+  try {
+    const b = await openPlan(h, "move"), name = () => b.evaluate(() => document.querySelector(".spm-pl-bar.spm-next b").textContent);
+    const send = (id) => b.selectOption("#sn-spm-plan [aria-label='Sprint, this story']", id);
+    await read(h, b);
+    check("the next sprint first; the later one isn't read yet", (await name()) === "BA 2026-10-19" && /^5 of 80/.test(await says(b, "next")) && !(h.log.ownReads || []).includes("S3"), [await name(), h.log.ownReads]);
+    await send("S3"); await read(h, b);
+    check("a later sprint picked: its points and capacity", (await name()) === "BA 2026-11-02" && /^30 of 80/.test(await says(b, "next")), [await name(), await says(b, "next")]);
+    await pick(b, "done");
+    check("a finished story goes nowhere: the next sprint", (await name()) === "BA 2026-10-19", await name());
+    await pick(b, "move"); await send("S3");
+    await submitPlan(h);
+    await onStory(h, b, "Finished here");
+    check("the next story is back at the next sprint, which didn't get those points", (await name()) === "BA 2026-10-19" && /^5 of 80/.test(await says(b, "next")) &&
+      (await b.evaluate(() => { const s = document.querySelector("#sn-spm-plan [aria-label='Sprint, this story']"); return s.value; })) === "S2", [await name(), await says(b, "next")]);
+    await pick(b, "move"); await send("S3");
+    check("the later sprint has the story sent there, and is read once", /^38 of 80/.test(await says(b, "next")) && h.log.ownReads.filter((x) => x === "S3").length === 1, [await says(b, "next"), h.log.ownReads]);
+    check("no page errors there", !h.log.errors.length, h.log.errors);
+  } finally { await h.close(); }
+
   const no = seed();
   Object.defineProperty(no, "aheadFails", { value: true, enumerable: false });
   h = await start({ seed: no, settings: { cardStyle: "metric" } });

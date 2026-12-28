@@ -14,7 +14,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.107.0";
+  const VERSION = "3.108.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -1649,6 +1649,8 @@
   // waits 5 seconds, then twice as long each time, up to 5 minutes. Without this, a table that is
   // gone or closed after an upgrade would be asked for again on every pass
   const failedReads = {};   // address -> { n, until, error }
+  // The user asked for it (a click on Submit or Retry): what failed before is tried again at once
+  const tryAgain = (...parts) => { for (const path of Object.keys(failedReads)) if (parts.some((x) => path.includes(x))) delete failedReads[path]; };
   // own: the caller says itself when its answer changes the board (the stories, read again every 20 s)
   const api = async (path, own = false) => {
     const was = failedReads[path];
@@ -2603,16 +2605,15 @@
   };
   // Newest entry of a journal field's display value, as the Table API gives it for the story:
   // "<date time> - <name> (Work notes)\n<text>\n\n<older entries…>"
-  const newestJournalEntry = (display) => {
+  const journalEntries = (display) => {   // newest first
     const t = String(display || "");
     // "<date time> - <name> (Work notes)", also with a bracketed note inside: "(Work notes (Internal Only))"
     // (the date part must hold a digit, so a note line such as "Status - waiting (see ticket)" isn't taken for a header)
-    const re = /^([^\n]*?\d[^\n]*?) - (.+?) \((?:[^()\n]|\([^()\n]*\))*\)\s*$/gm;
-    const first = re.exec(t);
-    if (!first) return t.trim() ? { by: "", text: plainNote(t.split(/\n\s*\n/)[0]) } : null;
-    const second = re.exec(t);
-    return { by: first[2].trim(), text: plainNote(t.slice(first.index + first[0].length, second ? second.index : undefined)) };
+    const heads = [...t.matchAll(/^([^\n]*?\d[^\n]*?) - (.+?) \((?:[^()\n]|\([^()\n]*\))*\)\s*$/gm)];
+    if (!heads.length) return t.trim() ? [{ by: "", text: plainNote(t.split(/\n\s*\n/)[0]) }] : [];
+    return heads.map((m, k) => ({ by: m[2].trim(), text: plainNote(t.slice(m.index + m[0].length, heads[k + 1]?.index)) }));
   };
+  const newestJournalEntry = (display) => journalEntries(display)[0] || null;
   // The journal row first; when that's empty or refused (some roles can count journal entries but
   // not read them), the story's own Work notes field, which the user can read on the form anyway
   const fetchLastNote = (id, table = CFG.table) => api(`/api/now/table/${CFG.journalTable}?sysparm_query=` +
@@ -2623,7 +2624,15 @@
     .then((n) => n || api(`/api/now/table/${table}/${id}?sysparm_fields=${CFG.notesField}&sysparm_display_value=true&sysparm_exclude_reference_link=true`)
       .then((r) => { const e = newestJournalEntry(r && r[CFG.notesField]); return e ? { at: 0, by: e.by, text: e.text } : { at: 0, by: "", text: "" }; }));
   // After a dropped connection: is the note there already? (the user's, so not one from before the try)
-  const noteLanded = (id, text, since, table) => fetchLastNote(id, table).then((n) => squash(n.text) === squash(plainNote(text)) && (!n.at || n.at > since - 3e5));
+  // Someone may have added a note after it, so every note since the try is looked at, not only the newest
+  const noteLanded = async (id, text, since, table) => {
+    const is = (t) => squash(plainNote(t)) === squash(plainNote(text));
+    const rows = await api(`/api/now/table/${CFG.journalTable}?sysparm_query=${encodeURIComponent(`element=${CFG.notesField}^element_id=${id}^ORDERBYDESCsys_created_on`)}&sysparm_fields=value,sys_created_on&sysparm_limit=50`).catch(() => null);
+    if (rows && rows.length) return rows.some((r) => is(r.value) && !(parseUtc(r.sys_created_on) <= since - 3e5));
+    // the journal can't be read: the field itself shows its notes, newest first, with no time to go by
+    const r = await api(`/api/now/table/${table || CFG.table}/${id}?sysparm_fields=${CFG.notesField}&sysparm_display_value=true&sysparm_exclude_reference_link=true`);
+    return journalEntries(r && r[CFG.notesField]).slice(0, 10).some((e) => is(e.text));
+  };
   const dropped = (err) => !/^HTTP/.test(err.message) && !err.lost;
   // One tooltip at a time, for all of the sketch layout's hover details (never also a native title)
   const hideNoteTip = (anchor) => { if (!anchor || noteTipFor === anchor) { noteTip?.remove(); noteTip = null; noteTipFor = null; } };
@@ -6347,7 +6356,7 @@
   // Complete, the story itself is changed, and the next one loads.
   // In the code, "copy" is the completed copy and "orig" the story itself.
   const PLAN_KINDS = { state: "choice", story_points: "number", sprint: "sprint", description: "text", acceptance_criteria: "html" };   // the rest: ref
-  const plan = { open: false, at: 0, queue: [], drafts: {}, recs: {}, results: {}, info: {}, stories: [], sprints: [], next: {}, sprint: "", busy: false, msg: "", sig: "" };
+  const plan = { open: false, at: 0, queue: [], drafts: {}, recs: {}, results: {}, info: {}, stories: [], sprints: [], next: {}, nextBad: {}, run: null, sprint: "", busy: false, msg: "", sig: "" };
   const planRoot = () => document.getElementById("sn-spm-plan");
   const px = (tag, cls, text) => { const n = mk(document, tag, text); if (cls) n.className = cls; return n; };
   const planFieldOn = (f) => !!settings()[`plan_${f}`];
@@ -6542,7 +6551,8 @@
     const next = (plan.next[plan.sprint] || []).find((x) => !x.other), stays = mode === "done" || mode === "cancel";
     d.mode = mode;
     d.orig.state = mode === "done" ? planClosed() : mode === "cancel" ? planCancelled() : uvVal(rec.state);
-    d.orig.sprint = stays ? uvVal(rec.sprint) : next ? next.id : "";
+    d.orig.sprint = stays || (!next && plan.nextBad[plan.sprint]) ? uvVal(rec.sprint) : next ? next.id : "";
+    d.noNext = !stays && !next;   // nobody picked it: it follows once a next sprint is known
     return planPoints(d, rec);
   };
   // The points nobody typed yet. Taking the completed ones off, they have to be typed (the box starts
@@ -6599,6 +6609,30 @@
   const planParentText = (d) => (d.mode === "split" && !settings().planOneNote ? d.copyNote : d.note).trim();
   const planPosted = (d) => Object.values(d.posted).map((p) => p.number).join(" and ");
   const planBegun = (d) => !!(d.made || d.noted || d.part || planPosted(d));
+  // A save that stopped halfway (signed out, a closed connection) is kept for this tab, so that it can be finished
+  // after a reload instead of started again. It goes once the story is saved, and with the tab
+  const KEY_HALF = "sn_spm_half";
+  const planUser = () => String((W.NOW && W.NOW.user_id) || (W.g_user && W.g_user.userID) || "");
+  const planHalf = () => {
+    try { const all = JSON.parse(sessionStorage.getItem(KEY_HALF)) || {}; return Object.fromEntries(Object.entries(all).filter(([, x]) => x && x.by === planUser() && x.draft && Date.now() - x.at < CFG.copyGuardMs)); } catch { return {}; }
+  };
+  const planKeep = (num) => {
+    const all = planHalf(), d = plan.drafts[num];
+    if (d && (planBegun(d) || d.before || d.noteTried || Object.keys(d.alsoTried).length)) all[num] = { at: Date.now(), by: planUser(), sprint: d.copy.sprint, draft: d }; else delete all[num];
+    try { if (Object.keys(all).length) sessionStorage.setItem(KEY_HALF, JSON.stringify(all)); else sessionStorage.removeItem(KEY_HALF); } catch {}   // full: it's kept until a reload, as before
+  };
+  // The first story with one. A story in another sprint than then got there after all: nothing left to finish
+  const planRestore = () => {
+    let first = "";
+    for (const [num, x] of Object.entries(planHalf())) {
+      if (!plan.info[num]) continue;
+      if (plan.info[num].sprint !== x.sprint) { if (!plan.drafts[num]) planKeep(num); continue; }
+      if (plan.drafts[num]) continue;
+      plan.drafts[num] = { ...x.draft, dirty: true };
+      first = first || num;
+    }
+    return first;
+  };
   // What will be written, kept per story while the page is open, so closing the dialog or going
   // back loses nothing
   const planDraft = (num) => {
@@ -6640,7 +6674,7 @@
       "&sysparm_fields=sys_id,number,short_description&sysparm_exclude_reference_link=true&sysparm_limit=20") || [];
     const find = (rows) => rows.find((r) => !d.before.includes(r.sys_id) && isCopyOf(r.short_description, d.title));
     const rows = await mine();
-    if (d.before) { const found = find(rows); if (found) return found; } else d.before = rows.map((r) => r.sys_id);
+    if (d.before) { const found = find(rows); if (found) return found; } else { d.before = rows.map((r) => r.sys_id); planKeep(num); }
     let dropped = false;
     try {
       const r = await fetch(`/${CFG.table}.do`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -6678,6 +6712,7 @@
     }
     if (!split && !began && !Object.keys(planChanges(d, plan.recs[num])).length) { say("Nothing would change. Use Skip to leave the story as it is.", true); planDraw(); return; }
     plan.busy = true; say(""); planDraw();
+    tryAgain(plan.info[num].id, "getUserName", ...Object.keys(d.alsoTried), ...(d.made ? [d.made.sys_id] : []));
     const step = (text) => { const n = planRoot()?.querySelector(".spm-pl-say"); if (n) n.textContent = text; };
     const http = (err) => /^HTTP/.test(err.message);
     let moved = false;
@@ -6710,6 +6745,7 @@
           return;
         }
         d.posted[to.id] = to; d.dirty = began = true;
+        planKeep(num);
         logEvent(`${num} update also posted on ${to.number} (${text.length} characters)`);
       }
       if (split && !d.copyDone) {
@@ -6725,6 +6761,7 @@
           }
           if (first[CFG.notesField]) d.noted = true;
           d.base = { ...d.shared }; d.dirty = d.part = true;
+          planKeep(num);
           const was = rec;
           rec = plan.recs[num] = await planLoadRec(num, true);
           if (["state", "story_points", "sprint", "assigned_to"].some((f) => uvVal(rec[f]) !== uvVal(was[f])) || squash(uvVal(rec.short_description)) !== squash(d.title)) {   // (d.mod stays: the draft starts again from these)
@@ -6741,6 +6778,7 @@
             return;
           }
           d.dirty = true;
+          planKeep(num);
           markCopied(num);
           logEvent(`${num} copied → ${d.made.number} (planning queue)`);
         }
@@ -6751,6 +6789,7 @@
           // tried before, and the answer never came: it may be done already
           const was = d.copyTried ? await api(`/api/now/table/${CFG.table}/${d.made.sys_id}?sysparm_fields=state`) : null;
           d.copyTried = true;
+          planKeep(num);
           if (!was || was.state !== d.copy.state) d.made.state = ((await apiPatch(d.made.sys_id, planCopyBody(d, rec))) || {}).state;
         } catch (err) {
           if (err.lost) {
@@ -6758,10 +6797,17 @@
             d.made.state = uvVal(err.saved.state);
             if (err.lost.includes("story_points") && "story_points" in err.saved) d.copy.story_points = uvVal(err.saved.story_points);
             say(`ServiceNow made the copy ${d.made.number}, but ${err.message.replace("ServiceNow ", "it ")} on it. Check that copy. This story hasn't moved; submit again to move it.`, true); return; }
+          if (/^HTTP 404/.test(err.message)) {   // deleted since: made again, not tried forever
+            const gone = d.made.number;
+            Object.assign(d, { made: null, before: null, copyTried: false });
+            say(`The copy ${gone} isn't there any more. This story hasn't moved. Submit again to make a new one.`, true);
+            return;
+          }
           say(`ServiceNow made the copy ${d.made.number}, but it couldn't be completed (${http(err) ? err.message : "the connection dropped"}), so it may still be a draft. This story hasn't moved. Submit again to finish: no second copy is made.`, true);
           return;
         }
         d.copyDone = true;
+        planKeep(num);
         logEvent(`${d.made.number} completed with ${d.copy.story_points || "no"} points (planning queue)`);
         planMolt("completed", d);
       }
@@ -6787,7 +6833,7 @@
       planGo();
     } catch (err) {
       say(planBegun(d) ? `Couldn't read the story (${err.message}). What was already saved stays: submit again to go on from there.` : `Couldn't check the story before saving (${err.message}), so nothing was saved.`, true);
-    } finally { plan.busy = false; planDraw(moved); }
+    } finally { plan.busy = false; planKeep(num); planDraw(moved); }
   };
   // What was saved, shown as it happens: the story lifts off a grey copy of itself (the copy exists), the
   // copy gets its tick (it's complete), and the story moves on to the next sprint (it's there). Only the
@@ -6895,20 +6941,40 @@
     plan.timer = setTimeout(() => { if (plan.open && planCurrent() === num) planLoadStep(); }, 200);
   };
   const planLoadStep = () => {
+    const run = plan.run;
     planSayGone(planCurrent());
     planDraw(true);
     const want = [plan.queue[plan.at], plan.queue[plan.at < plan.queue.length ? planNextAt() : -1]].filter((n) => n && !plan.recs[n]);   // and the one after, so Submit moves on at once
     for (const num of want) {
-      planLoadRec(num, true).then((rec) => { plan.recs[num] = plan.recs[num] || rec; }, (err) => { if (num === planCurrent()) { plan.msg = `Couldn't read ${num} (${err.message}). Skip it, or close and try again.`; plan.bad = true; } })
-        .then(() => { if (num === planCurrent()) { planSayGone(num); planDraw(true); } });
+      planLoadRec(num, true).then((rec) => { if (plan.run === run) plan.recs[num] = plan.recs[num] || rec; }, (err) => { if (plan.run === run && num === planCurrent()) { plan.msg = `Couldn't read ${num} (${err.message}). Skip it, or close and try again.`; plan.bad = true; } })
+        .then(() => { if (plan.run === run && num === planCurrent()) { planSayGone(num); planDraw(true); } });
     }
+  };
+  // The later sprints, once. Not read: that stays on screen, with a Retry, and stories stay in their sprint
+  // meanwhile, so it never looks as if there is no next sprint
+  const planReadNext = async (id) => {
+    if (plan.next[id]) return;
+    try { plan.next[id] = await planLoadNext(plan.sprints.find((s) => s.id === id)); delete plan.nextBad[id]; } catch (err) { plan.nextBad[id] = err.message; return; }
+    const next = plan.next[id].find((x) => !x.other);
+    if (next) for (const n of plan.queue) { const d = plan.drafts[n]; if (d && d.noNext) { d.orig.sprint = next.id; d.noNext = false; } }
+  };
+  const planRetryNext = async () => {
+    const id = plan.sprint, run = plan.run;
+    if (plan.busy || plan.loading) return;
+    tryAgain("/table/rm_sprint?");
+    plan.loading = true; planDraw();
+    await planReadNext(id);
+    if (plan.run !== run || plan.sprint !== id) return;
+    plan.loading = false;
+    planDraw(true);
   };
   const planSetSprint = async (id, first) => {
     plan.sprint = id; plan.at = -1; plan.msg = ""; plan.again = false;
     plan.queue = plan.stories.filter((n) => plan.info[n].sprint === id);
     plan.loading = true; planDraw();
-    try { if (!plan.next[id]) plan.next[id] = await planLoadNext(plan.sprints.find((s) => s.id === id)); } catch (err) { plan.msg = `The later sprints couldn't be read (${err.message}).`; plan.bad = true; }
-    if (plan.sprint !== id) return;
+    const run = plan.run;
+    await planReadNext(id);
+    if (plan.sprint !== id || plan.run !== run) return;
     plan.loading = false;
     plan.at = plan.queue.indexOf(first);
     if (plan.at < 0) planGo(); else planLoadStep();
@@ -6928,6 +6994,7 @@
   // asked: the story to start at (⇥ on its card), also when it's someone else's
   const planOpen = async (asked = "") => {
     if (plan.open) return;
+    const run = plan.run = {}, left = () => !plan.open || plan.run !== run;   // closed meanwhile, or closed and opened again
     settingsCache = null;   // ⚙ is in the page's top frame: a switch flipped just now counts
     ensureStyles(); ensurePlanStyles();
     Object.assign(plan, { open: true, asked, fields: false, loading: true, busy: false, msg: "", bad: false, queue: [], at: 0, results: {}, recs: {}, skipped: {}, again: false, titles: {}, find: "", tab: "all", rail: null, railKeys: false, shown: null, sprints: [], stories: [], sprint: "", last: null, back: document.activeElement });
@@ -6943,14 +7010,15 @@
     for (const ev of ["keyup", "keypress"]) root.addEventListener(ev, (e) => e.stopPropagation());
     document.body.appendChild(root);
     planCover(true);
-    planDraw();
+    planDraw(true);   // with the focus in it, so Esc closes it while it loads
     fetchChoices("state");
     try {
-      plan.me = settings().planMine ? await planMyId() : "";
-      if (!plan.open) return;
+      const me = settings().planMine ? await planMyId() : "";
+      if (left()) return;
+      plan.me = me;
       const found = await planFind();
       if (asked && !found.some((x) => x.num === asked)) found.unshift(...await planReadAsked());
-      if (!plan.open) return;
+      if (left()) return;
       const all = found.filter((x, k, l) => (x.num === asked || planIsMine(x.info)) && l.findIndex((y) => y.num === x.num) === k), ended = (x) => CFG.noRolloverStates.test(x.info.stateLabel || "");
       const open = all.filter((x) => x.info.sprint && !ended(x) && !x.copy);
       plan.stories = open.map((x) => x.num);
@@ -6959,12 +7027,16 @@
       plan.closed = Object.fromEntries(all.filter((x) => ended(x) && !CFG.skipStates.test(x.info.stateLabel)).map((x) => [x.num, x.info]));
       plan.off = open.filter((x) => x.off).map((x) => x.num);   // yours, but not among the cards the board shows
       plan.copies = all.filter((x) => x.copy && !ended(x)).map((x) => x.info);
-      plan.sprints = await planLoadSprints(plan.stories);
-      if (!plan.open) return;
+      const sprints = await planLoadSprints(plan.stories);
+      if (left()) return;
+      plan.sprints = sprints;
+      const kept = planRestore();
       if (plan.info[asked]) { await planSetSprint(plan.info[asked].sprint, asked); return; }
-      await planSetSprint(planPickSprint(plan.sprints));
+      await planSetSprint(kept ? plan.info[kept].sprint : planPickSprint(plan.sprints), kept);
+      if (left()) return;
+      if (kept && planCurrent() === kept) { plan.msg = `Saving ${kept} was interrupted. What was already saved is remembered: check it, then submit again to finish. Nothing is recorded twice.`; plan.bad = true; planDraw(); }
       if (asked) { plan.msg = `${asked} can't be planned any more: it's finished, or no longer in a sprint.`; plan.bad = true; planDraw(); }
-    } catch (err) { plan.loading = false; plan.msg = `Couldn't read the sprint (${err.message}).`; plan.bad = true; planDraw(); }
+    } catch (err) { if (left()) return; plan.loading = false; plan.msg = `Couldn't read the sprint (${err.message}).`; plan.bad = true; planDraw(); }
   };
   const planClose = () => {
     if (plan.busy) return;   // a save is on its way: its outcome has to be seen
@@ -7164,17 +7236,18 @@
       return planSelect(name, ch.length ? ch : [{ value: uvVal(rec[f]), label: uvDisp(rec[f]) }], into[f], (v) => { set(v); planDraw(); });
     }
     if (kind === "sprint") {
+      const pick = (v) => { if (who === "orig") d.noNext = false; set(v); };
       const cur = { value: uvVal(rec.sprint), label: uvDisp(rec.sprint) };
       const next = (plan.next[plan.sprint] || []).map((s) => ({ value: s.id, label: s.name }));
       const FIND = "find", from = plan.sprint;
       const s = planSelect(name, [...(who === "copy" ? [cur, ...next] : [...next, cur, { value: "", label: "No sprint" }]), { value: FIND, label: "Search in ServiceNow…" }], into[f], (v) => {
-        if (v !== FIND) { set(v); planDraw(); return; }
+        if (v !== FIND) { pick(v); planDraw(); return; }
         s.value = into[f];
         const ok = openLookup("rm_sprint", "", (id, shown) => readLink("rm_sprint", id, shown).then((o) => {
           if (!plan.open || planCurrent() !== num) return;
           const list = plan.next[from] = plan.next[from] || [];
           if (id !== cur.value && !list.some((x) => x.id === id)) list.push({ id, name: o.name });
-          set(id); planDraw();
+          pick(id); planDraw();
         }));
         if (!ok) { plan.msg = POPUP_BLOCKED; plan.bad = true; planDraw(); }
       });
@@ -7517,6 +7590,10 @@
     const body = px("div", "spm-pl-body");
     if (plan.loading) { if (!plan.msg) body.append(px("div", "spm-pl-k", "Reading the sprint…")); } else if (num) planStep(num, body); else planSummary(body);
     if (plan.msg) { const m = px("div", "spm-pl-msg" + (plan.bad ? " spm-bad" : ""), plan.msg); m.setAttribute("role", "alert"); body.append(m); }
+    if (plan.nextBad[plan.sprint] && num && !plan.loading) {
+      const m = px("div", "spm-pl-msg spm-bad", `The later sprints couldn't be read (${plan.nextBad[plan.sprint]}), so stories stay in this sprint unless you pick another. `), again = smallButton("Retry", planRetryNext);
+      again.disabled = plan.busy; m.setAttribute("role", "alert"); m.append(again); body.append(m);
+    }
     const foot = px("div", "spm-pl-foot"), last = px("span", "spm-pl-last"), r = plan.last && plan.results[plan.last];
     last.setAttribute("role", "status");
     if (r && num) {
@@ -7886,7 +7963,7 @@
   // The box goes beside what the cell shows, which is hidden meanwhile: in ServiceNow's lists that is Angular's
   const byEdit = (cell, story, key, was) => {
     const field = BY_EDITS[key];
-    if (bySaving.has(story.id) || cell.querySelector(".spm-by-edit")) return;
+    if (cell.querySelector(".spm-by-edit")) return;
     hideNoteTip();
     if (field.kind === "note") { byNote(cell, story); return; }
     if (field.kind === "choice" || field.kind === "ref") { byPick(cell, story, key, was); return; }
@@ -8026,9 +8103,9 @@
     };
     list();
   };
+  const byTurn = new Map();   // story -> its last save that waits: one at a time, in the order they were made
   const bySaveField = async (story, F, was, to, undoing) => {
     const { id, num } = story, { name, kind, say, now } = BY_EDITS[F], number = kind === "number";
-    if (bySaving.has(id)) return;
     const same = (a, b) => sameValue(a.v, b.v, number), is = (k) => k === F || k.endsWith(`.${F}`);
     const put = (x) => {
       const own = { [CFG.pointsField]: { points: x.v }, state: { state: x.d }, short_description: { title: x.v }, assigned_to: { who: x.v, name: x.d } }[F];
@@ -8042,6 +8119,18 @@
       if (!x || !(F in x)) throw new Error(`its ${name} can't be read`);
       return { v: uvVal(x[F]), d: uvDisp(x[F]) };
     };
+    if (bySaving.has(id) || byTurn.has(id)) {
+      const last = byTurn.get(id);
+      let done;
+      const mine = new Promise((/** @type {(x?: any) => void} */ ok) => { done = ok; });
+      byTurn.set(id, mine);
+      put(to); byPerson();   // shown meanwhile
+      await last;
+      while (bySaving.has(id)) await new Promise((ok) => setTimeout(ok, 50));
+      if (byTurn.get(id) === mine) byTurn.delete(id);
+      setTimeout(done);   // the next one waits for this one's bySaving
+    }
+    tryAgain(id);
     bySaving.add(id);
     put(to);
     byLast = num;

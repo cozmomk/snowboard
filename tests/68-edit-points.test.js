@@ -24,10 +24,11 @@ module.exports = async (check) => {
     const send = (r, result, status = 200) => r.fulfill({ status, contentType: "application/json", body: JSON.stringify({ result }) });
     await p.context().route(/agile_board\.do/, (r) => r.fulfill({ contentType: "text/html", body: HTML }));
     await p.context().route(/\/api\/now\/table\/rm_story\?.*sprint%3D/, (r) => send(r, stories.filter((s) => s.sprint === A).map(rec)));
-    await p.context().route(/\/api\/now\/table\/rm_story\/\w+/, (r) => {
+    await p.context().route(/\/api\/now\/table\/rm_story\/\w+/, async (r) => {
       const s = stories.find((x) => r.request().url().includes(x.id));
       if (r.request().method() === "PATCH") {
         saves.push([s.num.slice(-2), r.request().postDataJSON()]);
+        if (mode === "slow") await new Promise((ok) => setTimeout(ok, 1200));
         if (mode === "refuse") return send(r, null, 403);
         if (mode === "policy") return r.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: { message: "Operation Failed", detail: "Acceptance criteria is mandatory" }, status: "failure" }) });
         for (const [k, v] of Object.entries(r.request().postDataJSON())) s[{ story_points: "points", short_description: "title", assigned_to: "who", work_notes: "notes" }[k] || k] = k === "assigned_to" ? Object.keys(IDS).find((n) => IDS[n] === v) : v;
@@ -116,6 +117,19 @@ module.exports = async (check) => {
     mode = "policy";
     await of(10, 1).dblclick(); await p.locator(".spm-by-edit select").selectOption("3"); await said(/wasn't saved: Acceptance criteria is mandatory \(HTTP 403\)/);
     check("a refused change says ServiceNow's reason, and goes back", (await of(10, 1).textContent()) === "Ready");
+    mode = "";
+
+    // a second and a third edit on the same story while the first is still being saved
+    mode = "slow";
+    const from = saves.length;
+    await of(10, 0).dblclick(); await box.fill("Renamed"); await pts(10).dblclick();
+    await h.until(() => saves.length > from, 4000, "the first save");
+    await p.locator(".spm-by-num .spm-by-edit").fill("21"); await p.locator(".spm-by-num .spm-by-edit").press("Enter");
+    await of(10, 1).dblclick(); await p.locator(".spm-by-edit select").selectOption("2");
+    await h.until(() => saves.length === from + 3, 8000, "all three saves").catch(() => {});
+    await said(/0090010 is now Work in progress/);
+    check("edits made while one is being saved wait their turn, none is dropped", JSON.stringify(saves.slice(from)) === JSON.stringify([["10", { short_description: "Renamed" }], ["10", { story_points: "21" }], ["10", { state: "2" }]]) &&
+      (await pts(10).textContent()) === "21", saves.slice(from));
     mode = "";
 
     const cell = (id, i) => p.locator(`#sn_ag_id_${at(id).id} td`).nth(i);

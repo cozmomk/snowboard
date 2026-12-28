@@ -144,7 +144,7 @@ First, turn on **Sprint planning** at the bottom right of the board, or press **
 
 Click **▶ Plan the sprint**. It shows the unfinished stories on your board, one at a time. Filter the board to one person to do only theirs.
 
-<img src="docs/images/plan-after.png" width="780" alt="The planning window: Delivered part is picked out of four answers, a line says what Submit will do, and one card for the work completed, with points, an update and a green Complete sign, has an arrow to the dashed place in the next sprint it moves to">
+<img src="docs/images/plan-after.png" alt="The planning window beside a list of every story in the sprint, with a progress bar: one is marked to come back to, and the open one shows what was filled in. In the window, Delivered part is picked out of four answers, a line says what Submit will do, and one card for the work completed, with points, an update and a green Complete sign, has an arrow to the dashed place in the next sprint it moves to">
 
 Say what happened to each story:
 
@@ -155,7 +155,7 @@ Say what happened to each story:
 | **Finished** | Marks it Complete |
 | **Cancelled** | Marks it Cancelled |
 
-**Nothing is saved until you click Submit.** **Skip** leaves a story as it is. If someone else changed it in the meantime, nothing is saved and you see their version first.
+**Nothing is saved until you click Submit.** The list on the right shows every story: click one to jump to it. **Skip for now** leaves a story as it is and brings it back after the others. If someone else changed it in the meantime, nothing is saved and you see their version first.
 
 ### Do one story
 

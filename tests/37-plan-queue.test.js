@@ -43,7 +43,7 @@ module.exports = async (check) => {
     await h.until(() => has(".spm-pts, .spm-sk-pts, .spm-roll"), 8000, "stories read");
     await h.page.click("#sn-spm-plan-btn");
     await onStory("Worked on");
-    check("the queue: the current sprint's unfinished, visible stories", /1 of 3/.test(await text()), await text());
+    check("the queue: the current sprint's unfinished, visible stories", /0 of 3 done/.test(await text()), await text());
     check("one card for the work done, with points and one comment; State, Points and Sprint for what's left", !(await has("[aria-label='State, work completed'],[aria-label='Sprint, work completed']")) &&
       (await sel("State, this story")) === "Work in progress" && (await sel("Sprint, this story")) === "BA 2026-10-19" && /of 8 planned/.test(await text(".spm-pl-card")) &&
       (await B().evaluate(() => document.querySelectorAll(".spm-pl-title").length + document.querySelectorAll("#sn-spm-plan textarea").length)) === 2);
@@ -165,7 +165,7 @@ module.exports = async (check) => {
     check("the finished half shows as done", /✓ Complete/.test(await text(".spm-pl-ghost")) && !(await has(".spm-pl-card")));
     await h.page.keyboard.press("Escape");
     await h.page.click("#sn-spm-plan-btn");
-    await h.until(async () => /1 of/.test(await text()), 6000, "reopened");
+    await h.until(async () => /0 of \d done/.test(await text()) && (await has(".spm-pl-title")), 6000, "reopened");
     while ((await title()) !== "Also worked on") { await B().click("#sn-spm-plan .spm-pl-foot button:has-text('Skip')"); await h.page.waitForTimeout(150); }
     check("closing the window doesn't lose where it was", /✓ Complete/.test(await text(".spm-pl-ghost")), await text());
     h.db.patchDenied = false;
@@ -183,7 +183,7 @@ module.exports = async (check) => {
     await h.until(() => has(".spm-pts, .spm-sk-pts, .spm-roll"), 8000, "stories read");
     const before = { c: h.log.creates.length, p: h.log.patches.length };
     await h.page.click("#sn-spm-plan-btn");
-    await h.until(async () => /1 of/.test(await text()) && !(await has(".spm-pl-go:disabled")), 6000, "queue again");
+    await h.until(async () => /0 of \d done/.test(await text()) && (await has(".spm-pl-title")) && !(await has(".spm-pl-go:disabled")), 6000, "queue again");
     await pick("done");
     await B().fill("#sn-spm-plan textarea", "All of it");
     await B().click(".spm-pl-go");

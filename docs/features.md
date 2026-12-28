@@ -141,7 +141,12 @@ Goes through the unfinished stories the board is showing, one at a time. Filter 
 | **Finished** | The story is marked Complete in this sprint |
 | **Cancelled** | The story is marked Cancelled where it is |
 
-- **Nothing is created or changed before Submit.** Ctrl+Enter (⌘+Enter on a Mac) submits, **Skip** leaves a story alone, Esc closes
+- **Nothing is created or changed before Submit.** Ctrl+Enter (⌘+Enter on a Mac) submits, Esc closes
+- **The list on the right** has every story in the queue. Click one to jump to it, or use ↑ and ↓ once you're in the list. Search it by title, number or person, or show only **To do**, **Come back** or **Done**
+- **Skip for now** leaves a story alone and marks it **Come back to this**. After the other stories, the skipped ones come up once more
+- **What you fill in stays** when you go to another story. Its card says **Not submitted** and shows your answer
+- **The strip of marks** on the list's left edge has one per story: green is done, amber is skipped, blue is not submitted. Point at one for its title, or drag along it to run through the list. The arrow at the top shrinks the list to just this strip
+- **Two bars:** the list's bar counts stories. The one at the top of the window counts the sprint's points
 - **An update** you write is saved as a work note, on both stories when partly done
 - **Fields** chooses what each step shows. **Undo** puts one field back, **Undo changes** the whole story
 - **Points remaining** start at the points completed, or at what's left with ⚙ > Plan > **Take completed points off**

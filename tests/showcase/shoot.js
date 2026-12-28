@@ -216,7 +216,8 @@ const pictures = {
       await h.wait(400);
       await h.page.mouse.move(2, 2);
       await h.board().evaluate(() => document.activeElement.blur());
-      await (await h.board().$(".spm-pl-box")).screenshot({ path: file });
+      const f = await (await h.page.$("iframe")).boundingBox();
+      await h.page.screenshot({ path: file, clip: { x: 0, y: f.y, width: 1312, height: Math.min(f.height, 640) } });
     } finally { await h.close(); }
   }
 };

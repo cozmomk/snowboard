@@ -129,6 +129,17 @@ module.exports = async (check) => {
     await card.locator("a.open-record-button").click();
     check("...the number", (await forms()) === "STRY0090020,STRY0090011" && !(await win.count()), await forms());
 
+    // a field changed and the window closed at once: a refusal that comes after is said on the page
+    const late = async (r) => { if (r.request().method() !== "PATCH") return r.fallback(); await new Promise((ok) => setTimeout(ok, 600)); return r.fulfill({ status: 403, contentType: "application/json", body: "{}" }); };
+    await p.context().route(/\/table\/rm_story\//, late);
+    await card.locator(".sn-card-component_headline").click(); await win.waitFor();
+    await win.locator(".spm-uv-val[aria-label^='Story points']").click(); await win.locator(".spm-uv-editor input").fill("77");
+    await win.locator(".spm-ag-close").click(); await gone();
+    const told = () => p.evaluate(() => (document.querySelector("#sn-spm-by-toasts .spm-bad") || {}).textContent || "");
+    await h.until(async () => /Story points of STRY0090011 not saved: HTTP 403/.test(await told()), 4000, "the refusal").catch(() => {});
+    check("closed before a save is refused: the page says so", /not saved: HTTP 403/.test(await told()), await told());
+    await p.context().unroute(/\/table\/rm_story\//, late);
+
     noActivity = true;
     await card.locator(".sn-card-component_headline").click(); await win.waitFor();
     await h.until(async () => /activity can't be read here \(HTTP 403\)/.test(await text(".spm-ag-acts-said")), 4000, "the message");

@@ -193,4 +193,31 @@ async function planning(check) {
   } finally { await h.close(); }
 }
 
-module.exports = async (check) => { await cards(check); await planning(check); };
+// More than 1,000 stories in the sprints listed, and more than 100 sprints: ServiceNow's answers hold no more than that
+async function many(check, mine) {
+  const h = await start({ settings: { cardStyle: "metric", planMine: mine } });
+  try {
+    const p = h.page, stories = seed(); await page(h, stories);
+    const old = Array.from({ length: 120 }, (_, k) => ({ id: `${k}`.padStart(32, "e"), name: `Old ${k}`, at: `2020-01-01 08:${String(k % 60).padStart(2, "0")}:00` }));
+    const f = (value, display_value = value) => ({ value, display_value }), all = [...old.flatMap((s, k) => Array.from({ length: 10 }, (_, i) => ({ id: `${k * 10 + i}`.padStart(32, "d"), num: `STRY01${String(k * 10 + i).padStart(5, "0")}`, sprint: s.id, who: i ? "u2" : "u1", title: `Old story ${k}.${i}` }))),
+      { id: "9".repeat(32), num: "STRY0099999", sprint: A, who: "u1", title: "The current one" }];
+    const send = (r, rows) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ result: rows.slice(0, Number(new URL(r.request().url()).searchParams.get("sysparm_limit"))) }) });
+    await p.context().route(/table\/rm_story\?.*sprintIN/, (r) => {
+      const q = new URL(r.request().url()).searchParams.get("sysparm_query"), ids = /sprintIN([^^]+)/.exec(q)[1].split(","), who = (/assigned_to=(\w+)/.exec(q) || [])[1];
+      return send(r, all.filter((s) => ids.includes(s.sprint) && (!who || s.who === who)).map((s) => ({ sys_id: f(s.id), number: f(s.num), short_description: f(s.title), state: f("1", "Ready"), assigned_to: f(s.who, PEOPLE[s.who]), story_points: f("1"), sprint: f(s.sprint) })));
+    });
+    await p.context().route(/table\/rm_sprint\?.*sys_idIN/, (r) => {
+      const ids = new URL(r.request().url()).searchParams.get("sysparm_query").slice(8).split("^")[0].split(",");
+      return send(r, [...old.map((s) => [s.id, s.name, s.at, "Closed"]), SPRINTS[0]].filter((s) => ids.includes(s[0])).map(([id, name, at, state]) => ({ sys_id: f(id), short_description: f(name), start_date: f(at), state: f(state), assignment_group: f("G") })));
+    });
+    await p.context().route(/table\/rm_story\/9+\?/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ result: { number: f("STRY0099999"), short_description: f("The current one"), state: f("1", "Ready"), sprint: f(A, "EX 1"), assigned_to: f("u1", "Alex Rivera"), story_points: f("1"), sys_mod_count: f("1") } }) }));
+    await p.evaluate((list) => { window.NOW = { user_id: "u1" }; for (const s of list) document.querySelector(".ag_sprint_planning").insertAdjacentHTML("beforeend", `<div class="panel"><a class="edit-sprint-link" href="/rm_sprint.do?sys_id=${s.id}">${s.name}</a></div>`); }, old);
+    await h.turnOn();
+    await p.click("#sn-spm-plan-btn");
+    await h.until(() => p.evaluate(() => (document.querySelector(".spm-pl-title") || {}).value === "The current one"), 8000, "the current sprint").catch(() => {});
+    const got = await p.evaluate(() => ({ title: (document.querySelector(".spm-pl-title") || {}).value, sprints: (document.querySelector("[aria-label='Sprint to plan']") || { length: 0 }).length, text: document.querySelector("#sn-spm-plan").innerText.slice(-200) }));
+    check(`1,201 stories in 121 sprints, ${mine ? "mine" : "everyone's"}: the current sprint opens, and all are listed`, got.title === "The current one" && got.sprints === 121, got);
+  } finally { await h.close(); }
+}
+
+module.exports = async (check) => { await cards(check); await planning(check); await Promise.all([many(check, true), many(check, false)]); };

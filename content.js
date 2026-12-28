@@ -14,10 +14,20 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.109.0";
+  const VERSION = "3.110.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
-  W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
+  // Two different versions would draw over each other without end, so only one runs in a frame. From v3.109 the newest
+  // does: it stops an older one, and an older one doesn't start. v3.0 to v3.108 can't be stopped: beside one of
+  // those this copy steps back, and says which to remove
+  const vNum = (v) => String(v).split(".").reduce((n, x) => n * 1000 + (Number(x) || 0), 0);
+  const noStop = (v) => typeof v === "string" && /^3\./.test(v) && vNum(v) < vNum("3.109.0");
+  if (typeof prior === "string" && vNum(prior) > vNum(VERSION)) { W.__snSprintPlanOther = VERSION; return; }
+  let stopped = noStop(prior);
+  if (!stopped) {
+    if (typeof W.__snSprintPlanStop === "function") try { W.__snSprintPlanStop(); } catch {}
+    W.__snSprintPlanLoaded = VERSION;     // makes older v2.x copies that load after us exit
+  }
 
   // ---- Settings you may need to tweak --------------------------------------
   const CFG = {
@@ -26,6 +36,7 @@
     closedStateLabels: ["closed", "complete", "closed complete"], // first match wins
     pointsField: "story_points",
     sprintField: "sprint",
+    saveWaitMs: 30 * 1000,                        // a save without an answer for this long counts as lost, and is checked
     copyGuardMs: 12 * 60 * 60 * 1000,             // never copy the same story twice within 12 h
     requiredFields: ["enhancement", "theme", "product", "project"], // outlined red when empty (never blocks)
     notesField: "work_notes",                     // where your updates and comments go
@@ -102,7 +113,7 @@
   // drew is taken away, so that ServiceNow's own page shows instead of a half-drawn one
   const failures = {}, partsOff = new Set(), CLEANUPS = {};   // CLEANUPS: part -> how to remove what it drew
   const safely = (name, fn) => {
-    if (partsOff.has(name)) return;
+    if (stopped || partsOff.has(name)) return;
     try { fn(); failures[name] = 0; } catch (err) {
       failures[name] = (failures[name] || 0) + 1;
       warnOnce(`crash-${name}`, `${FEATURE_NAMES[name] || name} stopped working: ${err && err.message}. The rest keeps running`);
@@ -126,18 +137,34 @@
         oldFound = oldFound || (id === "sn-sprint-plan-toggle" ? "original v1.0 extension" : "older v2 script");
       }
     }
+    if (W.__snSprintPlanOther) oldFound = oldFound || `v${W.__snSprintPlanOther}`;
     if (!oldFound || !document.body || document.getElementById("sn-spm-warn")) return;
     console.warn(TAG, "Found and switched off:", oldFound);
+    warnCopy(`⚠ Another copy of SNOWboard (it used to be called Sprint Plan Mode) is installed (${oldFound}). It has been switched off, ` +
+      "but please remove it: chrome://extensions and the Tampermonkey dashboard should list only v" + VERSION + ".");
+  };
+  const warnCopy = (text) => {
     const w = document.createElement("div");
     w.id = "sn-spm-warn";
     w.style.cssText =
       "position:fixed;bottom:70px;right:24px;z-index:2147483647;max-width:360px;background:#b00020;" +
       "color:#fff;padding:10px 14px;border-radius:6px;font:600 13px Arial,sans-serif;" +
       "box-shadow:0 4px 12px rgba(0,0,0,.3)";
-    w.textContent = `⚠ Another copy of SNOWboard (it used to be called Sprint Plan Mode) is installed (${oldFound}). It has been switched off, ` +
-      "but please remove it: chrome://extensions and the Tampermonkey dashboard should list only v" + VERSION + ".";
+    w.textContent = text;
     document.body.appendChild(w);
   };
+  // An older copy that can't be stopped has this frame: this one draws nothing here and says so
+  const stepBack = (v) => {
+    const say = () => {
+      if (!document.body) { setTimeout(say, 200); return; }
+      document.getElementById("sn-spm-warn")?.remove();
+      warnCopy(`⚠ Two copies of SNOWboard are installed. The older one (v${v}) is running, so v${VERSION} stepped back. ` +
+        "Remove the older one in chrome://extensions or the Tampermonkey dashboard, then reload the page.");
+    };
+    console.warn(TAG, `v${v} is running here and can't be stopped, so v${VERSION} stepped back`);
+    say();
+  };
+  if (stopped) { stepBack(prior); return; }
   suppressOldVersions();
 
   // ---- State ---------------------------------------------------------------
@@ -1651,20 +1678,29 @@
   const failedReads = {};   // address -> { n, until, error }
   // The user asked for it (a click on Submit or Retry): what failed before is tried again at once
   const tryAgain = (...parts) => { for (const path of Object.keys(failedReads)) if (parts.some((x) => path.includes(x))) delete failedReads[path]; };
-  // own: the caller says itself when its answer changes the board (the stories, read again every 20 s)
-  const api = async (path, own = false) => {
+  // 401, or a page where data was asked for: the session is over. (Callers tell a refusal by the "HTTP" it starts with)
+  const SIGNED_OUT = "you're signed out. Sign in, then reload this page";
+  const httpError = (status) => new Error(status === 401 ? `HTTP 401: ${SIGNED_OUT}` : `HTTP ${status}`);
+  // A save, and the reads it waits for, aren't waited for forever: without an answer it counts as lost, and is checked
+  const inTime = (ms) => ({ signal: AbortSignal.timeout(ms) });
+  const tooSlow = (err, ms) => (err && err.name === "TimeoutError" ? Object.assign(new Error(`no answer in ${Math.round(ms / 1000)} seconds`), { slow: true }) : err);
+  const cutOff = (err) => (err.slow ? "ServiceNow didn't answer in time" : "The connection dropped");
+  // own: the caller says itself when its answer changes the board (the stories, read again every 20 s); wait: give up after this long
+  const api = async (path, own = false, wait = 0) => {
     const was = failedReads[path];
     if (was && Date.now() < was.until) throw new Error(was.error);
     try {
       const r = await fetch(path, {
         credentials: "same-origin",
-        headers: { Accept: "application/json", "X-UserToken": W.g_ck || "" }
+        headers: { Accept: "application/json", "X-UserToken": W.g_ck || "" },
+        ...(wait ? inTime(wait) : {})
       });
-      if (!r.ok) throw new Error(`HTTP ${r.status} for ${path}`);
-      const result = (await r.json()).result;
+      if (!r.ok) throw r.status === 401 ? httpError(401) : new Error(`HTTP ${r.status} for ${path}`);
+      const result = (await r.json().catch((err) => { throw err instanceof SyntaxError ? new Error(`HTTP ${r.status}, but a page instead of data: ${SIGNED_OUT}`) : err; })).result;
       delete failedReads[path];
       return result;
-    } catch (err) {
+    } catch (e) {
+      const err = tooSlow(e, wait);
       const n = (was ? was.n : 0) + 1;
       failedReads[path] = { n, error: err.message, until: n < 2 ? 0 : Date.now() + Math.min(5000 * 2 ** (n - 2), 3e5) };
       throw err;
@@ -2071,18 +2107,20 @@
   // null when it isn't JSON (a login page); a connection that drops halfway still throws
   const answer = (r) => r.json().then((j) => j.result, (err) => { if (err instanceof SyntaxError) return null; throw err; });
   const apiPatch = async (id, body, table = CFG.table) => {
+    const late = (e) => { throw tooSlow(e, CFG.saveWaitMs); };
     const r = await fetch(`/api/now/table/${table}/${id}`, {
       method: "PATCH",
       credentials: "same-origin",
       headers: { Accept: "application/json", "Content-Type": "application/json", "X-UserToken": W.g_ck || "" },
-      body: JSON.stringify(body)
-    });
+      body: JSON.stringify(body),
+      ...inTime(CFG.saveWaitMs)
+    }).catch(late);
     if (!r.ok) {   // ServiceNow's own reason, such as a data policy's, where it gives one
-      const e = await r.json().then((j) => j.error, () => null), why = squash(e && (e.detail || e.message)).slice(0, 300);
-      throw Object.assign(new Error(`HTTP ${r.status}`), { why });
+      const e = await r.json().then((j) => j.error, () => null), why = r.status === 401 ? "" : squash(e && (e.detail || e.message)).slice(0, 300);
+      throw Object.assign(httpError(r.status), { why });
     }
     for (const p of Object.values(progInfo)) p.at = 0;   // the Summary's points and counts: read again
-    const saved = await answer(r);
+    const saved = await answer(r).catch(late);
     if (!saved) throw new Error(`HTTP ${r.status}, but without the saved record; you may be signed out`);
     // ServiceNow answers "OK" to a field it doesn't have, without saving it. The answer is the whole
     // story, so a field missing from it wasn't saved
@@ -2627,10 +2665,11 @@
   // Someone may have added a note after it, so every note since the try is looked at, not only the newest
   const noteLanded = async (id, text, since, table) => {
     const is = (t) => squash(plainNote(t)) === squash(plainNote(text));
-    const rows = await api(`/api/now/table/${CFG.journalTable}?sysparm_query=${encodeURIComponent(`element=${CFG.notesField}^element_id=${id}^ORDERBYDESCsys_created_on`)}&sysparm_fields=value,sys_created_on&sysparm_limit=50`).catch(() => null);
+    tryAgain(id);
+    const rows = await api(`/api/now/table/${CFG.journalTable}?sysparm_query=${encodeURIComponent(`element=${CFG.notesField}^element_id=${id}^ORDERBYDESCsys_created_on`)}&sysparm_fields=value,sys_created_on&sysparm_limit=50`, false, CFG.saveWaitMs).catch(() => null);
     if (rows && rows.length) return rows.some((r) => is(r.value) && !(parseUtc(r.sys_created_on) <= since - 3e5));
     // the journal can't be read: the field itself shows its notes, newest first, with no time to go by
-    const r = await api(`/api/now/table/${table || CFG.table}/${id}?sysparm_fields=${CFG.notesField}&sysparm_display_value=true&sysparm_exclude_reference_link=true`);
+    const r = await api(`/api/now/table/${table || CFG.table}/${id}?sysparm_fields=${CFG.notesField}&sysparm_display_value=true&sysparm_exclude_reference_link=true`, false, CFG.saveWaitMs);
     return journalEntries(r && r[CFG.notesField]).slice(0, 10).some((e) => is(e.text));
   };
   const dropped = (err) => !/^HTTP/.test(err.message) && !err.lost;
@@ -3624,7 +3663,10 @@
     const msg = mk(document, "div"); msg.className = "spm-uv-msg"; msg.hidden = true;
     const close = () => { hideNoteTip(); ed.remove(); cell.classList.remove("spm-uv-editing"); own?.closed(); };
     const tell = (text) => { msg.textContent = text; msg.hidden = false; };
-    const fail = (err) => { tell(err.changed ? err.message : `Not saved (${err.message}). Change it in the classic form if this keeps happening.`); busy(false); };
+    const fail = (err) => {
+      if (!ed.isConnected) byToast(`${label} of ${num} not saved: ${err.message}`, { bad: true, num });   // the story was closed meanwhile
+      tell(err.changed ? err.message : `Not saved (${err.message}). Change it in the classic form if this keeps happening.`); busy(false);
+    };
     let input, started = "", saving = false, richOk = false;
     const typed = () => (input.value === started ? cur.v : kind === "html" ? textToHtml(input.value.trim()) : input.value.trim());
     const busy = (on) => { ed.classList.toggle("spm-uv-busy", on); if (input) input.disabled = on; };
@@ -3636,6 +3678,7 @@
       if (kind === "html" && !richOk && RICH_HTML.test(cur.v)) { richOk = true; tell(RICH_LOSS); return; }
       saving = true;
       busy(true);
+      tryAgain(info.id);
       api(`/api/now/table/${CFG.table}/${info.id}?sysparm_fields=${field}&sysparm_exclude_reference_link=true`).then((r) => {
         const now = r && field in r ? uvVal(r[field]) : cur.v;
         if (now === cur.v) return saveField(num, info, field, value);
@@ -6469,7 +6512,12 @@
       const rows = await api(`/api/now/table/${CFG.table}?sysparm_query=${encodeURIComponent(`${CFG.sprintField}IN${ids.join(",")}${owner ? `^assigned_to=${owner}` : ""}^ORDERBYglobal_rank`)}` +
         `&sysparm_fields=short_description,${storyFields()}&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=${BY_LIMIT}`);
       if (!rows) throw new Error("no answer");
-      if (rows.length >= BY_LIMIT) throw new Error(`more than ${BY_LIMIT} stories in the sprints on this page`);
+      if (rows.length >= BY_LIMIT) {   // too many for one answer: half the sprints at a time
+        if (ids.length < 2) throw new Error(`more than ${BY_LIMIT} stories in one sprint`);
+        const half = Math.ceil(ids.length / 2);
+        out.push(...await planRead(ids.slice(0, half), owner), ...await planRead(ids.slice(half), owner));
+        return;
+      }
       out.push(...rows.map(planRow));
     });
     return out;
@@ -6494,7 +6542,7 @@
     }
     const ids = bySprints().map((s) => s.id);
     if (!ids.length) return [];
-    const stories = await planRead(ids);
+    const stories = await planRead(ids, plan.me);
     for (let k = 0; k < 40 && (uvChoices.state || {}).loading; k++) await new Promise((r) => setTimeout(r, 150));
     return stories;
   };
@@ -6525,10 +6573,14 @@
   const planLoadSprints = async (nums) => {
     const ids = [...new Set(nums.map((n) => plan.info[n].sprint))].filter((id) => /^\w+$/.test(id));
     if (!ids.length) return [];
-    const rows = await api(`/api/now/table/rm_sprint?sysparm_query=${encodeURIComponent(`sys_idIN${ids.join(",")}^ORDERBYstart_date`)}` +
-      "&sysparm_fields=sys_id,short_description,start_date,state,assignment_group&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=100");
-    return (rows || []).map((r) => ({ id: uvVal(r.sys_id), name: uvDisp(r.short_description), startRaw: uvVal(r.start_date), start: parseUtc(uvVal(r.start_date)),
-      state: uvDisp(r.state), group: uvVal(r.assignment_group) })).filter((s) => ids.includes(s.id));
+    const out = [];
+    await inBatches(ids, 100, async (some) => {
+      const rows = await api(`/api/now/table/rm_sprint?sysparm_query=${encodeURIComponent(`sys_idIN${some.join(",")}^ORDERBYstart_date`)}` +
+        "&sysparm_fields=sys_id,short_description,start_date,state,assignment_group&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=100");
+      out.push(...(rows || []).map((r) => ({ id: uvVal(r.sys_id), name: uvDisp(r.short_description), startRaw: uvVal(r.start_date), start: parseUtc(uvVal(r.start_date)),
+        state: uvDisp(r.state), group: uvVal(r.assignment_group) })).filter((s) => some.includes(s.id)));
+    });
+    return out.sort((a, b) => a.startRaw.localeCompare(b.startRaw));
   };
   // The sprints after this one for the same group, soonest first: the first is the default
   const planLoadNext = async (s) => {
@@ -6542,7 +6594,7 @@
   // links: also what its linked records are called, for the fields' names and hovers (nice to have: a refusal shows ServiceNow's own display value)
   const planLoadRec = async (num, links) => {
     const url = `/api/now/table/${CFG.table}/${plan.info[num].id}?sysparm_display_value=all&sysparm_exclude_reference_link=true`;
-    const [rec, names] = await Promise.all([api(url), links ? api(`${url}&sysparm_fields=${UV_LINK_FIELDS.join(",")}`).catch(() => null) : null]);
+    const [rec, names] = await Promise.all([api(url, false, CFG.saveWaitMs), links ? api(`${url}&sysparm_fields=${UV_LINK_FIELDS.join(",")}`, false, CFG.saveWaitMs).catch(() => null) : null]);
     if (!rec || !uvVal(rec.number)) throw new Error("the story didn't come back");
     return { ...names, ...rec };
   };
@@ -6623,7 +6675,7 @@
   };
   const planKeep = (num) => {
     const all = planHalf(), d = plan.drafts[num];
-    if (d && (planBegun(d) || d.before || d.noteTried || Object.keys(d.alsoTried).length)) all[num] = { at: Date.now(), by: planUser(), sprint: d.copy.sprint, draft: d }; else delete all[num];
+    if (d && (planBegun(d) || d.before || d.noteTried || d.keep || Object.keys(d.alsoTried).length)) all[num] = { at: Date.now(), by: planUser(), sprint: d.copy.sprint, draft: d }; else delete all[num];
     try { if (Object.keys(all).length) sessionStorage.setItem(KEY_HALF, JSON.stringify(all)); else sessionStorage.removeItem(KEY_HALF); } catch {}   // full: it's kept until a reload, as before
   };
   // The first story with one. A story in another sprint than then got there after all: nothing left to finish
@@ -6676,13 +6728,13 @@
   // The same look finds the copy after a dropped connection: a retry never makes a second one.
   const planMakeCopy = async (num, d) => {
     const mine = async () => await api(`/api/now/table/${CFG.table}?sysparm_query=${encodeURIComponent("sys_created_by=javascript:gs.getUserName()^ORDERBYDESCsys_created_on")}` +
-      "&sysparm_fields=sys_id,number,short_description&sysparm_exclude_reference_link=true&sysparm_limit=20") || [];
+      "&sysparm_fields=sys_id,number,short_description&sysparm_exclude_reference_link=true&sysparm_limit=20", false, CFG.saveWaitMs) || [];
     const find = (rows) => rows.find((r) => !d.before.includes(r.sys_id) && isCopyOf(r.short_description, d.title));
     const rows = await mine();
     if (d.before) { const found = find(rows); if (found) return found; } else { d.before = rows.map((r) => r.sys_id); planKeep(num); }
     let dropped = false;
     try {
-      const r = await fetch(`/${CFG.table}.do`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      const r = await fetch(`/${CFG.table}.do`, { method: "POST", credentials: "same-origin", ...inTime(2 * CFG.saveWaitMs), headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ sysparm_ck: W.g_ck || "", sys_target: CFG.table, sys_uniqueName: "sys_id", sys_uniqueValue: plan.info[num].id, sys_action: CFG.copyAction }) });
       r.body?.cancel();   // the page itself isn't needed
     } catch { dropped = true; }
@@ -6746,7 +6798,7 @@
           if (!d.alsoTried[to.id] || !await noteLanded(to.id, text, d.alsoTried[to.id], to.table)) await apiPatch(to.id, { [CFG.notesField]: text }, to.table);
         } catch (err) {
           if (!http(err)) { d.alsoTried[to.id] = d.alsoTried[to.id] || Date.now(); d.dirty = true; }
-          say(`${http(err) ? `Your update couldn't be posted on ${to.number} (${err.message})` : err.lost ? `${err.message} on ${to.number}, so your update may not be there` : `The connection dropped while your update was being posted on ${to.number}`}. ${began ? "Nothing else changed." : "This story hasn't changed."} Submit again to retry, or untick ${to.number} to go on without it.`, true);
+          say(`${http(err) ? `Your update couldn't be posted on ${to.number} (${err.message})` : err.lost ? `${err.message} on ${to.number}, so your update may not be there` : `${cutOff(err)} while your update was being posted on ${to.number}`}. ${began ? "Nothing else changed." : "This story hasn't changed."} Submit again to retry, or untick ${to.number} to go on without it.`, true);
           return;
         }
         d.posted[to.id] = to; d.dirty = began = true;
@@ -6761,7 +6813,7 @@
           try { await apiPatch(plan.info[num].id, first); } catch (err) {
             if (err.lost) { planLost(d, first, err); say(`${err.message}, so the work wasn't recorded and this story hasn't moved. What else you changed is saved.`, true); return; }
             if (dropped(err) && first[CFG.notesField]) { d.noteTried = d.noteTried || Date.now(); d.triedShared = { ...d.shared }; }
-            say(http(err) ? `Your update couldn't be saved (${err.message}), so ${planPosted(d) ? `this story hasn't changed. It is on ${planPosted(d)}, and won't be posted there twice` : "nothing changed"}.` : "The connection dropped while your update was being saved. Submit again: the story is checked first.", true);
+            say(http(err) ? `Your update couldn't be saved (${err.message}), so ${planPosted(d) ? `this story hasn't changed. It is on ${planPosted(d)}, and won't be posted there twice` : "nothing changed"}.` : `${cutOff(err)} while your update was being saved. Submit again: the story is checked first.`, true);
             return;
           }
           if (first[CFG.notesField]) d.noted = true;
@@ -6792,7 +6844,7 @@
         step(`Completing ${d.made.number}…`);
         try {
           // tried before, and the answer never came: it may be done already
-          const was = d.copyTried ? await api(`/api/now/table/${CFG.table}/${d.made.sys_id}?sysparm_fields=state`) : null;
+          const was = d.copyTried ? await api(`/api/now/table/${CFG.table}/${d.made.sys_id}?sysparm_fields=state`, false, CFG.saveWaitMs) : null;
           d.copyTried = true;
           planKeep(num);
           if (!was || was.state !== d.copy.state) d.made.state = ((await apiPatch(d.made.sys_id, planCopyBody(d, rec))) || {}).state;
@@ -6808,7 +6860,7 @@
             say(`The copy ${gone} isn't there any more. This story hasn't moved. Submit again to make a new one.`, true);
             return;
           }
-          say(`ServiceNow made the copy ${d.made.number}, but it couldn't be completed (${http(err) ? err.message : "the connection dropped"}), so it may still be a draft. This story hasn't moved. Submit again to finish: no second copy is made.`, true);
+          say(`ServiceNow made the copy ${d.made.number}, but it couldn't be completed (${http(err) ? err.message : cutOff(err)}), so it may still be a draft. This story hasn't moved. Submit again to finish: no second copy is made.`, true);
           return;
         }
         d.copyDone = true;
@@ -6823,7 +6875,7 @@
         if (err.lost) { planLost(d, changes, err); say(`${err.message}. The rest is saved${d.made ? `, and the completed work is ${d.made.number}` : ""}. Open the story to check it before you go on.`, true); return; }
         if (dropped(err) && changes[CFG.notesField]) { d.noteTried = d.noteTried || Date.now(); d.triedShared = { ...d.shared }; }
         say(d.made ? `The completed work is saved as ${d.made.number}, but this story wasn't changed (${err.message}). Submit again to retry this story only; nothing is recorded twice.`
-          : http(err) ? `Not saved (${err.message}). ${planPosted(d) ? `Your update is on ${planPosted(d)}, and won't be posted there twice.` : began ? "Nothing else changed." : "Nothing changed."}` : "The connection dropped while saving. Submit again: the story is checked first.", true);
+          : http(err) ? `Not saved (${err.message}). ${planPosted(d) ? `Your update is on ${planPosted(d)}, and won't be posted there twice.` : began ? "Nothing else changed." : "Nothing changed."}` : `${cutOff(err)} while saving. Submit again: the story is checked first.`, true);
         return;
       }
       if (split && "sprint" in changes) await planMolt("moved", d);
@@ -6839,7 +6891,11 @@
       planGo();
     } catch (err) {
       say(planBegun(d) ? `Couldn't read the story (${err.message}). What was already saved stays: submit again to go on from there.` : `Couldn't check the story before saving (${err.message}), so nothing was saved.`, true);
-    } finally { plan.busy = false; planKeep(num); planDraw(moved); }
+    } finally {
+      plan.busy = false;
+      if (!moved && plan.msg.includes(SIGNED_OUT)) d.keep = true;   // what was typed outlasts the reload that signing in takes
+      planKeep(num); planDraw(moved);
+    }
   };
   // What was saved, shown as it happens: the story lifts off a grey copy of itself (the copy exists), the
   // copy gets its tick (it's complete), and the story moves on to the next sprint (it's there). Only the
@@ -6940,6 +6996,7 @@
     const at = plan.queue.indexOf(num);
     if (at < 0 || plan.busy || plan.loading) return;
     clearTimeout(plan.timer);
+    tryAgain(plan.info[num].id);
     plan.railKeys = !!keys;
     plan.at = at; plan.msg = ""; plan.bad = false;
     if (!keys || plan.recs[num]) { planLoadStep(); return; }
@@ -6960,7 +7017,15 @@
   // meanwhile, so it never looks as if there is no next sprint
   const planReadNext = async (id) => {
     if (plan.next[id]) return;
-    try { plan.next[id] = await planLoadNext(plan.sprints.find((s) => s.id === id)); delete plan.nextBad[id]; } catch (err) { plan.nextBad[id] = err.message; return; }
+    const was = (plan.nextWas || {})[id];
+    try {
+      const list = await planLoadNext(plan.sprints.find((s) => s.id === id));
+      plan.next[id] = [...list, ...(was || []).filter((x) => x.found && !list.some((y) => y.id === x.id))];
+      delete plan.nextBad[id];
+    } catch (err) {
+      if (!was) { plan.nextBad[id] = err.message; return; }
+      plan.next[id] = was;
+    }
     const next = plan.next[id].find((x) => !x.other);
     if (next) for (const n of plan.queue) { const d = plan.drafts[n]; if (d && d.noNext) { d.orig.sprint = next.id; d.noNext = false; } }
   };
@@ -6999,6 +7064,11 @@
       doc.documentElement.classList.toggle("spm-planning", on);
     } catch {}
   };
+  // Leaving or reloading the page with something typed and not submitted, or a save on its way: the browser asks first
+  const planLeaving = (e) => {
+    const kept = planHalf();
+    if (plan.busy || Object.keys(plan.drafts).some((n) => !kept[n] && planUnsent(n))) { e.preventDefault(); e.returnValue = ""; }
+  };
   // asked: the story to start at (⇥ on its card), also when it's someone else's
   const planOpen = async (asked = "") => {
     if (plan.open) return;
@@ -7011,6 +7081,9 @@
     const root = px("div", "spm-ui"); root.id = "sn-spm-plan";
     root.setAttribute("role", "dialog"); root.setAttribute("aria-modal", "true"); root.setAttribute("aria-label", "Plan the sprint");
     plan.rail = planRailMake();
+    addEventListener("beforeunload", planLeaving);   // (once, however often it's opened)
+    tryAgain("/table/rm_sprint?", `/table/${CFG.table}?`, "/table/sys_user?");
+    plan.nextWas = plan.next; plan.next = {}; plan.nextBad = {};   // a sprint made since counts
     root.append(px("div", "spm-pl-mid"), plan.rail.root);
     stopCardEvents(root);
     root.addEventListener("keydown", planKeys);
@@ -7254,7 +7327,7 @@
         const ok = openLookup("rm_sprint", "", (id, shown) => readLink("rm_sprint", id, shown).then((o) => {
           if (!plan.open || planCurrent() !== num) return;
           const list = plan.next[from] = plan.next[from] || [];
-          if (id !== cur.value && !list.some((x) => x.id === id)) list.push({ id, name: o.name });
+          if (id !== cur.value && !list.some((x) => x.id === id)) list.push({ id, name: o.name, found: true });
           pick(id); planDraw();
         }));
         if (!ok) { plan.msg = POPUP_BLOCKED; plan.bad = true; planDraw(); }
@@ -7431,7 +7504,7 @@
     return { active: +active.toFixed(2), draft: +draft.toFixed(2), committed: +(active - draft).toFixed(2), done: +Object.values(done).reduce((a, b) => a + b, 0).toFixed(2) };
   };
   // The next sprint: the points it holds already, then the stories sent there from here
-  const planNextOf = (id) => (plan.next[id] || []).find((x) => !x.other);
+  const planNextOf = (id) => (plan.next[id] || []).find((x) => !x.other && !x.found);
   const planReadAhead = async (id) => {
     const next = planNextOf(id), run = plan.run;
     if (!next) return;
@@ -7873,6 +7946,7 @@
   const byMove = async (r, was, to, undoing) => {
     if (bySaving.has(r.id)) return;
     bySaving.add(r.id);
+    tryAgain(r.id);
     byPut(r, to);
     byLast = r.num;
     byToast(`${undoing ? "Undoing the move of" : "Moving"} ${r.num}…`, { num: r.num });
@@ -7933,6 +8007,7 @@
     const rest = read.rows.filter((x) => x.id !== r.id), next = before ? rest.findIndex((x) => x.id === before) : rest.length;
     if (at < 0 || next < 0) return;
     bySaving.add(r.id);
+    tryAgain(r.id);
     read.rows = [...rest.slice(0, next), read.rows[at], ...rest.slice(next)];
     byMoves++;
     byLast = r.num;
@@ -8775,7 +8850,7 @@
   // movement, and drawing then makes the drag stutter and works on the board's copy of the card too
   let boardHeld = false;
   const boardPass = () => {
-    if (!document.body || !(isBoardFrame() || agCardsOn())) return;
+    if (stopped || !document.body || !(isBoardFrame() || agCardsOn())) return;
     if (!boardWatch) {
       boardWatch = new MutationObserver((list) => { if (list.some(fromBoard)) { boardDirty = true; titleAt = undefined; } });
       for (const ev of ["click", "keydown", "change"]) document.addEventListener(ev, (/** @type {any} */ e) => { boardDirty = true; if (ev !== "keydown" || e.key === "Enter") boardNow = true; }, true);
@@ -8828,8 +8903,23 @@
     if (window === window.top) setInterval(ensureToggle, 1000);
     return;
   }
+  // Another copy has taken over this frame: draw nothing more here, and take away what was drawn
+  const stopHere = () => {
+    if (stopped) return;
+    for (const f of Object.values(CLEANUPS)) try { f(); } catch {}
+    stopped = true;
+    boardWatch?.disconnect();
+    clearInterval(timer);
+    document.querySelectorAll("[id^='sn-spm-']:not(#sn-spm-warn)").forEach((n) => n.remove());   // the other copy uses the same ids
+    log(`v${VERSION} stopped: another version runs in this frame`);
+  };
+  W.__snSprintPlanStop = stopHere;
   tick();
   // Frames with no board and no form (lists, menus, dashboards) are looked at every 2 s after the first 10 s
   let ticks = 0;
-  setInterval(() => { if (++ticks <= 20 || ticks % 4 === 0 || window === window.top || boardFrame || isAgilePage || gf()) tick(); }, 500);
+  const timer = setInterval(() => {
+    const now = W.__snSprintPlanLoaded;
+    if (now !== VERSION && noStop(now)) { stopHere(); stepBack(now); return; }
+    if (++ticks <= 20 || ticks % 4 === 0 || window === window.top || boardFrame || isAgilePage || gf()) tick();
+  }, 500);
 })();

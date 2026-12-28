@@ -6,6 +6,8 @@ interface Window {
   g_form: any; g_ck: string; g_user: any; NOW: any; angular: any; jQuery: any; reflistPick: any;
   // The script's, shared between frames
   __snSprintPlanLoaded: any; __spmHealth: any[]; __spmTeamCap: any; __spmPlan: any; __spmLookupHook: any;
+  __snSprintPlanOther?: string;
+  __snSprintPlanStop?: () => void;
 }
 
 // querySelector, closest and children give Element, but the script only looks for HTML elements

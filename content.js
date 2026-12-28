@@ -419,6 +419,7 @@
       .spm-by-who:hover{background:${SP.hover}}
       .spm-by-face{width:28px;height:28px;border-radius:50%;color:#fff;font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center}
       .spm-by-name{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      button.spm-by-who.spm-by-who{padding:4px 16px;margin:0}   /* the page has its own for buttons */
       .spm-ui .spm-by-total{cursor:default;background:${SP.bg}}
       /* a piece per state; its points sit on a second, hidden line when it's too narrow for them */
       .spm-by-bar{position:relative;display:flex;gap:2px;height:18px;border-radius:3px;background:${SP.line}}.spm-by-bar.spm-none{background:none}
@@ -426,7 +427,7 @@
       .spm-by-piece > span{padding:0 3px;white-space:nowrap}.spm-by-piece:hover{filter:brightness(1.12)}
       .spm-by-piece:first-child{border-radius:3px 0 0 3px}.spm-by-piece.spm-end{border-radius:0 3px 3px 0}.spm-by-piece.spm-end:first-child{border-radius:3px}
       .spm-by-cap{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:${C.red};box-shadow:0 0 0 1px ${SP.bg};pointer-events:none}
-      .spm-by-key{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;box-sizing:border-box;padding:0 16px 8px 68px;font-size:13px}
+      .spm-by-key{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;box-sizing:border-box;padding:0 16px 8px 74px;font-size:13px}
       .spm-by-key.spm-by-key button{display:inline-flex;align-items:center;gap:6px;min-width:0;min-height:0;margin:0;border:0;border-radius:4px;padding:2px 6px;background:none;color:inherit;font:inherit;font-size:13px;cursor:pointer}
       .spm-by-key.spm-by-key button:hover{background:color-mix(in srgb,currentColor 5%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 28%,transparent)}
       .spm-by-key.spm-by-key button[aria-pressed=true]{box-shadow:inset 0 0 0 1px ${SP.link};font-weight:600}.spm-by-key.spm-by-key button:focus-visible{outline:2px solid ${SP.link};outline-offset:1px}

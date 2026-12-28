@@ -6,6 +6,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.111.1 | Sprint Planning page: the message after an edit on a row (with its Undo) no longer covers **Submit** in Plan the sprint. It's there again when you close the window |
 | 3.111.0 | Faster: on a slower computer, a board's cards are **filled in about twice as fast** when it opens. **As cards** on the Sprint Planning page rests when nothing changes, instead of going over all cards again every second or so. Closing Plan the sprint there loads **only the sprints your changes touched** again, not every sprint on the page |
 | 3.110.0 | Plan the sprint: **two batteries** instead of one bar. The sprint you're closing drains as stories are finished or moved on, and the next sprint fills towards your capacity (⚙ > Totals), starting from the points already in it. A red line marks the capacity when it goes over |
 | 3.109.0 | **Two versions installed at once** no longer both run: the newest does. Beside v3.108 or older, which can't be stopped, this one steps back and says which to remove. Plan the sprint **opens with more than 1,000 stories or 100 sprints** on the page, finds a **next sprint made since**, stops waiting for a save after **30 seconds** and checks it, and tries again whenever you click Submit. **Signed out** is said in plain words, and what you typed is still there after you sign in and reload; leaving with something not submitted asks first. A field refused after you closed the story view is said on the page. |

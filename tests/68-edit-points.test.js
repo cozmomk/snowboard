@@ -20,7 +20,7 @@ module.exports = async (check) => {
     const at = (n) => stories.find((s) => s.num.endsWith(n));
     let mode = "";
     const f = (value, display_value = value) => ({ value, display_value });
-    const rec = (s) => ({ sys_id: f(s.id), number: f(s.num), short_description: f(s.title), state: f(s.state, STATES[s.state]), priority: f(s.priority, PRIOS[s.priority]), assigned_to: f(IDS[s.who], s.who), story_points: f(s.points), order: f("7"), work_notes: f("", s.notes || ""), sprint: f(s.sprint), assignment_group: f("g".repeat(8), "Team") });
+    const rec = (s) => ({ sys_id: f(s.id), number: f(s.num), short_description: f(s.title), state: f(s.state, STATES[s.state]), priority: f(s.priority, PRIOS[s.priority]), assigned_to: f(IDS[s.who], s.who), story_points: f(s.points), order: f("7"), work_notes: f("", s.notes || ""), enhancement: f(s.enhancement || "", s.enhancement ? "ENHC0001" : ""), epic: f(s.epic || "", s.epic ? "EPIC0002" : ""), "enhancement.number": f("ENHC0001"), "enhancement.short_description": f("Better reports"), "epic.number": f("EPIC0002"), "epic.short_description": f("Reporting"), sprint: f(s.sprint), assignment_group: f("g".repeat(8), "Team") });
     const send = (r, result, status = 200) => r.fulfill({ status, contentType: "application/json", body: JSON.stringify({ result }) });
     await p.context().route(/agile_board\.do/, (r) => r.fulfill({ contentType: "text/html", body: HTML }));
     await p.context().route(/\/api\/now\/table\/rm_story\?.*sprint%3D/, (r) => send(r, stories.filter((s) => s.sprint === A).map(rec)));
@@ -176,6 +176,25 @@ module.exports = async (check) => {
     check("By person too", last() === '["10",{"work_notes":"Second"}]', last());
     await of(10, 4).dblclick(); await area.fill("No"); await area.press("Escape");
     check("Escape closes it without posting", !(await note.count()) && last() === '["10",{"work_notes":"Second"}]');
+
+    // The same note on the enhancement and epic, where ticked
+    const upper = [], ups = note.locator(".spm-by-also"); let deny = false;
+    await p.context().route(/\/api\/now\/table\/rm_(enhancement|epic)\/\w+/, (r) => { upper.push([r.request().url().match(/rm_\w+\/\w+/)[0], r.request().postDataJSON()]); return deny ? r.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: { message: "Operation Failed", detail: "Closed enhancement" } }) }) : send(r, { sys_id: "e1", work_notes: "" }); });
+    Object.assign(at(10), { enhancement: "e1", epic: "p1" });
+    await of(10, 4).dblclick(); await ups.nth(1).waitFor();
+    const lines = await ups.evaluateAll((all) => all.map((l) => `${l.querySelector("input").checked ? "x" : "-"} ${l.textContent}`));
+    check("a box for the enhancement and one for the epic, both unticked", lines.join("|") === "- Also post this on the enhancement: ENHC0001 Better reports|- Also post this on the epic: EPIC0002 Reporting", lines);
+    check("each links to its record", (await ups.locator("a").evaluateAll((all) => all.map((x) => new URL(x.href).pathname + x.target).join())) === "/rm_enhancement.do_blank,/rm_epic.do_blank");
+    const inside = await note.evaluate((x) => { const b = x.getBoundingClientRect(); return x.scrollWidth <= x.clientWidth && b.bottom <= innerHeight; });
+    check("the box still fits", inside);
+    await area.fill("Only here"); await note.locator(".spm-sk-compsave").click(); await said(/Work note added to STRY0090010$/);
+    check("unticked: only on the story", !upper.length && last() === '["10",{"work_notes":"Only here"}]');
+    await of(10, 4).dblclick(); await ups.nth(1).waitFor(); await area.fill("On all three"); await ups.nth(0).locator("input").check(); await ups.nth(1).locator("input").check();
+    deny = true; const before = saves.length;
+    await note.locator(".spm-sk-compsave").click(); await h.until(async () => /The note is on STRY0090010, but not on ENHC0001: Closed enhancement \(HTTP 403\)/.test(await note.textContent()), 4000, "the enhancement's refusal");
+    check("refused there: it says so, and the text can't change any more", saves.length === before + 1 && upper.length === 1 && !(await area.isEditable()) && /Close/.test(await note.textContent()));
+    deny = false; await note.locator(".spm-sk-compsave").click(); await said(/Work note added to STRY0090010, ENHC0001 and EPIC0002/);
+    check("Post again: only where it's missing, the same text", saves.length === before + 1 && JSON.stringify(upper.slice(1)) === '[["rm_enhancement/e1",{"work_notes":"On all three"}],["rm_epic/p1",{"work_notes":"On all three"}]]', upper);
     check("no page errors", !h.log.errors.length, h.log.errors);
   } finally { await h.close(); }
 };

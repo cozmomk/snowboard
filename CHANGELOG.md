@@ -6,6 +6,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.107.0 | Plan the sprint: **Also post this on the enhancement** starts ticked when you pick **Finished**. Untick it to keep the update on the story only |
 | 3.106.0 | Story view: the paperclip opens **ServiceNow's own Attachments window**, to add, rename, download or remove files, also on the Sprint Planning page |
 | 3.105.0 | Sprint Planning page: **double-click the Work notes column** to add a work note to that story, By person, As a list and in the backlog. **Post** or Ctrl/⌘+Enter adds it; a click elsewhere never does |
 | 3.104.0 | Sprint Planning page: **⇥ on a story's row**, beside its number when you point at it, By person and As a list. It opens Plan the sprint at that story, on anyone's. **Double-click the state, priority, title or assignee** to change it, like points. When ServiceNow gives a reason for refusing a change, the message shows it |

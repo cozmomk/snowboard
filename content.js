@@ -14,7 +14,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.106.0";
+  const VERSION = "3.107.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -6588,6 +6588,8 @@
   // The enhancement and epic the story is under (as picked in this window), for the boxes that post the
   // update there too. d.posted: record id -> number, once it's there, so a retry doesn't post it twice
   const PLAN_PARENTS = ["enhancement", "epic"];
+  // Ticked or not: as set by hand (d.also), else the enhancement's is ticked for a finished story
+  const planAlsoOn = (d, f) => (f in d.also ? d.also[f] : f === "enhancement" && d.mode === "done");
   const planParent = (d, rec, f) => {
     const id = d.shared[f];
     if (!/^\w+$/.test(id || "")) return null;
@@ -6697,7 +6699,7 @@
       // 0. the enhancement and epic, where ticked: first, so a refusal there leaves the story untouched
       const text = planParentText(d);
       for (const f of PLAN_PARENTS) {
-        const to = text && d.also[f] && planParent(d, plan.recs[num], f);
+        const to = text && planAlsoOn(d, f) && planParent(d, plan.recs[num], f);
         if (!to || d.posted[to.id]) continue;
         step(`Posting your update on ${to.number}…`);
         try {
@@ -7144,7 +7146,7 @@
     const fresh = planDraft(num);
     plan.drafts[num] = d;
     planPoints(fresh, rec);
-    const all = (x) => JSON.stringify([x.title, x.mode, x.note, x.copyNote, x.also, x.shared, x.copy, x.orig]);
+    const all = (x) => JSON.stringify([x.title, x.mode, x.note, x.copyNote, PLAN_PARENTS.map((f) => planAlsoOn(x, f)), x.shared, x.copy, x.orig]);
     return all(d) !== all(fresh);
   };
   const planEdit = (d) => {
@@ -7266,12 +7268,12 @@
         const to = planParent(d, rec, f), there = !!to && !!d.posted[to.id];
         l.hidden = !to;
         if (!to) return;
-        cb.checked = there || !!d.also[f]; cb.disabled = there;
+        cb.checked = there || planAlsoOn(d, f); cb.disabled = there;
         const known = to.number !== `the ${f}`;
         name.replaceChildren(px("span", "", `${there ? "Posted" : "Also post this"} on the ${f}: `),
           planTipLink([known && to.number, to.name].filter(Boolean).join(" ") || "open it", to.id, to.table, () => [to.name || to.number, to.lines.length ? to.lines : known ? [`Number: ${to.number}`] : []]));
       };
-      cb.addEventListener("change", () => { if (cb.checked) d.also[f] = true; else delete d.also[f]; planEdit(d); });
+      cb.addEventListener("change", () => { d.also[f] = cb.checked; planEdit(d); });
       l.addEventListener("spm-check", fill);
       l.append(cb, name); fill();
       return l;

@@ -28,8 +28,9 @@ module.exports = async (check) => {
     // fireworks: 0.3 is lucky enough only for a finished story whose comment is on its parent, 0.01 for any comment
     await b.evaluate(() => { window.fw = 0; window.luck = 0.3; Math.random = () => window.luck; new MutationObserver((l) => l.forEach((m) => m.addedNodes.forEach((n) => { if (n.id === "sn-spm-fireworks") window.fw++; }))).observe(document.body, { childList: true }); });
     const fired = () => b.evaluate(() => { const n = window.fw; window.fw = 0; return n; }), luck = (n) => b.evaluate((x) => { window.luck = x; }, n);
+    check("both boxes start unticked while the story isn't finished", (await boxes()).map((x) => x[0]).join("") === "--", await boxes());
     await pick("done");
-    check("a box for the enhancement and one for the epic, unticked", (await boxes()).join("|") === "- Also post this on the enhancement: ENHC0001001 Reliance reconciliation|- Also post this on the epic: EPIC0002001 Payments epic", await boxes());
+    check("Finished: a box for the enhancement, ticked, and one for the epic, unticked", (await boxes()).join("|") === "x Also post this on the enhancement: ENHC0001001 Reliance reconciliation|- Also post this on the epic: EPIC0002001 Payments epic", await boxes());
     const tip = async (q) => { await b.hover(q); await h.wait(100); const t = await text(".spm-note-tip"); await h.page.mouse.move(3, 3); await h.wait(100); return t; };
     const gone = () => b.evaluate(() => !document.querySelector(".spm-note-tip"));
     const enh = await tip(".spm-pl-also:has([data-also='enhancement']) a"), away = await gone(), own = await tip(".spm-pl-meta a");
@@ -39,10 +40,13 @@ module.exports = async (check) => {
     const links = await b.evaluate(() => [...document.querySelectorAll(".spm-pl-also a,.spm-pl-meta a")].map((a) => [new URL(a.href).pathname, a.target, a.title].join()));
     check("each is a link to its record in a new tab, with one tooltip", links.join("|") === "/rm_story.do,_blank,|/rm_enhancement.do,_blank,|/rm_epic.do,_blank,", links);
     await tick("enhancement");
+    await pick("cancel"); await pick("done");
+    check("unticked by hand, it stays so when the answer changes", (await boxes()).map((x) => x[0]).join("") === "--", await boxes());
     await b.click(".spm-pl-undoall");
+    check("Undo changes puts the boxes back", (await boxes()).map((x) => x[0]).join("") === "--", await boxes());
     await pick("done");
-    check("Undo changes unticks it", (await boxes()).every((x) => x[0] === "-"), await boxes());
-    await write("All done here"); await tick("enhancement"); await tick("epic");
+    check("so Finished ticks the enhancement's again", (await boxes()).map((x) => x[0]).join("") === "x-", await boxes());
+    await write("All done here"); await tick("epic");
     await submit();
     await onStory("Under an enhancement");
     check("finished, with the comment on its parent: fireworks most often", (await fired()) === 1);

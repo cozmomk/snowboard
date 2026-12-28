@@ -31,7 +31,8 @@ Click **⚙** at the bottom right of the board. Hover **ⓘ** beside an option f
 | | Story tabs (Summary, Work notes, Field changes, Related, with status dots) | on |
 | **Rollover** | Side-by-side copy and original | on |
 | | Condensed story form | on |
-| **Plan** | Fields in the planning queue: State, Points, Sprint | on |
+| **Plan** | Only my own stories: the planning queue and its bars cover the stories assigned to you (off: everyone's on the board) | on |
+| | Fields in the planning queue: State, Points, Sprint | on |
 | | Assigned to (one for the work completed, one for the work remaining); Enhancement, Epic, Project, Theme, Product, Release, Description, Acceptance criteria (one for both) | off |
 | | Same update on both stories, when partly done (off: a box for each) | on |
 | | Take completed points off: the points remaining start at the story's points minus those completed (off: they repeat the points completed) | on for new users, off for anyone who used the script before v3.66.0 |

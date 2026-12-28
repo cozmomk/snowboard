@@ -132,7 +132,7 @@ Turn it on at the bottom right of the board, or with **Alt+Shift+S**. The steps 
 
 ### ▶ Plan the sprint
 
-Goes through the unfinished stories the board is showing, one at a time. Filter the board to one person to plan only theirs. It starts with the current sprint; you can pick another at the top.
+Goes through your own unfinished stories, of those the board is showing, one at a time. To plan everyone's, turn off ⚙ > **Plan** > **Only my own stories**; then filter the board to one person to plan only theirs. It starts with the current sprint; you can pick another at the top.
 
 | Answer | On Submit |
 | --- | --- |

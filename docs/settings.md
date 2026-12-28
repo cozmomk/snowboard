@@ -59,6 +59,6 @@ Further options are in the `CFG` block at the top of `content.js`, or of the ins
 | `notesNotExpected` | `/draft\|ready\|complete\|closed\|cancel/i` | States where no work notes yet is fine: no "+ Add first note" slot, no yellow dot on Work notes |
 | `draftStates` | `/^draft$/i` | Planning queue's points bar: which unfinished states count as draft; the rest are committed |
 | `doneStates` / `toDoStates` / `skipStates` | `/complete\|closed\|done/i` / `/^(draft\|ready)$/i` / `/cancel/i` | Capacity rings: what counts as done, to do, and not at all (everything else open is doing) |
-| `planFireworks` | `1 / 8` | Planning queue: chance of a small firework from the submit button after a save with a comment, never on **No progress**; `0` for never |
+| `planFireworks` | `1 / 8` | Planning queue: chance of a small firework from the submit button after a save with a comment (a thumbs up instead when the story is cancelled), never on **No progress**; `0` for never |
 | `planFireworksParent` | `1 / 2` | The same, for a finished story whose comment also went on its enhancement or epic |
 | `boardCards` / `boardTotals` | `true` | Master switches |

@@ -83,6 +83,13 @@ module.exports = async (check) => {
     await onStory("Under nothing");
     check("partly done with a comment: only the rare one", (await fired()) === 0);
     check("a dropped answer is checked first, so it's there once, and the story is copied after", parents().length === 4 && h.log.creates.length === n + 1, parents().length);
+    await pick("cancel"); await luck(0.01);
+    await b.evaluate(() => new MutationObserver((l) => l.forEach((m) => m.addedNodes.forEach((n) => { if (n.id === "sn-spm-thumb") window.thumb = n.textContent + getComputedStyle(n).pointerEvents; }))).observe(document.body, { childList: true }));
+    await write("Not needed any more");
+    await submit();
+    await h.until(() => b.evaluate(() => !!window.thumb), 5000, "thumb");
+    check("cancelled with a comment: a thumbs up that isn't in the way, no fireworks", (await b.evaluate(() => window.thumb)) === "👍none" && (await fired()) === 0);
+    await h.until(() => b.evaluate(() => !document.getElementById("sn-spm-thumb")), 3000, "thumb gone");
     check("no page errors", h.log.errors.length === 0, h.log.errors);
   } finally { await h.close(); }
 };

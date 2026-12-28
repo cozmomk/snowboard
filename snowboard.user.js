@@ -2,7 +2,7 @@
 // @name         ServiceNow Sprint Plan Mode
 // @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.102.0
+// @version      3.103.0
 // @description  Plan the sprint, and see and edit more on the cards and in the story view, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -33,7 +33,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.102.0";
+  const VERSION = "3.103.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -64,7 +64,7 @@
     draftStates: /^\s*draft\s*$/i,                // planning queue: points not committed yet; anything else unfinished is committed
     toDoStates: /^\s*(draft|ready)\s*$/i,         // ...grey ("to do"); anything else open is blue ("doing")
     skipStates: /cancel/i,                        // ...not counted                      // rm_sprint field with the sprint's capacity in points; empty = find one (capacity, velocity…)                        // CSS selector of the board title for the sprint total; empty = find it
-    planFireworks: 1 / 8,                         // planning queue: chance of a small firework after a save with a comment (never on "No progress"; 0 = never)
+    planFireworks: 1 / 8,                         // planning queue: chance of a small firework (a thumbs up when cancelled) after a save with a comment (never on "No progress"; 0 = never)
     planFireworksParent: 1 / 2,                   // the same, for a finished story whose comment also went on its enhancement or epic
     journalTable: "sys_journal_field",            // work-note counts and dates (sketch card layout only)
     staleNoteDays: 30,                            // sketch layout: the work-note age turns amber after this many days
@@ -6755,7 +6755,7 @@
       delete plan.drafts[num];   // saved: planning this story again starts clean, so its update isn't posted twice
       plan.last = num;
       moved = true;
-      if (d.mode !== "move" && (text || d.note.trim()) && Math.random() < (d.mode === "done" && planPosted(d) ? CFG.planFireworksParent : CFG.planFireworks)) planCelebrate();
+      if (d.mode !== "move" && (text || d.note.trim()) && Math.random() < (d.mode === "done" && planPosted(d) ? CFG.planFireworksParent : CFG.planFireworks)) planCelebrate(d.mode === "cancel");
       plan.railKeys = false;
       planGo();
     } catch (err) {
@@ -6798,14 +6798,28 @@
     });
   };
   // Now and then, a small firework from the submit button once a story is saved with a comment: under a second,
-  // never in the way of the mouse, and not for people who asked their system for less motion
-  const planCelebrate = () => {
+  // never in the way of the mouse, and not for people who asked their system for less motion. A thumbs up for a cancelled one
+  const planCelebrate = (thumb) => {
     const go = planRoot()?.querySelector(".spm-pl-go");
     if (!go || !go.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const b = go.getBoundingClientRect(), layer = px("div");
     layer.id = "sn-spm-fireworks"; layer.setAttribute("aria-hidden", "true");
     layer.style.cssText = `position:fixed;left:${b.left + b.width / 2}px;top:${b.top + b.height / 2}px;width:0;height:0;z-index:2147483001;pointer-events:none`;
     document.body.appendChild(layer);
+    if (thumb) {
+      layer.id = "sn-spm-thumb";
+      const hand = mk(document, "span", "👍", "position:absolute;left:-20px;top:-20px;width:40px;text-align:center;font-size:32px;line-height:40px;transform-origin:50% 80%;opacity:0");
+      layer.append(hand);
+      animate(hand, [
+        { transform: "translateY(0) rotate(25deg) scale(.3)", opacity: 0, easing: "cubic-bezier(.2,.8,.3,1)" },
+        { transform: "translateY(-46px) rotate(-14deg) scale(1.2)", opacity: 1, offset: 0.3, easing: "ease-in-out" },
+        { transform: "translateY(-44px) rotate(5deg) scale(1)", opacity: 1, offset: 0.5, easing: "ease-in-out" },
+        { transform: "translateY(-44px) rotate(0) scale(1)", opacity: 1, offset: 0.75, easing: "ease-in" },
+        { transform: "translateY(-60px) rotate(0) scale(.9)", opacity: 0 }
+      ], { duration: 1100 });
+      setTimeout(() => layer.remove(), 1150);
+      return;
+    }
     const colors = ["#ffb300", "#e91e63", "#278efc", "#43a047", "#8e24aa", "#ff7043"], count = 28;
     for (let i = 0; i < count; i++) {
       const long = i % 3 === 0, angle = (i + Math.random() * 0.7) / count * 2 * Math.PI, far = (long ? 95 : 55) + Math.random() * 45;

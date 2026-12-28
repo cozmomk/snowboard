@@ -147,7 +147,7 @@ Goes through the unfinished stories the board is showing, one at a time. Filter 
 - **What you fill in stays** when you go to another story. Its card says **Not submitted** and shows your answer
 - **The strip of marks** on the list's left edge has one per story: green is done, amber is skipped, blue is not submitted. Point at one for its title, or drag along it to run through the list. The arrow at the top shrinks the list to just this strip
 - **Two bars:** the list's bar counts stories. The one at the top of the window counts the sprint's points
-- **An update** you write is saved as a work note, on both stories when partly done
+- **An update** you write is saved as a work note, on both stories when partly done. Tick **Also post this on the enhancement** (or **epic**) to post the same text there too. It starts unticked on each story
 - **Fields** chooses what each step shows. **Undo** puts one field back, **Undo changes** the whole story
 - **Points remaining** start at the points completed, or at what's left with ⚙ > Plan > **Take completed points off**
 - **If someone else changed the story,** nothing is saved and the latest values load

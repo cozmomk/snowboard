@@ -281,7 +281,7 @@ function attach(page, db, log) {
     sys_updated_on: allField(new Date(Date.now() - (r.updatedDays || 1) * 864e5).toISOString().slice(0, 19).replace("T", " ")),
     assigned_to: allField(r.assignee || "U1", USERS[r.assignee] || "Kim Kay"),
     blocked: allField(String(!!r.blocked)), blocked_reason: allField(typeof r.blocked === "string" ? r.blocked : ""),
-    epic: allField(r.epic || "", r.epic ? "Payments epic" : "")
+    epic: allField(r.epic || "", r.epic ? "Payments epic" : ""), "epic.number": allField((EPICS[r.epic] || {}).number)
   });
   const flat = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.value]));
   return page.context().route(`${HOST}/**`, async (route) => {
@@ -558,6 +558,8 @@ function attach(page, db, log) {
         stats: { count: String(r.journal.count), max: { sys_created_on: stamp(r.journal.daysAgo) } } })));
       if (/\bvalue\b/.test(u.searchParams.get("sysparm_fields") || "")) {   // the last note, for the tooltip
         const one = /element_id=(\w+)/.exec(q), r = one && db[one[1].replace("_id", "")];
+        const up = one && (log.parents || []).filter((x) => x.id === one[1]).pop();
+        if (up) return json([{ value: up.body.work_notes, sys_created_on: stamp(0), sys_created_by: "kim.k" }]);
         if (db.journalRowsHidden) return json([]);   // a role that can count journal rows but not read them
         return json(r && r.journal ? [{ value: r.journal.text || "<p>Waiting on the vendor &amp; legal</p>", sys_created_on: stamp(r.journal.daysAgo), sys_created_by: "kim.k" }] : []);
       }
@@ -621,6 +623,15 @@ function attach(page, db, log) {
         const sd = document.getElementById('rm_enhancement.short_description');
         window.g_form = { getTableName: () => 'rm_enhancement', getUniqueValue: () => '${id}', isNewRecord: () => true, getValue: () => sd.value, setValue: (f, v) => { sd.value = v; } };
         document.getElementById('sysverb_insert').onclick = () => { location.href = '/rm_enhancement.do?save=${id}&sd=' + encodeURIComponent(sd.value); };</script></body>`);
+    }
+    // A work note on an enhancement or epic. db.parentDenied: refused; db.parentDrop: saved, but the connection drops (once)
+    const parent = /^\/api\/now\/table\/(rm_enhancement|rm_epic)\/(\w+)$/.exec(p);
+    if (parent && req.method() === "PATCH") {
+      if (db.parentDenied) return route.fulfill({ status: 403, contentType: "application/json", body: '{"error":{"message":"denied"}}' });
+      const body = JSON.parse(req.postData() || "{}"), drop = db.parentDrop;
+      (log.parents = log.parents || []).push({ table: parent[1], id: parent[2], body, after: log.patches.length });
+      db.parentDrop = false;
+      return drop ? route.abort() : json({ sys_id: parent[2], work_notes: "" });
     }
     if (p === "/home.do") return html("<body>Home</body>");
     const made = p.startsWith("/api/now/table/rm_enhancement/") && ((db.enhMade || {})[p.split("/").pop()] || (/\/NEW\d+$/.test(p) ? "none" : null));

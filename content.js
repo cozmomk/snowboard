@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.94.2";
+  const VERSION = "3.95.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -52,7 +52,8 @@
     doneStates: /complete|closed|done/i,          // capacity rings: green ("done")
     toDoStates: /^\s*(draft|ready)\s*$/i,         // ...grey ("to do"); anything else open is blue ("doing")
     skipStates: /cancel/i,                        // ...not counted                      // rm_sprint field with the sprint's capacity in points; empty = find one (capacity, velocity…)                        // CSS selector of the board title for the sprint total; empty = find it
-    planFireworks: 1 / 8,                         // planning queue: chance of a small firework from the button after a save (0 = never)
+    planFireworks: 1 / 8,                         // planning queue: chance of a small firework after a save with a comment (never on "No progress"; 0 = never)
+    planFireworksParent: 1 / 2,                   // the same, for a finished story whose comment also went on its enhancement or epic
     journalTable: "sys_journal_field",            // work-note counts and dates (sketch card layout only)
     staleNoteDays: 30,                            // sketch layout: the work-note age turns amber after this many days
     nudgeNoteDays: 14,                            // Quiet / Metric rail: the note line turns soft amber after this many days
@@ -2389,8 +2390,8 @@
   };
   // null when it isn't JSON (a login page); a connection that drops halfway still throws
   const answer = (r) => r.json().then((j) => j.result, (err) => { if (err instanceof SyntaxError) return null; throw err; });
-  const apiPatch = async (id, body) => {
-    const r = await fetch(`/api/now/table/${CFG.table}/${id}`, {
+  const apiPatch = async (id, body, table = CFG.table) => {
+    const r = await fetch(`/api/now/table/${table}/${id}`, {
       method: "PATCH",
       credentials: "same-origin",
       headers: { Accept: "application/json", "Content-Type": "application/json", "X-UserToken": W.g_ck || "" },
@@ -2399,7 +2400,7 @@
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     for (const p of Object.values(progInfo)) p.at = 0;   // the Summary's points and counts: read again
     const saved = await answer(r);
-    if (!saved) throw new Error(`HTTP ${r.status}, but without the saved story; you may be signed out`);
+    if (!saved) throw new Error(`HTTP ${r.status}, but without the saved record; you may be signed out`);
     // ServiceNow answers "OK" to a field it doesn't have, without saving it. The answer is the whole
     // story, so a field missing from it wasn't saved
     const lost = saved && saved.sys_id ? Object.keys(body).filter((f) => !(f in saved)) : [];
@@ -3233,15 +3234,15 @@
   };
   // The journal row first; when that's empty or refused (some roles can count journal entries but
   // not read them), the story's own Work notes field, which the user can read on the form anyway
-  const fetchLastNote = (id) => api(`/api/now/table/${CFG.journalTable}?sysparm_query=` +
+  const fetchLastNote = (id, table = CFG.table) => api(`/api/now/table/${CFG.journalTable}?sysparm_query=` +
       encodeURIComponent(`element=${CFG.notesField}^element_id=${id}^ORDERBYDESCsys_created_on`) +
       "&sysparm_fields=value,sys_created_on,sys_created_by&sysparm_limit=1")
     .then((rows) => { const r = (rows || [])[0]; return r && String(r.value || "").trim() ? { at: parseUtc(r.sys_created_on), by: String(r.sys_created_by || ""), text: plainNote(r.value) } : null; })
     .catch(() => null)
-    .then((n) => n || api(`/api/now/table/${CFG.table}/${id}?sysparm_fields=${CFG.notesField}&sysparm_display_value=true&sysparm_exclude_reference_link=true`)
+    .then((n) => n || api(`/api/now/table/${table}/${id}?sysparm_fields=${CFG.notesField}&sysparm_display_value=true&sysparm_exclude_reference_link=true`)
       .then((r) => { const e = newestJournalEntry(r && r[CFG.notesField]); return e ? { at: 0, by: e.by, text: e.text } : { at: 0, by: "", text: "" }; }));
   // After a dropped connection: is the note there already? (the user's, so not one from before the try)
-  const noteLanded = (id, text, since) => fetchLastNote(id).then((n) => squash(n.text) === squash(plainNote(text)) && (!n.at || n.at > since - 3e5));
+  const noteLanded = (id, text, since, table) => fetchLastNote(id, table).then((n) => squash(n.text) === squash(plainNote(text)) && (!n.at || n.at > since - 3e5));
   const dropped = (err) => !/^HTTP/.test(err.message) && !err.lost;
   // One tooltip at a time, for all of the sketch layout's hover details (never also a native title)
   const hideNoteTip = (anchor) => { if (!anchor || noteTipFor === anchor) { noteTip?.remove(); noteTip = null; noteTipFor = null; } };
@@ -7196,6 +7197,7 @@
       .spm-pl-opts .spm-pl-opthead{padding:6px 8px 2px;font-size:11px;font-weight:600;color:${C.muted};cursor:default}.spm-pl-opts .spm-pl-optclear{border-top:1px solid ${C.line}}.spm-pl-opts .spm-pl-optnote{color:${C.muted};cursor:default}
       #sn-spm-plan button.spm-pl-undo{float:right;padding:0;border:0;background:none;color:${C.original};font-size:11px;line-height:inherit;cursor:pointer;text-decoration:underline}#sn-spm-plan button[hidden]{display:none}
       .spm-pl-note{display:block;margin:6px 0 0;font-size:11px;font-weight:400;color:${C.muted}}#sn-spm-plan .spm-pl-note textarea{display:block;min-height:48px;font-size:13px}
+      .spm-pl-also{display:flex;align-items:center;gap:6px;margin:6px 0 0;font-size:13px;font-weight:400;cursor:pointer}.spm-pl-also[hidden]{display:none}.spm-pl-also input{flex:none;margin:0}.spm-pl-also span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .spm-pl-slot{flex:1 1 0;min-width:0;position:relative;display:flex}.spm-pl-slot > .spm-pl-card{background:#fff;border-color:${C.border};transition:transform .2s ease,box-shadow .2s ease}
       .spm-pl-next{border:1px dashed ${C.border}}.spm-pl-next > .spm-pl-k{margin-top:8px}
       .spm-pl-of{align-self:flex-end;padding-bottom:6px;font-size:13px;color:${C.muted}}
@@ -7335,6 +7337,18 @@
     for (const label of CFG.closedStateLabels) { const c = ch.find((x) => x.label.trim().toLowerCase() === label); if (c) return c.value; }
     return "";
   };
+  // The enhancement and epic the story is under (as picked in this window), for the boxes that post the
+  // update there too. d.posted: record id -> number, once it's there, so a retry doesn't post it twice
+  const PLAN_PARENTS = ["enhancement", "epic"];
+  const planParent = (d, rec, f) => {
+    const id = d.shared[f];
+    if (!/^\w+$/.test(id || "")) return null;
+    const link = d.names[`both.${f}`] || uvLink(rec, f), number = ((link.lines || []).find((l) => /^Number: /.test(l)) || "").slice(8) || (id === uvVal(rec[f]) && /^[A-Z]+\d+$/.test(uvDisp(rec[f])) ? uvDisp(rec[f]) : "");
+    return { id, table: UV_TABLES[f], number: number || `the ${f}`, name: link.name === number ? "" : link.name };
+  };
+  const planParentText = (d) => (d.mode === "split" && !settings().planOneNote ? d.copyNote : d.note).trim();
+  const planPosted = (d) => Object.values(d.posted).map((p) => p.number).join(" and ");
+  const planBegun = (d) => !!(d.made || d.noted || d.part || planPosted(d));
   // What will be written, kept per story while the page is open, so closing the dialog or going
   // back loses nothing
   const planDraft = (num) => {
@@ -7345,9 +7359,9 @@
     for (const [f, , where] of PLAN_FIELDS) if (where === "both") shared[f] = f === "acceptance_criteria" ? htmlToText(uvVal(rec[f])) : uvVal(rec[f]);
     // Not started yet, or its work was recorded already: no work to record unless asked for
     const mode = CFG.toDoStates.test(uvDisp(rec.state)) || copiedAt(num) || !planClosed() || planGone(rec) ? "move" : "split";
-    const d = { mod, title: uvVal(rec.short_description), shared, base: { ...shared }, names: {}, note: "", copyNote: "", pointsTouched: false, copyTouched: false,
+    const d = { mod, title: uvVal(rec.short_description), shared, base: { ...shared }, names: {}, note: "", copyNote: "", also: {}, posted: {}, alsoTried: {}, pointsTouched: false, copyTouched: false,
       copy: side({ state: planClosed(), sprint: uvVal(rec.sprint) }), orig: side({}) };
-    if (was) Object.assign(d, { note: was.note, copyNote: was.copyNote, noted: was.noted, noteTried: was.noteTried, triedShared: was.triedShared, part: was.part, before: was.before, made: was.made, copyTried: was.copyTried, copyDone: was.copyDone, dirty: true }, was.made ? { copy: was.copy, copyTouched: true } : {});
+    if (was) Object.assign(d, { note: was.note, copyNote: was.copyNote, also: was.also, posted: was.posted, alsoTried: was.alsoTried, noted: was.noted, noteTried: was.noteTried, triedShared: was.triedShared, part: was.part, before: was.before, made: was.made, copyTried: was.copyTried, copyDone: was.copyDone, dirty: true }, was.made ? { copy: was.copy, copyTouched: true } : {});
     return (plan.drafts[num] = planSetMode(d, was ? was.mode : mode, rec));
   };
   // Only what differs from the story as it was read; the note goes along when there is one
@@ -7406,7 +7420,8 @@
     if (!d.title.trim()) { say("The story needs a title.", true); planDraw(); return; }
     if (!d.richOk && d.shared.acceptance_criteria !== d.base.acceptance_criteria && RICH_HTML.test(uvVal(plan.recs[num].acceptance_criteria))) { d.richOk = true; say(RICH_LOSS, true); planDraw(); return; }
     if (!d.orig.sprint && !d.noSprintOk) { d.noSprintOk = true; say("No sprint is picked for this story. Pick one, or submit again to leave it without a sprint.", true); planDraw(); return; }
-    const split = d.mode === "split", began = d.noted || d.made || d.part;
+    const split = d.mode === "split";
+    let began = planBegun(d);
     if (!began && !d.goneOk && planSayGone(num)) { d.goneOk = true; plan.msg += " Submit again to change it anyway."; planDraw(); return; }
     if (split && !d.made && planSubtracts() && !d.copy.story_points && uvVal(plan.recs[num].story_points)) {
       say("How many points were completed? Enter 0 if there were none.", true); planDraw(); planRoot().querySelector("[data-points='copy']")?.focus(); return;
@@ -7431,6 +7446,22 @@
         say(`This story was changed by someone while it was open here. ${began || d.noted ? "What was already saved stays." : "Nothing was saved."} The latest values are loaded and your comment is kept: check them, then submit again.`, true);
         return;
       }
+      // 0. the enhancement and epic, where ticked: first, so a refusal there leaves the story untouched
+      const text = planParentText(d);
+      for (const f of PLAN_PARENTS) {
+        const to = text && d.also[f] && planParent(d, plan.recs[num], f);
+        if (!to || d.posted[to.id]) continue;
+        step(`Posting your update on ${to.number}…`);
+        try {
+          if (!d.alsoTried[to.id] || !await noteLanded(to.id, text, d.alsoTried[to.id], to.table)) await apiPatch(to.id, { [CFG.notesField]: text }, to.table);
+        } catch (err) {
+          if (!http(err)) { d.alsoTried[to.id] = d.alsoTried[to.id] || Date.now(); d.dirty = true; }
+          say(`${http(err) ? `Your update couldn't be posted on ${to.number} (${err.message})` : err.lost ? `${err.message} on ${to.number}, so your update may not be there` : `The connection dropped while your update was being posted on ${to.number}`}. ${began ? "Nothing else changed." : "This story hasn't changed."} Submit again to retry, or untick ${to.number} to go on without it.`, true);
+          return;
+        }
+        d.posted[to.id] = to; d.dirty = began = true;
+        logEvent(`${num} update also posted on ${to.number} (${text.length} characters)`);
+      }
       if (split && !d.copyDone) {
         // 1. the update, and what both stories share, go on the story first, so the record stays with it
         const { state, story_points, sprint, assigned_to, ...first } = planChanges(d, rec);
@@ -7439,7 +7470,7 @@
           try { await apiPatch(plan.info[num].id, first); } catch (err) {
             if (err.lost) { planLost(d, first, err); say(`${err.message}, so the work wasn't recorded and this story hasn't moved. What else you changed is saved.`, true); return; }
             if (dropped(err) && first[CFG.notesField]) { d.noteTried = d.noteTried || Date.now(); d.triedShared = { ...d.shared }; }
-            say(http(err) ? `Your update couldn't be saved (${err.message}), so nothing changed.` : "The connection dropped while your update was being saved. Submit again: the story is checked first.", true);
+            say(http(err) ? `Your update couldn't be saved (${err.message}), so ${planPosted(d) ? `this story hasn't changed. It is on ${planPosted(d)}, and won't be posted there twice` : "nothing changed"}.` : "The connection dropped while your update was being saved. Submit again: the story is checked first.", true);
             return;
           }
           if (first[CFG.notesField]) d.noted = true;
@@ -7491,21 +7522,21 @@
         if (err.lost) { planLost(d, changes, err); say(`${err.message}. The rest is saved${d.made ? `, and the completed work is ${d.made.number}` : ""}. Open the story to check it before you go on.`, true); return; }
         if (dropped(err) && changes[CFG.notesField]) { d.noteTried = d.noteTried || Date.now(); d.triedShared = { ...d.shared }; }
         say(d.made ? `The completed work is saved as ${d.made.number}, but this story wasn't changed (${err.message}). Submit again to retry this story only; nothing is recorded twice.`
-          : http(err) ? `Not saved (${err.message}). ${began ? "Nothing else changed." : "Nothing changed."}` : "The connection dropped while saving. Submit again: the story is checked first.", true);
+          : http(err) ? `Not saved (${err.message}). ${planPosted(d) ? `Your update is on ${planPosted(d)}, and won't be posted there twice.` : began ? "Nothing else changed." : "Nothing changed."}` : "The connection dropped while saving. Submit again: the story is checked first.", true);
         return;
       }
       if (split && "sprint" in changes) await planMolt("moved", d);
-      plan.results[num] = { done: true, finished: split || d.mode === "done", points: split ? d.copy.story_points : d.mode === "done" ? d.orig.story_points : "", here: d.mode !== "done" && d.mode !== "cancel" && d.orig.sprint === plan.sprint ? d.orig.story_points : "", copy: d.made || null, open: !!d.made && d.made.state !== undefined && String(d.made.state) !== d.copy.state, to: planSprintName(d.orig.sprint), moved: "sprint" in changes, state: "state" in changes ? planStateName(d.orig.state) : "" };
+      plan.results[num] = { done: true, finished: split || d.mode === "done", points: split ? d.copy.story_points : d.mode === "done" ? d.orig.story_points : "", here: d.mode !== "done" && d.mode !== "cancel" && d.orig.sprint === plan.sprint ? d.orig.story_points : "", copy: d.made || null, also: Object.values(d.posted), open: !!d.made && d.made.state !== undefined && String(d.made.state) !== d.copy.state, to: planSprintName(d.orig.sprint), moved: "sprint" in changes, state: "state" in changes ? planStateName(d.orig.state) : "" };
       logEvent(`${num} ${planWhat(plan.results[num]).replace("→", "moved to")} (planning queue)`);
       cardFetchAt = 0;
       delete plan.drafts[num];   // saved: planning this story again starts clean, so its update isn't posted twice
       plan.last = num;
       moved = true;
-      if (Math.random() < CFG.planFireworks) planCelebrate();
+      if (d.mode !== "move" && (text || d.note.trim()) && Math.random() < (d.mode === "done" && planPosted(d) ? CFG.planFireworksParent : CFG.planFireworks)) planCelebrate();
       plan.railKeys = false;
       planGo();
     } catch (err) {
-      say(d.noted || d.made ? `Couldn't read the story (${err.message}). What was already saved stays: submit again to go on from there.` : `Couldn't check the story before saving (${err.message}), so nothing was saved.`, true);
+      say(planBegun(d) ? `Couldn't read the story (${err.message}). What was already saved stays: submit again to go on from there.` : `Couldn't check the story before saving (${err.message}), so nothing was saved.`, true);
     } finally { plan.busy = false; planDraw(moved); }
   };
   // What was saved, shown as it happens: the story lifts off a grey copy of itself (the copy exists), the
@@ -7543,7 +7574,7 @@
       document.addEventListener("keydown", end, true); document.addEventListener("pointerdown", end, true);
     });
   };
-  // Now and then, a small firework from the submit button once a story is saved: under a second,
+  // Now and then, a small firework from the submit button once a story is saved with a comment: under a second,
   // never in the way of the mouse, and not for people who asked their system for less motion
   const planCelebrate = () => {
     const go = planRoot()?.querySelector(".spm-pl-go");
@@ -7685,9 +7716,9 @@
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   };
-  const planLink = (num, id) => {
-    const a = px("a", "", num); a.href = `/${CFG.table}.do?sys_id=${encodeURIComponent(id)}`; a.target = "_blank"; a.rel = "noopener";
-    a.title = "Open the story form in a new tab";
+  const planLink = (num, id, table = CFG.table) => {
+    const a = px("a", "", num); a.href = `/${table}.do?sys_id=${encodeURIComponent(id)}`; a.target = "_blank"; a.rel = "noopener";
+    a.title = table === CFG.table ? "Open the story form in a new tab" : "Open it in a new tab";
     return a;
   };
   const planSelect = (label, options, value, onChange) => {
@@ -7819,18 +7850,18 @@
   // Whether anything differs from how the story's step opened
   const planEdited = (num) => {
     const d = plan.drafts[num], rec = plan.recs[num];
-    if (!d || !rec || d.noted || d.made || d.before) return false;   // (a half-finished save is finished, not undone)
+    if (!d || !rec || planBegun(d) || d.before) return false;   // (a half-finished save is finished, not undone)
     delete plan.drafts[num];
     const fresh = planDraft(num);
     plan.drafts[num] = d;
     planPoints(fresh, rec);
-    const all = (x) => JSON.stringify([x.title, x.mode, x.note, x.copyNote, x.shared, x.copy, x.orig]);
+    const all = (x) => JSON.stringify([x.title, x.mode, x.note, x.copyNote, x.also, x.shared, x.copy, x.orig]);
     return all(d) !== all(fresh);
   };
   const planEdit = (d) => {
     d.dirty = true;
     const all = planRoot().querySelector(".spm-pl-undoall"); if (all) all.hidden = !planEdited(planCurrent());
-    planRoot().querySelectorAll(".spm-pl-undo,.spm-pl-enh").forEach((u) => u.dispatchEvent(new Event("spm-check")));
+    planRoot().querySelectorAll(".spm-pl-undo,.spm-pl-enh,.spm-pl-also").forEach((u) => u.dispatchEvent(new Event("spm-check")));
     planRail();
   };
   const planControl = (num, d, f, label, who) => {
@@ -7939,6 +7970,21 @@
       l.append(t);
       return l;
     };
+    const locked = !!planPosted(d);   // the same words everywhere: no editing once they're on one of the records
+    const also = () => PLAN_PARENTS.filter((f) => f in rec).map((f) => {
+      const l = px("label", "spm-pl-also"), cb = px("input"), name = px("span"); cb.type = "checkbox"; cb.dataset.also = f;
+      const fill = () => {
+        const to = planParent(d, rec, f), there = !!to && !!d.posted[to.id];
+        l.hidden = !to;
+        if (!to) return;
+        cb.checked = there || !!d.also[f]; cb.disabled = there;
+        name.textContent = `${there ? "Posted" : "Also post this"} on the ${f}: ${[to.number === `the ${f}` ? "" : to.number, to.name].filter(Boolean).join(" ")}`; name.title = name.textContent;
+      };
+      cb.addEventListener("change", () => { if (cb.checked) d.also[f] = true; else delete d.also[f]; planEdit(d); });
+      l.addEventListener("spm-check", fill);
+      l.append(cb, name); fill();
+      return l;
+    });
     const shown = PLAN_FIELDS.filter(([f]) => planFieldOn(f) && f in rec && !(closes && (f === "state" || f === "sprint"))), each = shown.filter(([, , where]) => where === "each"), both = shown.filter(([, , where]) => where === "both");
     const parts = px("div", "spm-pl-parts" + (split ? " spm-two" : "")), one = settings().planOneNote;
     const box = (cls, title, chip, fields, who, ...rest) => {
@@ -7951,21 +7997,23 @@
       // the story as it stands, asking what got done; on Submit it moves over to the empty place beside it
       const slot = px("div", "spm-pl-slot"), to = px("span", "spm-pl-to", "→"), was = uvVal(rec.story_points); to.setAttribute("aria-hidden", "true");
       const left = box("spm-pl-card", `Work completed in ${planSprintName(d.copy.sprint)}`, planCardChip(d), each.filter(([f]) => f !== "state" && f !== "sprint").map(([f, label]) => [f, f === "story_points" ? "Points" : label]), "copy",
-        one ? notes("note", "What got done? (optional, noted on both stories)", d.noted) : notes("copyNote", "What got done? (optional, noted on the completed story)"));
+        one ? notes("note", "What got done? (optional, noted on both stories)", d.noted || locked) : notes("copyNote", "What got done? (optional, noted on the completed story)", locked), ...also());
       const pts = left.querySelector(".spm-pts"); if (pts && was) pts.after(px("span", "spm-pl-of", `of ${was} planned`));
       slot.append(d.copyDone ? planGhost(d, true) : left);
       parts.append(slot, to, box("spm-pl-next", d.orig.sprint ? `Work remaining for ${planSprintName(d.orig.sprint)}` : "Work remaining", null, each, "orig",
         one ? px("div", "spm-pl-k", "This story moves here when you submit.") : notes("note", "What's left? (optional, noted on this story)", d.noted)));
-    } else parts.append(box("", "This story", d.mode === "done" ? planChip("will") : null, each, "orig", notes("note", d.mode === "cancel" ? "Why was it cancelled? (optional, saved as a work note)" : "Update (optional, saved as a work note)", d.noted)));
+    } else parts.append(box("", "This story", d.mode === "done" ? planChip("will") : null, each, "orig", notes("note", d.mode === "cancel" ? "Why was it cancelled? (optional, saved as a work note)" : "Update (optional, saved as a work note)", d.noted || locked), ...also()));
     body.append(parts);
     if (both.length) { const g = px("div", "spm-pl-shared"); g.append(...both.map(([f, label]) => field(f, label, "both"))); body.append(g); }
   };
+  const planAlsoLine = (r) => r.also.flatMap((p, i) => [i ? " and " : ". Update also on ", planLink(p.number, p.id, p.table)]);
   // A story that was submitted, opened again from the rail: what was saved, nothing to fill in
   const planSaved = (num, body) => {
     const r = plan.results[num], info = plan.info[num], meta = px("div", "spm-pl-meta"), box = px("div", "spm-pl-saved");
     meta.append(planLink(num, info.id), px("span", "", info.assigneeName || "Unassigned"), px("span", "", info.enhancementText || ""));
     box.append(px("b", "", "Saved. "), planSavedLine(r));
     if (r.copy) box.append(". Completed copy: ", planLink(r.copy.number, r.copy.sys_id), r.open ? " (check its State)" : "");
+    box.append(...planAlsoLine(r));
     body.append(px("div", "spm-pl-big", planTitle(num)), meta, box);
   };
   const planSummary = (body) => {
@@ -7978,7 +8026,7 @@
     for (const n of plan.queue) {
       const r = plan.results[n], li = px("li");
       li.append(planLink(n, plan.info[n].id), px("span", "", plan.recs[n] ? uvVal(plan.recs[n].short_description) : ""));
-      const d = plan.drafts[n] || {}, begun = d.made || d.noted || d.part;
+      const d = plan.drafts[n] || {}, begun = plan.drafts[n] && planBegun(d);
       const what = px("span", "", r ? planWhat(r) : begun ? "Not finished: your update is saved, but this story hasn't moved" : "Skipped, unchanged");
       if (!r && d.made) what.append(". Copy made: ", planLink(d.made.number, d.made.sys_id));
       if (r && r.copy) what.append(", completed copy ", planLink(r.copy.number, r.copy.sys_id), r.open ? " (check its State)" : "");
@@ -8021,7 +8069,7 @@
   const planUnsent = (num) => {
     const d = plan.drafts[num];
     if (!d || planIsDone(num)) return "";
-    if (d.made || d.noted || d.part) return "Not finished: submit it again";
+    if (planBegun(d)) return "Not finished: submit it again";
     if (!d.dirty || (plan.recs[num] && !planEdited(num))) return "";
     const got = d.copy.story_points;
     return `Not submitted: ${d.mode === "split" && got && planFieldOn("story_points") ? `${got} done, ${d.orig.story_points || 0} to continue` : PLAN_MODES.find(([id]) => id === d.mode)[1]}`;
@@ -8175,12 +8223,13 @@
         if (r.copy) last.append(", completed copy ", planLink(r.copy.number, r.copy.sys_id), " (ServiceNow didn't accept its State: check it)");
       }
     }
+    if (r && num && r.also.length) last.append(...planAlsoLine(r));
     foot.append(last);
     if (num && planIsDone(num)) {
       const next = smallButton("Next open story", planGo); next.disabled = plan.busy; foot.append(next);
     } else if (num) {
       const skip = smallButton("Skip for now", planSkip);
-      const d = plan.drafts[num], go = smallButton(plan.busy ? "Saving…" : d && (d.made || d.noted) ? "Finish this story" : planNextAt() < plan.queue.length ? "Submit and next" : "Submit and finish", planSubmit);
+      const d = plan.drafts[num], go = smallButton(plan.busy ? "Saving…" : d && planBegun(d) ? "Finish this story" : planNextAt() < plan.queue.length ? "Submit and next" : "Submit and finish", planSubmit);
       go.classList.add("spm-pl-go"); go.title = "Ctrl+Enter (⌘+Enter)";
       skip.disabled = plan.busy; skip.title = "Leave this story as it is. It comes back after the others";
       go.disabled = plan.busy || plan.loading || !plan.recs[num];

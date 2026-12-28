@@ -458,10 +458,14 @@
       .spm-by-go:hover{background:${SP.link};color:${SP.bg}}.spm-by-go:focus-visible{outline:2px solid ${SP.link};outline-offset:2px}
       .spm-by-num{justify-self:start;border-radius:10px;cursor:pointer}.spm-by-num > span{display:block;width:max-content}
       .spm-by-num:hover .spm-by-pts{box-shadow:0 0 0 2px color-mix(in srgb,${SP.link} 28%,transparent)}.spm-by-num:hover .spm-by-none{text-decoration:underline}
-      .spm-by-num.spm-by-wide{justify-self:stretch;min-height:20px;border-radius:4px}.spm-by-wide:hover:not(.spm-by-editing){background:color-mix(in srgb,currentColor 5%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 28%,transparent)}
+      .spm-by-can{min-width:0;border-radius:4px}span.spm-by-can{min-height:20px}span.spm-by-can > .spm-by-text{display:block;min-height:20px}
+      .spm-by-can:hover:not(.spm-by-editing){background:color-mix(in srgb,currentColor 5%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 28%,transparent)}
+      .spm-by-can.spm-by-editing{overflow:visible !important}
+      .spm-by-pick{--spm-cv-accent:${SP.link};position:relative;z-index:6;display:block;width:max(100%,170px);margin:-3px 0;font-size:13px;white-space:normal;color:${SP.text}}.spm-by-pick .spm-uv-editor{margin:0}
+      .spm-by-pick .spm-uv-opts{position:fixed;left:auto;right:auto;top:auto;width:240px;z-index:1000}.spm-by-pick.spm-by-up .spm-uv-opts{transform:translateY(calc(-100% - 28px))}
       .spm-by-num:focus-visible{outline:2px solid ${SP.link};outline-offset:2px}.spm-by-num.spm-by-editing{outline:0}
       .spm-by-editing > :not(.spm-by-edit){display:none !important}
-      input.spm-by-edit{box-sizing:border-box;display:block;width:56px;height:22px;margin:-2px 0;padding:0 4px;border:1px solid ${SP.link};border-radius:4px;box-shadow:0 0 0 2px color-mix(in srgb,${SP.link} 25%,transparent);background:#fff;color:${SP.text};font:inherit;font-size:13px;font-weight:700}
+      input.spm-by-edit{box-sizing:border-box;display:block;width:100%;min-width:56px;height:22px;margin:-2px 0;padding:0 4px;border:1px solid ${SP.link};border-radius:4px;box-shadow:0 0 0 2px color-mix(in srgb,${SP.link} 25%,transparent);background:#fff;color:${SP.text};font:inherit;font-size:13px;font-weight:700}
       .spm-by-none{padding:0;border-radius:0;background:none;font-weight:600;color:#7a4300;white-space:nowrap}
       .spm-by-note{padding:8px 16px;font-size:13px}
       .sn-spm-missing{outline:2px solid ${C.red} !important;outline-offset:1px;background-color:#fdecea !important}
@@ -2081,7 +2085,10 @@
       headers: { Accept: "application/json", "Content-Type": "application/json", "X-UserToken": W.g_ck || "" },
       body: JSON.stringify(body)
     });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    if (!r.ok) {   // ServiceNow's own reason, such as a data policy's, where it gives one
+      const e = await r.json().then((j) => j.error, () => null), why = squash(e && (e.detail || e.message)).slice(0, 300);
+      throw new Error(why ? `${why} (HTTP ${r.status})` : `HTTP ${r.status}`);
+    }
     for (const p of Object.values(progInfo)) p.at = 0;   // the Summary's points and counts: read again
     const saved = await answer(r);
     if (!saved) throw new Error(`HTTP ${r.status}, but without the saved record; you may be signed out`);
@@ -3609,20 +3616,22 @@
     cardFetchAt = 0;   // the cards pick the change up on the next pass
   });
   // One field's editor, in place of its value. kind: number | line | text | html | choice | ref
-  const openEditor = (cell, num, info, field, label, kind, cur) => {
+  // own: { save(value, shown), closed(), rec }, for a place that saves by itself; rec: the story's assignment group, read by it
+  const openEditor = (cell, num, info, field, label, kind, cur, own = null) => {
     if (cell.querySelector(".spm-uv-editor")) return;
     const ed = mk(document, "div"); ed.className = "spm-uv-editor";
     stopCardEvents(ed);
     for (const ev of ["keydown", "keyup", "keypress"]) ed.addEventListener(ev, (e) => e.stopPropagation());
     const msg = mk(document, "div"); msg.className = "spm-uv-msg"; msg.hidden = true;
-    const close = () => { hideNoteTip(); ed.remove(); cell.classList.remove("spm-uv-editing"); };
+    const close = () => { hideNoteTip(); ed.remove(); cell.classList.remove("spm-uv-editing"); own?.closed(); };
     const tell = (text) => { msg.textContent = text; msg.hidden = false; };
     const fail = (err) => { tell(err.changed ? err.message : `Not saved (${err.message}). Change it in the classic form if this keeps happening.`); busy(false); };
     let input, started = "", saving = false, richOk = false;
     const typed = () => (input.value === started ? cur.v : kind === "html" ? textToHtml(input.value.trim()) : input.value.trim());
     const busy = (on) => { ed.classList.toggle("spm-uv-busy", on); if (input) input.disabled = on; };
-    const commit = (value) => {
+    const commit = (value, shown = "") => {
       if (saving) return;
+      if (own) { saving = true; if (value !== cur.v) own.save(value, shown); close(); return; }
       if (kind === "number" && !input.validity.valid) { tell("That isn't a number, so nothing was saved. Esc cancels."); return; }   // its value reads as empty
       if (value === cur.v) { close(); return; }
       if (kind === "html" && !richOk && RICH_HTML.test(cur.v)) { richOk = true; tell(RICH_LOSS); return; }
@@ -3665,7 +3674,7 @@
       input = mk(document, "select");
       input.setAttribute("aria-label", label);
       for (const c of ch) { const o = mk(document, "option", c.label); o.value = c.value; if (c.value === cur.v) o.selected = true; input.append(o); }
-      input.addEventListener("change", () => commit(input.value));
+      input.addEventListener("change", () => commit(input.value, input.selectedOptions[0]?.textContent || ""));
       input.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } });
       input.addEventListener("blur", () => setTimeout(() => { if (ed.isConnected && !ed.classList.contains("spm-uv-busy")) close(); }, 150));
       ed.append(input);
@@ -3700,14 +3709,15 @@
         newEnhancement(input.value.trim(), (o) => { if (cell.isConnected) commit(o.value); else saveField(num, info, field, o.value).catch((err) => warnOnce("new-enhancement", `${o.number} was created but not filled in on ${num} (${err.message})`)); }, () => { busy(false); input.focus(); });
       }, lookUp);
       const lookUp = () => {
-        const ok = openLookup(table, "", (value) => {
+        const ok = openLookup(table, "", (value, shown) => {
+          if (own) { commit(value, shown); return; }
           // clicking the window took the focus, which closed the editor: back, so a refused save shows
           if (!ed.isConnected && cell.isConnected && !cell.querySelector(".spm-uv-editor")) { cell.classList.add("spm-uv-editing"); cell.append(ed); }
           commit(value);
         });
         if (!ok) { msg.textContent = POPUP_BLOCKED; msg.hidden = false; }
       };
-      const choose = (o) => { if (o.run) o.run(); else commit(o.value); };
+      const choose = (o) => { if (o.run) o.run(); else commit(o.value, o.value ? o.name || o.label : ""); };
       const drawShort = () => {
         const q = input.value.trim(), clear = short && cur.v && !q ? [{ value: "", label: `Clear ${label.toLowerCase()}` }] : [];
         opts = [...(short || []).filter((o) => o.value !== cur.v && has(o, q)), ...clear, ...(short ? actions(false) : [])]; at = -1;
@@ -3747,7 +3757,7 @@
       input.addEventListener("blur", () => setTimeout(() => { if (ed.isConnected && document.activeElement !== input && !ed.classList.contains("spm-uv-busy")) close(); }, 150));
       ed.append(input, list);
       drawShort();
-      shortList(info, field, table).catch(() => []).then((l) => { short = l; if (ed.isConnected && input.value.trim().length < 2) drawShort(); });
+      Promise.resolve(own?.rec).then((rec) => shortList(info, field, table, rec)).catch(() => []).then((l) => { short = l; if (ed.isConnected && input.value.trim().length < 2) drawShort(); });
     }
     ed.append(msg);
     cell.classList.add("spm-uv-editing");
@@ -7846,37 +7856,43 @@
     document.addEventListener("pointermove", byDragEnd);   // none come during a drag, so one that never said it ended is over
   };
   const byDraggable = (line, sprint, story) => line.addEventListener("dragstart", (e) => {
-    if (line.contains(document.activeElement) && document.activeElement.matches("input, textarea")) { e.preventDefault(); return; }   // selecting text in it
+    if (line.contains(document.activeElement) && document.activeElement.matches("input, textarea, select")) { e.preventDefault(); return; }   // selecting text in it
     const at = bySprintOf(line.closest(".panel")), r = story();
     byDrag = { r, line, was: { sprint, sprintName: at ? at.name : "", who: r.who, name: r.name } };
     e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", r.num);
     line.classList.add("spm-by-held");
   });
-  // What a double-click edits: the points, and Order, which each team fills in as it likes (a story's place in the
-  // list is global_rank, which dragging changes)
+  // What a double-click edits, here and in ServiceNow's own lists, the backlog too: values are { v, d }, as stored and as
+  // shown. Not Order: ServiceNow can replace a story's by its enhancement's, and its priority with it
   const BY_EDITS = {
-    [CFG.pointsField]: { name: "points", step: "any", min: "0", say: (v) => (v === "" ? "no points" : byCount(byRound(Number(v)), "point")) },
-    order: { name: "order", step: "1", min: "", say: (v) => (v === "" ? "no order" : `order ${v}`) }
+    [CFG.pointsField]: { name: "points", label: "Points", kind: "number", say: (x) => (x.v === "" ? "no points" : byCount(byRound(Number(x.v)), "point")), now: "now has " },
+    state: { name: "state", label: "State", kind: "choice", say: (x) => x.d || "no state", now: "is now " },
+    priority: { name: "priority", label: "Priority", kind: "choice", say: (x) => (x.v ? `priority ${x.d}` : "no priority"), now: "now has " },
+    short_description: { name: "title", label: "Title", kind: "text", say: (x) => `“${x.v}”`, now: "is now called " },
+    assigned_to: { name: "assignee", label: "Assigned to", kind: "ref", say: (x) => (x.v ? `assigned to ${x.d}` : "unassigned"), now: "is now " }
   };
-  // Here and in ServiceNow's own lists, the backlog too. The box goes beside what the cell
-  // shows, which is hidden meanwhile: in ServiceNow's lists that is Angular's
+  const byField = (name) => { const key = String(name || "").replace(/^original_task\./, ""); return Object.hasOwn(BY_EDITS, key) ? key : ""; };
+  // The box goes beside what the cell shows, which is hidden meanwhile: in ServiceNow's lists that is Angular's
   const byEdit = (cell, story, key, was) => {
     const field = BY_EDITS[key];
     if (bySaving.has(story.id) || cell.querySelector(".spm-by-edit")) return;
-    const input = mk(document, "input"); input.className = "spm-by-edit";
-    input.type = "number"; input.step = field.step; input.min = field.min; input.value = was;
-    input.setAttribute("aria-label", `${field.name === "points" ? "Points" : "Order"} for ${story.num}`);
+    hideNoteTip();
+    if (field.kind === "choice" || field.kind === "ref") { byPick(cell, story, key, was); return; }
+    const number = field.kind === "number", input = mk(document, "input"); input.className = "spm-by-edit";
+    if (number) { input.type = "number"; input.step = "any"; input.min = "0"; }
+    input.value = was.v;
+    input.setAttribute("aria-label", `${field.label} for ${story.num}`);
     stopCardEvents(input);
     let finished = false;
     const done = (save) => {
       if (finished) return;
       finished = true;
-      const typed = input.value.trim(), val = typed && String(Number(typed)), valid = input.validity.valid, focus = document.activeElement === input;
+      const val = input.value.trim(), valid = number ? input.validity.valid : !!val, focus = document.activeElement === input;
       cell.classList.remove("spm-by-editing");
       input.remove();
       if (focus && cell.dataset.by) cell.focus();
-      if (save && !valid) byToast(`That isn't ${field.name === "points" ? "a number of points" : "a whole number"}, so ${story.num} wasn't changed`, { bad: true, num: story.num });
-      else if (save && !sameValue(val, was, true)) { const text = cell.querySelector(".spm-by-pts, .spm-by-none, .spm-by-order"); if (text) text.textContent = val || (key === CFG.pointsField ? "no points" : ""); bySaveField(story, key, was, val); }
+      if (save && !valid) byToast(number ? `That isn't a number of points, so ${story.num} wasn't changed` : `A story needs a title, so ${story.num} wasn't changed`, { bad: true, num: story.num });
+      else if (save && !sameValue(val, was.v, number)) { const text = cell.querySelector(".spm-by-shown"); if (text) text.textContent = val || "no points"; bySaveField(story, key, was, { v: val, d: val }); }
       byPerson();
     };
     input.addEventListener("keydown", (e) => {
@@ -7884,66 +7900,97 @@
       if (e.key === "Enter") done(true);
       if (e.key === "Escape") done(false);
     });
-    // Not at once: a new number can put the stories in another order, and the click that ends this may be the
+    // Not at once: new points can put the stories in another order, and the click that ends this may be the
     // first half of a double-click on the next one
     input.addEventListener("blur", () => setTimeout(() => done(true), 500));
-    hideNoteTip();
     cell.classList.add("spm-by-editing");
     cell.append(input);
     input.focus(); input.select();
   };
-  const bySaveField = async (story, F, was, val, undoing) => {
-    const { id, num } = story, { name, say } = BY_EDITS[F];
+  // A choice or a person: the story view's own editors
+  const byPick = async (cell, story, key, was) => {
+    const { label, kind } = BY_EDITS[key], host = mk(document, "span"); host.className = "spm-by-edit spm-by-pick";
+    host.textContent = "Loading…";
+    cell.classList.add("spm-by-editing");
+    cell.append(host);
+    const closed = () => { host.remove(); cell.classList.remove("spm-by-editing"); byPerson(); };
+    if (kind === "choice") {
+      fetchChoices(key);
+      for (let n = 0; uvChoices[key].loading && n < 100; n++) await new Promise((ok) => setTimeout(ok, 100));
+      if (!Array.isArray(uvChoices[key])) {
+        const why = uvChoices[key].error || "no answer";
+        delete uvChoices[key];   // asked again next time
+        closed(); byToast(`The choices for ${label} can't be read (${why}), so ${story.num} wasn't changed`, { bad: true, num: story.num });
+        return;
+      }
+    }
+    if (!host.isConnected) { closed(); return; }   // drawn again meanwhile
+    host.textContent = "";
+    // its group, for the list of people offered first
+    const rec = kind === "ref" ? api(`/api/now/table/${CFG.table}/${story.id}?sysparm_fields=assignment_group&sysparm_display_value=all&sysparm_exclude_reference_link=true`, true).catch(() => null) : null;
+    host.classList.toggle("spm-by-up", host.getBoundingClientRect().bottom > innerHeight - 230);
+    openEditor(host, story.num, { id: story.id }, key, `${label} for ${story.num}`, kind, was, { rec, closed, save: (v, d) => bySaveField(story, key, was, { v, d }) });
+    const pick = host.querySelector("select");
+    host.addEventListener("keyup", (e) => { if (e.key === "Escape") pick?.blur(); }, true);   // the first Esc goes to the browser's own list of choices
+    if (pick) try { pick.showPicker(); } catch {}   // the double-click opened it, so the choices show at once
+  };
+  const bySaveField = async (story, F, was, to, undoing) => {
+    const { id, num } = story, { name, kind, say, now } = BY_EDITS[F], number = kind === "number";
     if (bySaving.has(id)) return;
+    const same = (a, b) => sameValue(a.v, b.v, number), is = (k) => k === F || k.endsWith(`.${F}`);
     const rowTable = () => document.getElementById(`sn_ag_id_${id}`)?.closest(".sn-ag-table");
-    const put = (v) => {
-      for (const read of Object.values(byReads)) if (read.rows) read.rows = read.rows.map((r) => (r.id !== id ? r : { ...r, ...(F === CFG.pointsField && { points: v }),
-        cells: Object.fromEntries(Object.entries(r.cells).map(([k, c]) => [k, k === F || k.endsWith(`.${F}`) ? { v, d: v } : c])) }));
+    const put = (x) => {
+      const own = { [CFG.pointsField]: { points: x.v }, state: { state: x.d }, short_description: { title: x.v }, assigned_to: { who: x.v, name: x.d } }[F];
+      for (const read of Object.values(byReads)) if (read.rows) read.rows = read.rows.map((r) => (r.id !== id ? r : { ...r, ...own, cells: Object.fromEntries(Object.entries(r.cells).map(([k, c]) => [k, is(k) ? x : c])) }));
       byMoves++;
-      const table = rowTable(), ng = table && !table.closest(".spm-by-on") && lsScope(table), item = ng && ng.items?.find((x) => uvVal(x.sys_id) === id);
-      if (item) ng.$evalAsync(() => { item[F] = { value: v, display_value: v }; });
+      const table = rowTable(), ng = table && !table.closest(".spm-by-on") && lsScope(table), item = ng && ng.items?.find((i) => uvVal(i.sys_id) === id);
+      if (item) ng.$evalAsync(() => { for (const k of Object.keys(item)) if (is(k)) item[k] = { value: x.v, display_value: x.d }; });
     };
     const read = async () => {
-      const x = await api(`/api/now/table/${CFG.table}/${id}?sysparm_fields=${F}&sysparm_exclude_reference_link=true`, true);
+      const x = await api(`/api/now/table/${CFG.table}/${id}?sysparm_fields=${F}&sysparm_display_value=all&sysparm_exclude_reference_link=true`, true);
       if (!x || !(F in x)) throw new Error(`its ${name} can't be read`);
-      return uvVal(x[F]);
+      return { v: uvVal(x[F]), d: uvDisp(x[F]) };
     };
     bySaving.add(id);
-    put(val);
+    put(to);
     byLast = num;
     byToast(`${undoing ? "Undoing" : "Saving"} the ${name} of ${num}…`, { num });
     byPerson();
     let sent = false, failed = null, at = null;
     try {
       at = await read();
-      if (!sameValue(at, was, true)) throw new Error(`someone else changed it to ${say(at)} meanwhile`);
+      if (!same(at, was)) throw new Error(`someone else changed it to ${say(at)} meanwhile`);
       sent = true;
-      at = uvVal((await apiPatch(id, { [F]: val }))[F]);
+      const v = uvVal((await apiPatch(id, { [F]: to.v }))[F]);
+      at = { v, d: number || kind === "text" ? v : to.d };
     } catch (err) { failed = err; if (sent) at = await read().catch(() => null); }   // a lost answer: it may be saved all the same
-    put(at === null ? was : at);
-    if (at !== null && sent && sameValue(at, val, true)) byToast(`${num} ${undoing ? "is back to" : "now has"} ${say(at)}`, { num, undo: undoing ? null : () => bySaveField(story, F, at, was, true) });
-    else if (sent && at === null) byToast(`The ${name} of ${num} may have been saved, it couldn't be checked: ${failed.message}. Reload the page to see`, { bad: true, num });
-    else byToast(`The ${name} of ${num} ${name === "points" ? "weren't" : "wasn't"} saved: ${failed.message}`, { bad: true, num });
+    put(at || was);
+    if (at && sent && same(at, to)) byToast(`${num} ${undoing ? "is back to " : now}${say(at)}`, { num, undo: undoing ? null : () => bySaveField(story, F, at, was, true) });
+    else if (sent && !at) byToast(`The ${name} of ${num} may have been saved, it couldn't be checked: ${failed.message}. Reload the page to see`, { bad: true, num });
+    else byToast(`The ${name} of ${num} ${number ? "weren't" : "wasn't"} saved: ${failed.message}`, { bad: true, num });
     bySaving.delete(id);
     for (const r of Object.values(byReads)) r.sig = null;
     const reload = () => {   // ServiceNow's own list and total, once nothing is being typed in it
-      const table = rowTable(), sprint = table && bySprintOf(table.closest(".panel"))?.id;
+      const table = rowTable();
       if (!table) return;
-      if (table.querySelector(".spm-by-edit")) setTimeout(reload, 500);
-      else if (sprint) byReloadList(sprint);
-      else { const ng = lsScope(table); ng?.$evalAsync(() => ng.getTableData()); }
+      if (table.querySelector(".spm-by-edit")) setTimeout(reload, 500); else agSaved([bySprintOf(table.closest(".panel"))?.id || ""]);
     };
     reload();
     byPerson();
   };
+  // The cell of ServiceNow's own list at an event, when it can be edited: { td, key, name, item }
+  const lsCell = (td) => {
+    const table = td.closest(".sn-ag-table"), name = table.querySelectorAll("th")[td.cellIndex]?.dataset.spmCol, key = byField(name);
+    const id = td.parentElement.id.slice(9), item = key && lsScope(table)?.items?.find((x) => uvVal(x.sys_id) === id);
+    return item && name in item ? { id, key, item, x: item[name] } : null;
+  };
+  const LS_CELLS = ".ag_sprint_planning .sn-ag-table tbody tr[id^='sn_ag_id_'] > td";
   const lsEdit = (e) => {
-    const td = e.target.closest?.(".ag_sprint_planning .sn-ag-table tbody tr[id^='sn_ag_id_'] > td"), table = td && td.closest(".sn-ag-table");
-    const key = table && (table.querySelectorAll("th")[td.cellIndex]?.dataset.spmCol || "").replace(/^original_task\./, "");
-    if (!table || !settings().spPeople || !Object.hasOwn(BY_EDITS, key)) return;
-    const id = td.parentElement.id.slice(9), item = lsScope(table)?.items?.find((x) => uvVal(x.sys_id) === id);
-    if (!item || !(key in item)) return;
+    const td = settings().spPeople && e.target.closest?.(LS_CELLS), at = td && lsCell(td);
+    if (!at || e.target.closest(".spm-by-edit")) return;
     e.preventDefault();
-    byEdit(td, { id, num: uvVal(item.number) || "this story" }, key, uvVal(item[key]));
+    const { id, key, item, x } = at, link = BY_EDITS[key].kind === "ref" && x && /\/(\w{32})(\?|$)/.exec(x.link || "");   // a linked record comes as its address
+    byEdit(td, { id, num: uvVal(item.number) || "this story" }, key, { v: uvVal(x) || (link ? link[1] : ""), d: uvDisp(x) });
   };
   // ⇥ on a story's row, beside its number: the same as on a card
   const byPlanButton = (num) => {
@@ -7958,7 +8005,9 @@
   // ServiceNow's own rows are Angular's, and drawn again at any time: one button goes to the row pointed at, or with the focus
   const lsPlan = (e) => {
     const row = e.target.closest?.(".ag_sprint_planning .sn-ag-table tbody tr[id^='sn_ag_id_']"), table = row && row.closest(".sn-ag-table");
-    if (!table || row.querySelector(".spm-by-go")) return;
+    if (!table) return;
+    if (settings().spPeople) for (const td of row.cells) if (!td.classList.contains("spm-by-can") && lsCell(td)) td.classList.add("spm-by-can");
+    if (row.querySelector(".spm-by-go")) return;
     document.querySelectorAll(".sn-ag-table .spm-by-go").forEach((n) => n.remove());
     const link = agRowLink(row), item = lsScope(table)?.items?.find((x) => uvVal(x.sys_id) === row.id.slice(9));
     if (!link || !settings().spPeople || !bySprintOf(table.closest(".panel"))?.id) return;   // the backlog: no sprint to move on from
@@ -8015,13 +8064,12 @@
             if (byPlannable(r.state, r.title)) { const go = byPlanButton(r.num); go.dataset.by = `${r.id}|plan`; c.append(go); }
             return c;
           }
-          if (Object.hasOwn(BY_EDITS, col.key)) {
-            const points = col.key === CFG.pointsField, was = points ? r.points : r.cells[col.name]?.v || "", name = points ? "Points" : "Order";
-            const c = cell(points ? "spm-by-num" : "spm-by-num spm-by-wide"), edit = (e) => { e.preventDefault(); byEdit(c, r, col.key, was); };
-            c.append(!points ? cell("spm-by-order", was) : was === "" ? cell("spm-by-none", "no points") : cell("spm-by-pts", String(byRound(Number(was)))));
-            hoverTip(c, () => showListTip(c, name, ["Double-click to edit"]));
-            c.dataset.by = `${r.id}|${col.key}`; c.setAttribute("role", "button");
-            c.setAttribute("aria-label", `${name} for ${r.num}: ${was || "none"}. Double-click or press Enter to edit`);
+          if (col.key === CFG.pointsField) {
+            const c = cell("spm-by-num"), edit = (e) => { e.preventDefault(); byEdit(c, r, col.key, { v: r.points, d: r.points }); };
+            c.append(r.points === "" ? cell("spm-by-none spm-by-shown", "no points") : cell("spm-by-pts spm-by-shown", String(byRound(Number(r.points)))));
+            hoverTip(c, () => showListTip(c, "Points", ["Double-click to edit"]));
+            c.dataset.by = `${r.id}|points`; c.setAttribute("role", "button");
+            c.setAttribute("aria-label", `Points for ${r.num}: ${r.points || "none"}. Double-click or press Enter to edit`);
             c.addEventListener("dblclick", edit);
             c.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target === c) edit(e); });
             return c;
@@ -8029,7 +8077,11 @@
           const text = r.cells[col.name]?.d || "", c = cell("spm-by-text", text);
           if (col.key === "short_description") { c.classList.add("spm-by-title"); if (!text) { c.classList.add("spm-by-untitled"); c.textContent = "No title"; } }
           c.addEventListener("pointerenter", () => { if (!c.title && c.scrollWidth > c.clientWidth) c.title = text; });   // only one that's cut short
-          return c;
+          if (!byField(col.key)) return c;
+          const box = cell("spm-by-can"); c.classList.add("spm-by-shown"); box.append(c);
+          const x = r.cells[col.name] || { v: "", d: "" };
+          box.addEventListener("dblclick", (e) => { if (e.target.closest(".spm-by-edit")) return; e.preventDefault(); byEdit(box, r, col.key, col.key === "short_description" ? { v: r.title, d: r.title } : x); });
+          return box;
         };
         line.draggable = !bySaving.has(r.id);
         line.classList.toggle("spm-by-saving", !line.draggable);
@@ -8129,6 +8181,7 @@
     }
   };
   const lsOff = () => {
+    document.querySelectorAll(".sn-ag-table .spm-by-can").forEach((n) => n.classList.remove("spm-by-can"));
     document.querySelectorAll(".sn-ag-table .spm-by-go").forEach((n) => n.remove());
     for (const table of document.querySelectorAll(".sn-ag-table")) if (lsSorts.has(lsId(table))) lsClear(table);
     document.querySelectorAll("th[data-spm-col]").forEach((th) => { delete th.dataset.spmCol; th.removeAttribute("aria-sort"); th.removeAttribute("tabindex"); });
@@ -8429,7 +8482,7 @@
       const own = (byOn() || asCards) && panel.querySelector(".panel-collapse.in") && list && body ? [...body.querySelectorAll("tr[id^='sn_ag_id_']")] : [];
       const wrong = panel.querySelector(asCards ? ".spm-by" : ".spm-ag-box");
       if (wrong) byToList(panel);
-      if (!own.length) { if (!panel.querySelector(".panel-collapse.in :is(.spm-ag-card, .spm-by) :is(textarea, input)")) byToList(panel); continue; }
+      if (!own.length) { if (!panel.querySelector(".panel-collapse.in :is(.spm-ag-card :is(textarea, input), .spm-by-edit)")) byToList(panel); continue; }
       const cols = byCols(id);
       const sig = `${body.textContent}|${cols.map((c) => c.name)}`;
       byRead(id, sig, cols);

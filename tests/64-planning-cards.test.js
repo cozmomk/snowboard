@@ -9,6 +9,7 @@ const story = (n, sprint, who, state, points, title = `Story ${n}`) => ({ id: St
 const seed = () => [story(10, A, "u1", "2", "50", "First story"), story(11, A, "u2", "1", "8"), story(12, A, "u1", "3", "5"), story(13, A, "", "4", "3"), story(20, B, "u2", "1", "2")];
 const HTML = `<!doctype html><meta charset="utf-8"><body style="margin:0;font:14px Lato,Arial"><script>
   window.opened = [];
+  for (const k of ["animate", "scrollTo"]) HTMLElement.prototype[k] = () => { throw new Error("the page's own " + k); };   // as this page has them
   function toggle(b) { b.closest(".panel").querySelector(".panel-collapse").classList.toggle("in"); }
 </script><style>.panel-collapse{display:none}.panel-collapse.in{display:block}.filters-left{display:flex;padding:6px}.panel-heading{padding:8px;background:#e4ecef}</style>
 <div class="ag_sprint_planning"><div class="filters-left"><label>Group</label></div>
@@ -154,6 +155,8 @@ async function planning(check) {
     await p.click("#sn-spm-plan >> text=No progress (move)");
     await p.click(".spm-pl-go");
     await h.until(async () => (await p.inputValue(".spm-pl-title")) === "Story 11", 6000, "the next story");
+    await p.waitForTimeout(200);
+    check("the next story opens without a problem, though the page has its own animate and scrollTo", !(await p.$(".spm-pl-msg")) && h.log.errors.length === 0, [await plan(), h.log.errors]);
     check("moved to the next sprint", saves.length === 1 && saves[0].num === "STRY0090010" && saves[0].sprint === B, saves);
     const before = await p.evaluate(() => window.reloads);
     await p.keyboard.press("Escape");

@@ -461,7 +461,8 @@
       :where(.spm-ag-cards) .sn-card-component_headline{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       :where(.spm-ag-cards) .vtb-card-component-meta-wrapper{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px}
       :where(.spm-ag-cards) .avatar{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;color:#fff;font-size:11px;font-weight:600;overflow:hidden}
-      :where(.spm-ag-cards) .sub-avatar{display:flex;align-items:center;justify-content:center}
+      .spm-ag-cards .avatar-container .avatar .sub-avatar{display:flex;align-items:center;justify-content:center;width:100%;height:100%;background:inherit;font-size:11px;line-height:1}
+      .spm-ag-cards .vtb-card .avatar-container{width:24px;height:24px;min-width:0;padding:0;border:0}
       :where(.spm-ag-cards) .vtb-checklist-compact:not([hidden]){display:flex;align-items:center;gap:4px}
       :where(.spm-ag-cards) .vtb-card-component_meta_last{margin-left:auto;text-align:right}
       :where(.spm-ag-cards) .open-record-button{display:block;color:${SP.link}}

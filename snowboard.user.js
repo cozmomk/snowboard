@@ -454,6 +454,7 @@
       .spm-by-number{position:relative}
       button.spm-by-go.spm-by-go{position:absolute;top:50%;left:min(100px,calc(100% - 24px));transform:translateY(-50%);width:24px;height:22px;padding:0;display:inline-flex;align-items:center;justify-content:center;
         border:1px solid ${SP.link};border-radius:6px;background:${SP.bg};color:${SP.link};font:600 13px/1 ${FONT};cursor:pointer;opacity:0;transition:opacity .12s}
+      .sn-ag-table button.spm-by-go.spm-by-go{left:min(110px,calc(100% - 24px))}
       :is(.spm-by-story,.sn-ag-table tr):is(:hover,:focus-within) .spm-by-go.spm-by-go.spm-by-go,.sn-ag-table tr:focus .spm-by-go.spm-by-go.spm-by-go{opacity:1}
       button.spm-by-go.spm-by-go:hover{background:${SP.link};color:${SP.bg}}.spm-by-go:focus-visible{outline:2px solid ${SP.link};outline-offset:2px}
       .spm-by-num{justify-self:start;border-radius:10px;cursor:pointer}.spm-by-num > span{display:block;width:max-content}
@@ -462,6 +463,8 @@
       .spm-by-can:hover:not(.spm-by-editing){background:color-mix(in srgb,currentColor 5%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 28%,transparent)}
       .spm-by-can.spm-by-editing{overflow:visible !important}
       .spm-by-pick{--spm-cv-accent:${SP.link};position:relative;z-index:6;display:block;width:max(100%,170px);margin:-3px 0;font-size:13px;white-space:normal;color:${SP.text}}.spm-by-pick .spm-uv-editor{margin:0}
+      /* ServiceNow's lists lay out every div and span in a cell their own way */
+      .spm-by-pick{max-width:none !important;overflow:visible !important}.spm-by-pick div:not([hidden],:empty){display:block !important;max-width:none !important}
       .spm-by-pick .spm-uv-opts{position:fixed;left:auto;right:auto;top:auto;width:240px;z-index:1000}.spm-by-pick .spm-uv-opts{translate:var(--spm-by-x,0) 0}.spm-by-pick.spm-by-up .spm-uv-opts{transform:translateY(calc(-100% - 28px))}
       .spm-by-pick button.spm-uv-look{width:auto;min-width:0;height:20px;min-height:0;border:0;background:none}
       .spm-by-num:focus-visible{outline:2px solid ${SP.link};outline-offset:2px}.spm-by-num.spm-by-editing{outline:0}

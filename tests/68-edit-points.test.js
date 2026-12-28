@@ -3,7 +3,7 @@
 const { start } = require("./lib/harness");
 
 const A = "a".repeat(32);
-const HTML = `<!doctype html><body style="margin:0;font:14px Lato,Arial"><style>.filters-left{display:flex}</style>
+const HTML = `<!doctype html><body style="margin:0;font:14px Lato,Arial"><style>.filters-left{display:flex}.sn-ag-table table tbody tr td div{display:flex;max-width:100%}.sn-ag-table table tbody tr td span{display:block;max-width:100%;overflow:hidden}</style>
 <div class="ag_sprint_planning"><div class="filters-left"></div>
 <div class="panel"><div class="panel-heading"><a class="edit-sprint-link" href="/rm_sprint.do?sys_id=${A}">EX 1</a></div><div class="panel-collapse in"><div class="sn-ag-table"><table><thead></thead><tbody id="${A}"></tbody></table></div></div></div>
 <div class="panel"><div class="panel-heading">Backlog</div><div class="panel-collapse in"><div class="sn-ag-table"><table><thead></thead><tbody id="backlog"></tbody></table></div></div></div></div></body>`;
@@ -128,7 +128,10 @@ module.exports = async (check) => {
     check("and a sprint's, As a list; emptied means no points", at(10).points === "" && (await cell(10, 2).textContent()) === "");
     await cell(20, 4).dblclick(); await p.locator(".spm-by-edit select").selectOption("2"); await said(/0090020 is now Work in progress/);
     check("the state in ServiceNow's lists too", at(20).state === "2" && (await cell(20, 4).textContent()) === "Work in progress");
-    await cell(20, 6).dblclick(); await p.locator(".spm-uv-opt", { hasText: "Alex Rivera" }).click(); await said(/0090020 is now assigned to Alex Rivera/);
+    await cell(20, 6).dblclick(); await p.waitForSelector(".spm-uv-opt >> text=Alex Rivera");
+    const look = await p.evaluate(() => { const at = (n) => n.getBoundingClientRect(), o = [...document.querySelectorAll(".spm-uv-opt")].map(at), i = at(document.querySelector(".spm-by-edit input")), l = at(document.querySelector(".spm-uv-opts")); return [o[1].top >= o[0].bottom - 1, o[0].width > 200, l.top >= i.bottom - 1 || l.bottom <= i.top + 1, l.right <= innerWidth]; });
+    check("the people are one below the other, clear of the box, on the page", look.every(Boolean), look);
+    await p.locator(".spm-uv-opt", { hasText: "Alex Rivera" }).click(); await said(/0090020 is now assigned to Alex Rivera/);
     check("and the person, whom that list knows by address", last() === '["20",{"assigned_to":"u1"}]' && (await cell(20, 6).textContent()) === "Alex Rivera", last());
     await cell(20, 7).dblclick();
     check("Order isn't edited: ServiceNow may replace it", !(await box.count()));

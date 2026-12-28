@@ -6,6 +6,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.113.0 | Sprint Planning page, **By person**: the capacity bar shows **how many points are in each state**, for each person and for the whole sprint. Over capacity, a red line marks the capacity instead of the whole bar turning red. Click a state to show only its stories |
 | 3.112.1 | Sprint Planning page: the message after an edit on a row (with its Undo) no longer covers **Submit** in Plan the sprint. It's there again when you close the window |
 | 3.112.0 | Plan the sprint: send a story to **a later sprint** and the second battery shows that sprint's points. The next story starts at the next sprint again |
 | 3.111.0 | Faster: on a slower computer, a board's cards are **filled in about twice as fast** when it opens. **As cards** on the Sprint Planning page rests when nothing changes, instead of going over all cards again every second or so. Closing Plan the sprint there loads **only the sprints your changes touched** again, not every sprint on the page |

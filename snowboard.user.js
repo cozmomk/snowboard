@@ -2,7 +2,7 @@
 // @name         ServiceNow Sprint Plan Mode
 // @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.112.1
+// @version      3.113.0
 // @description  Plan the sprint, and see and edit more on the cards and in the story view, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -33,7 +33,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.112.1";
+  const VERSION = "3.113.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   // Two different versions would draw over each other without end, so only one runs in a frame. From v3.109 the newest
@@ -431,15 +431,26 @@
       .spm-by-switch button:focus-visible,.spm-by-who:focus-visible{outline:2px solid ${SP.link};outline-offset:-2px}
       .spm-by-on .sn-ag-table{display:none !important}
       .spm-ui.spm-by{font-family:inherit;font-size:14px;color:${SP.text};background:${SP.bg};overflow-x:auto}
-      .spm-by-who,.spm-by-story,.spm-by-note,.spm-by-head{min-width:var(--spm-by-min,800px)}
+      .spm-by-who,.spm-by-story,.spm-by-note,.spm-by-head,.spm-by-total,.spm-by-key{min-width:var(--spm-by-min,800px)}
       .spm-by-who,.spm-by-story,.spm-by-note{border:0;border-top:1px solid ${SP.line};font-size:14px;text-align:left}
-      .spm-by-who{display:grid;grid-template-columns:12px 28px minmax(130px,1.2fr) 80px minmax(140px,2fr) 90px minmax(170px,1.2fr);align-items:center;gap:12px;width:100%;min-height:44px;padding:4px 16px;
+      .spm-by-who,.spm-by-total{display:grid;grid-template-columns:12px 28px minmax(130px,1.2fr) 80px minmax(140px,2fr) 90px minmax(170px,1.2fr);align-items:center;gap:12px;width:100%;min-height:44px;padding:4px 16px;
         font-family:inherit;color:inherit;background:${SP.soft};cursor:pointer}
       .spm-by-who:hover{background:${SP.hover}}
       .spm-by-face{width:28px;height:28px;border-radius:50%;color:#fff;font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center}
       .spm-by-name{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .spm-by-bar{height:10px;border-radius:3px;background:${SP.line};overflow:hidden}.spm-by-bar > span{display:block;height:100%;background:rgb(var(--now-color--primary-1,0,128,163))}
-      .spm-by-bar > .spm-over{background:${C.red}}
+      .spm-ui .spm-by-total{cursor:default;background:${SP.bg}}
+      /* a piece per state; its points sit on a second, hidden line when it's too narrow for them */
+      .spm-by-bar{position:relative;display:flex;gap:2px;height:18px;border-radius:3px;background:${SP.line}}.spm-by-bar.spm-none{background:none}
+      .spm-by-piece{flex:0 1 auto;min-width:3px;height:100%;overflow:hidden;display:flex;flex-wrap:wrap;justify-content:center;font-size:11px;font-weight:700;line-height:18px;cursor:pointer}.spm-by-piece::before{content:"";width:0;height:100%}
+      .spm-by-piece > span{padding:0 3px;white-space:nowrap}.spm-by-piece:hover{filter:brightness(1.12)}
+      .spm-by-piece:first-child{border-radius:3px 0 0 3px}.spm-by-piece.spm-end{border-radius:0 3px 3px 0}.spm-by-piece.spm-end:first-child{border-radius:3px}
+      .spm-by-cap{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:${C.red};box-shadow:0 0 0 1px ${SP.bg};pointer-events:none}
+      .spm-by-key{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;box-sizing:border-box;padding:0 16px 8px 68px;font-size:13px}
+      .spm-by-key.spm-by-key button{display:inline-flex;align-items:center;gap:6px;min-width:0;min-height:0;margin:0;border:0;border-radius:4px;padding:2px 6px;background:none;color:inherit;font:inherit;font-size:13px;cursor:pointer}
+      .spm-by-key.spm-by-key button:hover{background:color-mix(in srgb,currentColor 5%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 28%,transparent)}
+      .spm-by-key.spm-by-key button[aria-pressed=true]{box-shadow:inset 0 0 0 1px ${SP.link};font-weight:600}.spm-by-key.spm-by-key button:focus-visible{outline:2px solid ${SP.link};outline-offset:1px}
+      .spm-by-key i{width:10px;height:10px;border-radius:2px}.spm-by-key b{font-weight:700}.spm-by-key.spm-by-key .spm-by-clear{color:${SP.link}}
+      .spm-by-dim{opacity:.3}
       .spm-by-sum{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.spm-by-sum b{font-size:20px;font-weight:700}
       .spm-by-flag{font-size:13px;font-weight:600;color:#7a4300}.spm-by-flag.spm-over{color:${C.red}}
       .spm-by-story{display:grid;grid-template-columns:var(--spm-by-cols);align-items:center;gap:12px;padding:7px 16px 7px 56px;background:${SP.bg}}
@@ -7912,6 +7923,79 @@
       .finally(() => { now.busy = false; safely("byPerson", byPerson); });
     return now.ids;
   };
+  // The bar's colours: finished first, then tested, in progress and ready, with Draft last. Next to each other they're
+  // told apart by colour-blind eyes too. The second one is for the group's other states, such as "Ready for testing"
+  const BY_STATES = /** @type {[RegExp, RegExp, string[], string[]?][]} */ ([
+    [CFG.doneStates, /./, [C.copy, "#fff"]],
+    [/test|qa|review|accept|uat/i, /^(?!ready)/i, ["#b57edc", "#172b31"], ["#d9b8ef", "#172b31"]],
+    [CFG.draftStates, /./, ["#a9b7c1", "#172b31"]],
+    [CFG.toDoStates, /./, ["#00a3a3", "#172b31"]],
+    [/./, /progress|wip/i, [C.original, "#fff"], ["#7db3ea", "#172b31"]]
+  ]);
+  const BY_ORDER = [0, 1, 4, 3, 2];   // as shown, by place in the list above
+  const byStateLook = (name) => {
+    const i = Math.max(0, BY_STATES.findIndex(([is]) => is.test(name || "?"))), [, main, one, other] = BY_STATES[i], first = main.test(name) || !other;
+    const [color, ink] = first ? one : other;
+    return { color, ink, at: BY_ORDER.indexOf(i) * 2 + (first ? 0 : 1) };
+  };
+  const byStates = (rows) => {
+    const by = new Map();
+    for (const r of rows) {
+      const name = r.state || "No state";
+      if (!by.has(name)) by.set(name, { name, points: 0, count: 0, ...byStateLook(name) });
+      const x = by.get(name);
+      x.points += Number(r.points) || 0; x.count++;
+    }
+    return [...by.values()].map((x) => ({ ...x, points: byRound(x.points) })).sort((a, b) => a.at - b.at || a.name.localeCompare(b.name));
+  };
+  const byOnly = new Map();   // sprint -> the one state whose stories show
+  const byShowOnly = (sprint, state, open) => {
+    if (byOnly.get(sprint) === state) byOnly.delete(sprint);
+    else { byOnly.set(sprint, state); for (const key of open) if (!byIsOpen(key)) { if (!byFlipped.delete(key)) byFlipped.add(key); } }
+    hideNoteTip(); byPerson();
+  };
+  // cap: 0 for nobody's stories, which have none; scale: the points a full bar stands for
+  const byBar = (states, points, cap, scale, only, pick) => {
+    const bar = mk(document, "span"), shown = states.filter((x) => x.points > 0), full = Math.max(points, scale);
+    bar.className = "spm-by-bar" + (cap ? "" : " spm-none");
+    bar.setAttribute("role", "img"); bar.setAttribute("aria-label", shown.map((x) => `${x.name} ${x.points}`).join(", ") || "no points");
+    let from = 0;
+    for (const x of shown) {
+      const piece = mk(document, "span"); piece.className = "spm-by-piece" + (only && only !== x.name ? " spm-by-dim" : ""); piece.dataset.state = x.name;
+      piece.style.cssText = `width:${x.points / full * 100}%;background:${x.color};color:${x.ink}`;
+      piece.append(mk(document, "span", String(x.points)));
+      if (cap > from && cap < from + x.points) piece.style.justifyContent = cap - from > x.points / 2 ? "flex-start" : "flex-end";   // beside the line, not under it
+      from += x.points;
+      piece.addEventListener("mouseenter", () => showListTip(piece, x.name, [`${byCount(x.points, "point")} of ${points}, ${byCount(x.count, "story", "stories")}`, only === x.name ? "Click to show every state" : "Click to show only these"]));
+      piece.addEventListener("mouseleave", () => hideNoteTip(piece));
+      piece.addEventListener("click", (e) => { e.stopPropagation(); pick(x.name); });
+      bar.append(piece);
+    }
+    if (shown.length && points >= scale) bar.lastElementChild.classList.add("spm-end");
+    if (cap && points > cap) { const line = mk(document, "span"); line.className = "spm-by-cap"; line.style.left = `${cap / full * 100}%`; bar.append(line); }
+    return bar;
+  };
+  // The whole sprint, above its people: its bar, and the states by name, which can be clicked too
+  const byTotal = (sprint, groups, cap) => {
+    const rows = groups.flatMap((g) => g.rows), states = byStates(rows), points = byRound(rows.reduce((n, r) => n + (Number(r.points) || 0), 0));
+    const people = groups.filter((g) => g.who).length, all = cap * people, over = !!all && points > all, only = byOnly.get(sprint);
+    const cell = (cls, text = "") => { const c = mk(document, "span", text); c.className = cls; return c; };
+    const pick = (state) => byShowOnly(sprint, state, groups.filter((g) => g.rows.some((r) => (r.state || "No state") === state)).map((g) => `${sprint}|${g.who}`));
+    const row = mk(document, "div"), key = mk(document, "div"), sum = cell("spm-by-sum"); row.className = "spm-by-total"; key.className = "spm-by-key";
+    sum.append(mk(document, "b", String(points)), all ? ` / ${all}` : "");
+    if (all) sum.title = `${points} of ${all} points: ${byCount(people, "person", "people")} with stories here × ${cap}. Change the capacity per person in ⚙ > Totals`;
+    row.append(cell(""), cell(""), cell("spm-by-name", "Whole sprint"), cell("", byCount(rows.length, "story", "stories")), byBar(states, points, all, all, only, pick), sum, cell("spm-by-flag" + (over ? " spm-over" : ""), over ? `${byRound(points - all)} over` : ""));
+    key.setAttribute("role", "group"); key.setAttribute("aria-label", "Points by state. Pick one to show only its stories");
+    for (const x of states) {
+      const b = mk(document, "button"), dot = mk(document, "i"); b.type = "button"; b.dataset.by = `${sprint}|state|${x.name}`; b.dataset.state = x.name;
+      dot.style.background = x.color; b.append(dot, mk(document, "span", x.name), mk(document, "b", String(x.points)));
+      b.setAttribute("aria-pressed", String(only === x.name)); b.setAttribute("aria-label", `${x.name}: ${byCount(x.points, "point")}, ${byCount(x.count, "story", "stories")}`);
+      b.addEventListener("click", () => pick(x.name));
+      key.append(b);
+    }
+    if (only) { const b = mk(document, "button", "Show every state"); b.type = "button"; b.className = "spm-by-clear"; b.addEventListener("click", () => pick(only)); key.append(b); }
+    return [row, key];
+  };
   const byGroups = (rows) => {
     const people = new Map();
     for (const r of rows) {
@@ -8377,7 +8461,8 @@
     return head;
   };
   const byDraw = (box, sprint, groups, notes, cols) => {
-    const cap = capacity(), parts = [byHead(sprint, cols)];
+    if (!groups.some((g) => g.rows.some((r) => (r.state || "No state") === byOnly.get(sprint)))) byOnly.delete(sprint);   // the last one left that state
+    const cap = capacity(), only = byOnly.get(sprint), parts = [...byTotal(sprint, groups, cap), byHead(sprint, cols)];
     box.style.setProperty("--spm-by-cols", `16px ${cols.map((c) => `minmax(${Math.max(56, c.width * 34)}px,${c.width}fr)`).join(" ")}`);
     box.style.setProperty("--spm-by-min", `${Math.max(800, 88 + cols.reduce((n, c) => n + Math.max(56, c.width * 34) + 12, 0))}px`);
     for (const g of groups) {
@@ -8387,9 +8472,9 @@
       const cell = (cls, text = "") => { const c = mk(document, "span", text); c.className = cls; return c; };
       const face = cell("spm-by-face", g.who ? initials(g.name).slice(0, 2) : "?");
       face.style.background = byHue(g.who);
-      const arrow = cell("spm-by-arrow", open ? "▾" : "▸"), bar = cell("spm-by-bar"), sum = cell("spm-by-sum");
-      for (const n of [face, arrow, bar]) n.setAttribute("aria-hidden", "true");
-      if (g.who) { const fill = cell(over ? "spm-over" : ""); fill.style.width = `${Math.min(100, points / cap * 100)}%`; bar.append(fill); } else bar.style.visibility = "hidden";
+      const arrow = cell("spm-by-arrow", open ? "▾" : "▸"), sum = cell("spm-by-sum");
+      const bar = byBar(byStates(g.rows), points, g.who ? cap : 0, cap, only, (state) => byShowOnly(sprint, state, [key]));
+      for (const n of [face, arrow]) n.setAttribute("aria-hidden", "true");
       sum.append(mk(document, "b", String(points)), g.who ? ` / ${cap}` : ""); sum.title = g.who ? `${points} of ${cap} points. Change the capacity per person in ⚙ > Totals` : "Points nobody has yet";
       const flags = [over ? `${byRound(points - cap)} over` : "", g.blank ? `${byCount(g.blank, "story", "stories")} without points` : ""].filter(Boolean).join(", ");
       row.append(arrow, face, cell("spm-by-name", g.name), cell("", byCount(g.rows.length, "story", "stories")), bar, sum, cell("spm-by-flag" + (over ? " spm-over" : ""), flags));
@@ -8397,7 +8482,9 @@
       const group = mk(document, "div"); group.className = "spm-by-group"; group.dataset.who = g.who; group.dataset.name = g.name;
       group.append(row); parts.push(group);
       if (!open) continue;
-      for (const r of bySorted(g.rows, cols)) {
+      const lines = bySorted(only ? g.rows.filter((r) => (r.state || "No state") === only) : g.rows, cols);
+      if (!lines.length) { const n = mk(document, "div", `No stories in ${only}`); n.className = "spm-by-note"; group.append(n); }
+      for (const r of lines) {
         const line = mk(document, "div"); line.className = "spm-by-story"; line.dataset.story = r.id;
         const show = (col) => {
           if (col.key === "number") {
@@ -8848,7 +8935,7 @@
         list.before(box);
       }
       byPanelOn(panel, true);
-      const look = JSON.stringify([rows, notes, capacity(), settings().spBySort, cols, byAllOpen, [...byFlipped], [...bySaving], isOn() && settings().rollover]);
+      const look = JSON.stringify([rows, notes, capacity(), settings().spBySort, cols, byOnly.get(id), byAllOpen, [...byFlipped], [...bySaving], isOn() && settings().rollover]);
       if (box.bySig === look || box.querySelector(".spm-by-edit")) continue;
       box.bySig = look;
       if (asCards) { agDraw(box, id, rows, notes); continue; }

@@ -6,6 +6,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.96.1 | **Large boards**: a board with many cards and swimlanes no longer freezes. The swimlane totals are measured once per redraw instead of once per cell, and while ServiceNow's answers keep coming in, the board is redrawn less often. What you click or change still shows at once |
 | 3.96.0 | Plan the sprint: **only your own stories**. The queue, its list and both bars cover the stories assigned to you, and a story given to someone else meanwhile says so before it can be submitted. To plan everyone's, turn off ⚙ > Plan > **Only my own stories**. The points bar now tells **committed** points (blue) from those **in draft** (grey), beside the completed ones (green) |
 | 3.95.0 | Sprint Planning page: **As cards** shows each open sprint's stories as cards in your card style, with ⇥, and you can drag them to reorder or to another sprint. **▶ Plan the sprint** works on that page too |
 | 3.94.2 | Cards: circles stay on the same line as the checklist and other short text. They move to a line of their own only on a card where they don't fit |

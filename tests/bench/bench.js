@@ -2,6 +2,7 @@
 // Measures what the script costs on ServiceNow pages, on the same mock as the tests, with a
 // 150-card board, 150 ms per API request and the CPU slowed 4 times.
 //   node tests/bench/bench.js                          this folder's content.js
+//   CARDS=1000 SWIMLANES=190 node tests/bench/bench.js  a large board, with a row per sprint
 //   SPM_SCRIPT=path/to/old.js node tests/bench/bench.js  another version, to compare
 const fs = require("fs");
 const path = require("path");
@@ -9,20 +10,20 @@ const { chromium } = require("playwright");
 const { HOST, seedDb, attach } = require("../lib/mock");
 
 const SCRIPT = process.env.SPM_SCRIPT || path.join(__dirname, "..", "..", "content.js");
-const CARDS = Number(process.env.CARDS || 150), IDLE = 20000, SLOW = 4;
+const CARDS = Number(process.env.CARDS || 150), SWIMLANES = Number(process.env.SWIMLANES || 0), IDLE = 20000, SLOW = 4;
 
 function bigDb() {
   const db = seedDb(), base = Object.values(db), lanes = ["A", "B", "C", "D", "E"];
   for (let k = 5; k <= CARDS; k++) {
     const b = base[k % 3];
-    db[`STRY${String(k).padStart(7, "0")}`] = { ...b, sd: `Story number ${k}`, lane: lanes[k % 5], sprint: "S1",
+    db[`STRY${String(k).padStart(7, "0")}`] = { ...b, sd: `Story number ${k}`, lane: lanes[k % 5], sprint: "S1", swim: `Sprint ${k % (SWIMLANES || 1)}`,
       enhancement: k % 4 ? "E1" : "", project: k % 3 ? "PR1" : "", assignee: k % 2 ? "U1" : "U2", journal: { count: k % 9, daysAgo: k % 40 } };
   }
   db.columns = [["A", "Draft"], ["B", "Ready"], ["C", "Work in progress"], ["D", "Testing"], ["E", "Complete"]];
-  db.noSwimlanes = true;
+  if (SWIMLANES) { db.swimlanes = Array.from({ length: SWIMLANES }, (_, k) => `Sprint ${k}`); for (const b of base) b.swim = "Sprint 0"; } else db.noSwimlanes = true;
   db.boardTitle = "Team board";
   db.peopleChips = [["Kim Kay", "KK"], ["Ann Lee", "AL"]];
-  for (const k of ["columns", "noSwimlanes", "boardTitle", "peopleChips"]) Object.defineProperty(db, k, { enumerable: false });
+  for (const k of ["columns", "swimlanes", "noSwimlanes", "boardTitle", "peopleChips"]) if (k in db) Object.defineProperty(db, k, { enumerable: false });
   return db;
 }
 

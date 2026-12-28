@@ -16,26 +16,26 @@ module.exports = async (check) => {
   try {
     const b = await openPlan(h), writes = () => h.log.patches.length + (h.log.creates || []).length;
     check("only my own stories are queued", (await cards(b)) === "Mine|Mine too", await cards(b));
-    check("the points bar counts only mine", (await active(b)) === "16 points still active, 0 completed", await active(b));
+    check("the points bar counts only mine", (await active(b)) === "0 pts completed, 16 pts committed", await active(b));
     check("the window says so", /^Planning my stories/.test(await planText(b)), (await planText(b)).slice(0, 40));
 
     // given to someone else while the window is open
-    h.db.STRY0000013.assignee = "U2";
+    h.db.STRY0000013.assignee = "U2"; h.db.STRY0000013.mod = 7;
     await b.evaluate(() => { document.querySelector("[name='spm-plan-mode'][value='move']").click(); });
     await b.click(".spm-pl-go");
     await h.until(async () => h.log.patches.length === 1 && (await b.evaluate(() => (document.querySelector(".spm-pl-title") || {}).value)) === "Mine too", 8000, "the next story");
     check("my story moved", h.log.patches[0].n === "STRY0000011", h.log.patches);
-    await h.page.keyboard.press("Escape");
-    await h.page.click("#sn-spm-plan-btn");
-    await h.until(() => b.evaluate(() => !!document.querySelector(".spm-pl-go:not(:disabled), .spm-pl-body")), 8000, "open again");
-    await h.until(async () => /now assigned to Ann Lee|None of the unfinished/.test(await planText(b)), 8000, "the reassignment is noticed");
+    await b.click(".spm-pl-go");
+    await h.until(async () => /changed by someone/.test(await planText(b)), 8000, "the change is noticed");
+    await b.click(".spm-pl-go");
+    await h.until(async () => /now assigned to Ann Lee/.test(await planText(b)), 8000, "the reassignment is noticed");
     check("a story given to someone else isn't moved unasked", writes() === 1, h.log.patches);
   } finally { await h.close(); }
 
   h = await start({ seed: seed(), settings: { cardStyle: "metric", planMine: false } });
   try {
     const b = await openPlan(h);
-    check("switched off: everyone's", (await cards(b)) === "Mine|Ann's|Mine too" && (await active(b)) === "24 points still active, 8 completed", [await cards(b), await active(b)]);
+    check("switched off: everyone's", (await cards(b)) === "Mine|Ann's|Mine too" && (await active(b)) === "8 pts completed, 24 pts committed", [await cards(b), await active(b)]);
   } finally { await h.close(); }
 
   // the page doesn't name the user: ServiceNow is asked, and without an answer nobody's stories are offered

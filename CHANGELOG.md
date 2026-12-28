@@ -6,7 +6,8 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
-| 3.96.0 | Plan the sprint: **only your own stories**. The queue, its list and both bars cover the stories assigned to you, and a story given to someone else meanwhile says so before it can be submitted. To plan everyone's, turn off ⚙ > Plan > **Only my own stories** |
+| 3.96.0 | Plan the sprint: **only your own stories**. The queue, its list and both bars cover the stories assigned to you, and a story given to someone else meanwhile says so before it can be submitted. To plan everyone's, turn off ⚙ > Plan > **Only my own stories**. The points bar now tells **committed** points (blue) from those **in draft** (grey), beside the completed ones (green) |
+| 3.95.0 | Sprint Planning page: **As cards** shows each open sprint's stories as cards in your card style, with ⇥, and you can drag them to reorder or to another sprint. **▶ Plan the sprint** works on that page too |
 | 3.94.2 | Cards: circles stay on the same line as the checklist and other short text. They move to a line of their own only on a card where they don't fit |
 | 3.94.1 | Story window: ServiceNow's **✕** no longer sits on top of **Show all fields**, and the form's square corners no longer stick out of the window's round ones |
 | 3.94.0 | Plan the sprint: **a list of every story in the queue**, down the right side. Click a card to jump to it, search, or drag along the strip of marks. **Skip for now** marks a story to come back to after the others, a half-filled answer shows on its card, and a bar counts the stories done. It replaces the **Back** button and the "3 of 5" count |

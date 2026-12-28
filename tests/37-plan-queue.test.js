@@ -25,7 +25,7 @@ const seed = () => {
 };
 
 module.exports = async (check) => {
-  const h = await start({ seed: seed(), settings: { cardStyle: "metric" } });
+  const h = await start({ seed: seed(), settings: { cardStyle: "metric", planMine: false } });
   try {
     const B = () => h.board();
     const has = (q) => B().evaluate((x) => !!document.querySelector(x), q);

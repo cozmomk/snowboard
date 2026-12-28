@@ -433,17 +433,18 @@
       .spm-by-text,.spm-by-head > *{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .spm-by-pts,.spm-by-none{justify-self:start;min-width:26px;text-align:center;border-radius:10px;padding:0 8px;font-size:13px;font-weight:700;line-height:18px;background:${SP.link};color:#fff}
       .spm-by-number{position:relative}
-      .spm-by-go{position:absolute;top:50%;left:min(100px,calc(100% - 24px));transform:translateY(-50%);width:24px;height:22px;padding:0;display:inline-flex;align-items:center;justify-content:center;
+      button.spm-by-go.spm-by-go{position:absolute;top:50%;left:min(100px,calc(100% - 24px));transform:translateY(-50%);width:24px;height:22px;padding:0;display:inline-flex;align-items:center;justify-content:center;
         border:1px solid ${SP.link};border-radius:6px;background:${SP.bg};color:${SP.link};font:600 13px/1 ${FONT};cursor:pointer;opacity:0;transition:opacity .12s}
-      :is(.spm-by-story,.sn-ag-table tr):is(:hover,:focus-within) .spm-by-go,.sn-ag-table tr:focus .spm-by-go{opacity:1}
-      .spm-by-go:hover{background:${SP.link};color:${SP.bg}}.spm-by-go:focus-visible{outline:2px solid ${SP.link};outline-offset:2px}
+      :is(.spm-by-story,.sn-ag-table tr):is(:hover,:focus-within) .spm-by-go.spm-by-go.spm-by-go,.sn-ag-table tr:focus .spm-by-go.spm-by-go.spm-by-go{opacity:1}
+      button.spm-by-go.spm-by-go:hover{background:${SP.link};color:${SP.bg}}.spm-by-go:focus-visible{outline:2px solid ${SP.link};outline-offset:2px}
       .spm-by-num{justify-self:start;border-radius:10px;cursor:pointer}.spm-by-num > span{display:block;width:max-content}
       .spm-by-num:hover .spm-by-pts{box-shadow:0 0 0 2px color-mix(in srgb,${SP.link} 28%,transparent)}.spm-by-num:hover .spm-by-none{text-decoration:underline}
       .spm-by-can{min-width:0;border-radius:4px}span.spm-by-can{min-height:20px}span.spm-by-can > .spm-by-text{display:block;min-height:20px}
       .spm-by-can:hover:not(.spm-by-editing){background:color-mix(in srgb,currentColor 5%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 28%,transparent)}
       .spm-by-can.spm-by-editing{overflow:visible !important}
       .spm-by-pick{--spm-cv-accent:${SP.link};position:relative;z-index:6;display:block;width:max(100%,170px);margin:-3px 0;font-size:13px;white-space:normal;color:${SP.text}}.spm-by-pick .spm-uv-editor{margin:0}
-      .spm-by-pick .spm-uv-opts{position:fixed;left:auto;right:auto;top:auto;width:240px;z-index:1000}.spm-by-pick.spm-by-up .spm-uv-opts{transform:translateY(calc(-100% - 28px))}
+      .spm-by-pick .spm-uv-opts{position:fixed;left:auto;right:auto;top:auto;width:240px;z-index:1000}.spm-by-pick .spm-uv-opts{translate:var(--spm-by-x,0) 0}.spm-by-pick.spm-by-up .spm-uv-opts{transform:translateY(calc(-100% - 28px))}
+      .spm-by-pick button.spm-uv-look{width:auto;min-width:0;height:20px;min-height:0;border:0;background:none}
       .spm-by-num:focus-visible{outline:2px solid ${SP.link};outline-offset:2px}.spm-by-num.spm-by-editing{outline:0}
       .spm-by-editing > :not(.spm-by-edit){display:none !important}
       input.spm-by-edit{box-sizing:border-box;display:block;width:100%;min-width:56px;height:22px;margin:-2px 0;padding:0 4px;border:1px solid ${SP.link};border-radius:4px;box-shadow:0 0 0 2px color-mix(in srgb,${SP.link} 25%,transparent);background:#fff;color:${SP.text};font:inherit;font-size:13px;font-weight:700}
@@ -7909,8 +7910,10 @@
     host.textContent = "";
     // its group, for the list of people offered first
     const rec = kind === "ref" ? api(`/api/now/table/${CFG.table}/${story.id}?sysparm_fields=assignment_group&sysparm_display_value=all&sysparm_exclude_reference_link=true`, true).catch(() => null) : null;
-    host.classList.toggle("spm-by-up", host.getBoundingClientRect().bottom > innerHeight - 230);
-    openEditor(host, story.num, { id: story.id }, key, `${label} for ${story.num}`, kind, was, { rec, closed, save: (v, d) => bySaveField(story, key, was, { v, d }) });
+    const at = host.getBoundingClientRect();   // its list opens where there's room
+    host.classList.toggle("spm-by-up", at.bottom > innerHeight - 230);
+    host.style.setProperty("--spm-by-x", `${Math.min(0, document.documentElement.clientWidth - 8 - at.left - 240)}px`);
+    openEditor(host, story.num, { id: story.id }, key, label, kind, was, { rec, closed, save: (v, d) => bySaveField(story, key, was, { v, d }) });
     const pick = host.querySelector("select");
     host.addEventListener("keyup", (e) => { if (e.key === "Escape") pick?.blur(); }, true);   // the first Esc goes to the browser's own list of choices
     if (pick) try { pick.showPicker(); } catch {}   // the double-click opened it, so the choices show at once

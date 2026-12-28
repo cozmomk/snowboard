@@ -6,7 +6,8 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
-| 3.96.0 | Plan the sprint: a checkbox under the update **also posts it on the story's enhancement or epic**, as a work note. The small fireworks now need a comment, never show on **No progress**, and are most frequent on a finished story whose comment also went on its enhancement or epic. On the Sprint Planning page, Plan the sprint no longer stops at "Loading the story…" after the first story |
+| 3.97.0 | Plan the sprint: a checkbox under the update **also posts it on the story's enhancement or epic**, as a work note. The small fireworks now need a comment, never show on **No progress**, and are most frequent on a finished story whose comment also went on its enhancement or epic. On the Sprint Planning page, Plan the sprint no longer stops at "Loading the story…" after the first story |
+| 3.96.0 | Plan the sprint: **only your own stories**. The queue, its list and both bars cover the stories assigned to you, and a story given to someone else meanwhile says so before it can be submitted. To plan everyone's, turn off ⚙ > Plan > **Only my own stories**. The points bar now tells **committed** points (blue) from those **in draft** (grey), beside the completed ones (green) |
 | 3.95.0 | Sprint Planning page: **As cards** shows each open sprint's stories as cards in your card style, with ⇥, and you can drag them to reorder or to another sprint. **▶ Plan the sprint** works on that page too |
 | 3.94.2 | Cards: circles stay on the same line as the checklist and other short text. They move to a line of their own only on a card where they don't fit |
 | 3.94.1 | Story window: ServiceNow's **✕** no longer sits on top of **Show all fields**, and the form's square corners no longer stick out of the window's round ones |

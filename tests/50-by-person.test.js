@@ -25,6 +25,7 @@ module.exports = async (check) => {
   const h = await start();
   try {
     const p = h.page, stories = seed(), reads = [];
+    await p.evaluate(() => localStorage.setItem("sn_spm_settings", '{"spStory":false}'));   // stories open in ServiceNow's form
     let deny = false;
     const f = (value, display_value = value) => ({ value, display_value });
     await p.context().route(/agile_board\.do/, (r) => r.fulfill({ contentType: "text/html", body: HTML }));

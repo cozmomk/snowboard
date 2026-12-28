@@ -14,7 +14,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.101.0";
+  const VERSION = "3.102.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -97,7 +97,7 @@
   };
   // One feature failing must not stop the others: each runs on its own, and a failure is reported once
   const FEATURE_NAMES = { boardCards: "Board cards (badges, icons, card styles)", boardTotals: "Point totals, sprint total and capacity rings",
-    plan: "The planning queue", cardView: "The story view", processForm: "Story form helpers", storyWindow: "The story form's window and the status box", toggle: "The Sprint planning button", byPerson: "As cards and By person on the Sprint Planning page" };
+    plan: "The planning queue", cardView: "The story view", processForm: "Story form helpers", storyWindow: "The story form's window and the status box", toggle: "The Sprint planning button", byPerson: "As cards and By person on the Sprint Planning page", agStory: "The story view on the Sprint Planning page" };
   // A part that keeps failing (5 passes in a row) is switched off until the page reloads, and what it
   // drew is taken away, so that ServiceNow's own page shows instead of a half-drawn one
   const failures = {}, partsOff = new Set(), CLEANUPS = {};   // CLEANUPS: part -> how to remove what it drew
@@ -210,6 +210,7 @@
     { section: "lanes", key: "capacityRings", label: "Capacity rings on people", hint: "On single-sprint boards: a ring around each person's avatar in the filter bar, filled with their points (done, doing, to do) against their capacity", def: true },
     { section: "lanes", key: "sprintTotal", label: "Sprint total", hint: "On single-sprint boards (no swimlanes): stories, points and the share of the sprint capacity, beside the board's title", def: true },
     { section: "agile", key: "spPeople", label: "As cards and By person", hint: "On the Agile board's Sprint Planning page: a switch that shows each sprint's stories as cards, in your card style, or grouped by who they're assigned to, with their points against the capacity per person", def: true },
+    { section: "agile", key: "spStory", label: "Story view", hint: "On the Agile board's Sprint Planning page: a story opens in the story view, as on a board, with the same choices as Card view. Off: ServiceNow's story form", def: true },
     { section: "form", key: "condensed", label: "Condensed story form", hint: "Main fields only (Show all fields still works)", def: true }
   ];
   // The planning queue's fields: [field, label, shown side by side ("each") or once for both, on by default]
@@ -927,6 +928,41 @@
       .spm-cv-on .spm-uv-cklist .spm-sk-ckrow{min-height:28px;padding:0;align-items:center}
       .spm-cv-on .spm-uv-file{min-height:28px;align-items:center;padding:0}
       .spm-cv-on .spm-cv-relrow{min-height:36px;padding:0 12px}
+      /* the story view on the Sprint Planning page: the script's own window, to the board's measures */
+      .spm-ag-story{--spm-cv-accent:#1f8476;display:block !important;position:fixed;inset:0;z-index:1050;overflow:auto;opacity:1;background:rgba(0,0,0,.5);color:#2e2e2e;font:13px/18.57px ${FONT}}
+      .spm-ag-story *{box-sizing:border-box}
+      .spm-ag-story .modal-dialog{position:relative;width:900px;max-width:calc(100vw - 24px);height:calc(100vh - 100px);min-height:360px;margin:50px auto;transform:none}
+      .spm-ag-story .modal-content{height:100%;background:#fff;border:1px solid #cbcbcb;border-radius:3px;box-shadow:0 5px 15px rgba(0,0,0,.5);overflow:hidden;outline:0}
+      .spm-ag-story .modal-header{display:flex;align-items:center;gap:12px;min-height:52px;padding:8px 16px;border-bottom:1px solid #e5e5e5}
+      .spm-ag-story .modal-title{display:flex;align-items:center;flex:1 1 auto;min-width:0;margin:0;font-size:17px;line-height:24px;font-weight:500}
+      .spm-ag-story .modal-title > a{flex:0 0 auto;color:#4a4a4a;text-decoration:none}.spm-ag-story .modal-title > a:hover{text-decoration:underline}
+      .spm-ag-story .spm-cv-mode{float:none;flex:0 0 auto;margin:0}
+      .spm-ag-near{display:flex;flex:0 0 auto}.spm-ag-near button,.spm-ag-close{display:flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;color:#4a4a4a;background:#fff;border:1px solid #cbcbcb;cursor:pointer}
+      .spm-ag-near button:first-child{border-radius:3px 0 0 3px}.spm-ag-near button:last-child{border-left:0;border-radius:0 3px 3px 0}
+      .spm-ag-near button:disabled{color:#b0b0b0;background:#e6e9eb;cursor:default}
+      .spm-ag-close{flex:0 0 auto;border:0;border-radius:3px;font-size:20px}.spm-ag-near button:not(:disabled):hover,.spm-ag-close:hover{background:#eef1f3}
+      .spm-ag-near button:focus-visible,.spm-ag-close:focus-visible,.spm-ag-story .modal-title > a:focus-visible,.spm-ag-story .activity-submit:focus-visible{outline:2px solid #278efc;outline-offset:1px}
+      .spm-ag-story .modal-body{display:flex;padding:0;overflow:hidden}
+      .spm-ag-story .sn-stream-wrapper{display:flex;flex-direction:column;flex:1 1 auto;min-width:0;overflow:hidden auto}
+      .spm-ag-story .vtb-card-details-description{flex:0 0 auto;font-size:14px;line-height:1.2}
+      .spm-ag-story .sn-focus-textarea-value{display:block;min-height:28px;padding-top:3px;padding-bottom:3px;border:1px solid transparent;white-space:pre-wrap;overflow-wrap:anywhere}
+      .spm-ag-story .spm-uv-editing > .sn-focus-textarea-value{display:none !important}
+      .spm-ag-story .vtb-card-details-stream{flex:1 0 auto;background:#f4f6f7;border-top:1px solid #e5e5e5}
+      .spm-ag-story .sn-aside-wrapper{flex:0 0 320px;border-left:1px solid #e5e5e5}
+      .spm-ag-story .comment-box{display:flex;align-items:flex-end;gap:12px}
+      .spm-ag-story .comment-box textarea{flex:1 1 auto;min-width:0;height:53px;min-height:53px;margin:0;padding:6px 6px 6px 14px;font:15px/20px ${FONT};color:inherit;background:#fff;border:1px solid #cbcbcb;border-radius:3px;resize:none}
+      .spm-ag-story.spm-cv-tabbed:not(.spm-cv-story) .comment-box textarea{box-shadow:inset 5px 0 0 #fff,inset 10px 0 0 #ffd700}
+      .spm-ag-story .sn-controls{flex:0 0 auto}.spm-ag-story .activity-submit{height:34px;padding:0 14px;border:1px solid;border-radius:4px;cursor:pointer}.spm-ag-story .activity-submit:disabled{opacity:.6;cursor:default}
+      .spm-ag-story .spm-ag-said{margin-top:6px;color:#b3261e;overflow-wrap:anywhere}.spm-ag-story .spm-ag-said:empty{display:none}
+      .spm-ag-story li.h-card{position:relative;list-style:none;margin:0 0 10px;padding:14px 18px;background:#fff;border:1px solid #cbcbcb;border-radius:3px;overflow:hidden}
+      .spm-ag-story li.h-card:not(:has(.sn-card-component_records)){box-shadow:inset 5px 0 0 #ffd700}
+      .spm-ag-story .spm-ag-by{display:flex;gap:12px;color:#455464}.spm-ag-story .sn-card-component-time{margin-left:auto;color:#666;text-align:right}
+      .spm-ag-story .date-calendar{display:none}
+      .spm-ag-story .sn-card-component_summary{margin-top:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+      .spm-ag-story .sn-widget-list{margin:8px 0 0;padding:0;list-style:none}
+      .spm-ag-story .sn-widget-list li{display:grid;grid-template-columns:130px minmax(0,1fr);gap:20px}
+      .spm-ag-story .sn-widget-list-table-cell{overflow-wrap:anywhere}.spm-ag-story .sn-widget-list-table-cell:first-child{text-align:right;color:#666}
+      .spm-ag-story .sn-widget-list-table-cell .spm-ag-was{color:#666}
       .spm-visually-hidden{position:absolute !important;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);border:0;padding:0;opacity:0}
       input.spm-switch{appearance:none;-webkit-appearance:none;flex:0 0 auto;width:28px;height:16px;margin:0;border-radius:8px;background:#c9d1d8;position:relative;cursor:pointer;transition:background .12s}
       input.spm-switch::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:left .12s}
@@ -1165,12 +1201,12 @@
   // ⓘ tooltips, dependent options inline, and problems as one banner.
   const SHORT = { sizeBar: "Story size bar", cvOn: "Restyle the card view", cvFacts: "Key facts strip", cvDetails: "Story details", cvSplit: "Story tabs",
     rollover: "⇥ Plan this story", wrapTitle: "Wrap long titles", wrapNote: "Wrap the note", ageColors: "Highlight overdue ages", totals: "Column and swimlane totals",
-    sprintTotal: "Sprint total by the title", spPeople: "By person switch", capacityRings: "Capacity rings on people",
+    sprintTotal: "Sprint total by the title", spPeople: "By person switch", spStory: "Story view", capacityRings: "Capacity rings on people",
     condensed: "Condensed story form" };
   /** @type {{ id: string, title: string, groups: [title: string, keys: string[]][] }[]} */
   const TABS = [
     { id: "cards", title: "Cards", groups: [["Card style", ["cardStyle"]], ["Pick what to add", ["@picks"]], ["On every card", ["sizeBar", "rollover", "wrapTitle", "wrapNote", "ageColors"]]] },
-    { id: "totals", title: "Totals", groups: [["On the board", ["totals", "sprintTotal", "capacityRings"]], ["On the Sprint Planning page", ["spPeople"]], ["Capacity", ["@capacity"]]] },
+    { id: "totals", title: "Totals", groups: [["On the board", ["totals", "sprintTotal", "capacityRings"]], ["On the Sprint Planning page", ["spPeople", "spStory"]], ["Capacity", ["@capacity"]]] },
     { id: "view", title: "Card view", groups: [["", ["cvOn"]], ["When you open a card", ["cvFacts", "cvDetails", "@order", "cvSplit"]]] },
     { id: "form", title: "Story form", groups: [["When you open a story's form", ["condensed"]]] },
     { id: "plan", title: "Plan", groups: [["Stories in the planning queue", ["planMine"]], ["Fields in the planning queue", PLAN_FIELDS.map(([f]) => `plan_${f}`)], ["Partly done", ["planOneNote", "planSubtract"]]] }
@@ -2226,7 +2262,7 @@
           info.points = val;
           pill.dataset.busy = "";
           setPill(pill, val);
-          if (planningRoot()) byReloadList(info.sprint);   // ServiceNow's own list and total
+          if (planningRoot()) agSaved([info.sprint]);   // ServiceNow's own list and total
         })
         .catch((err) => { pill.dataset.busy = ""; setPill(pill, info.points); alert(`Points for ${num} weren't saved (${err.message}).`); });
     };
@@ -3246,7 +3282,7 @@
   const UV_TABLES = { sprint: "rm_sprint", release: "rm_release_scrum", assigned_to: "sys_user", assignment_group: "sys_user_group",
     enhancement: "rm_enhancement", epic: "rm_epic", project: "pm_project", theme: "scrum_theme", product: "cmdb_model",
     demand: "dmn_demand", defect: "rm_defect" };
-  const UV_FIELDS = [...UV_GROUPS.flatMap(([, fs]) => fs.map(([f]) => f)), "project_phase", "acceptance_criteria", "sys_created_on", "short_description"];
+  const UV_FIELDS = [...UV_GROUPS.flatMap(([, fs]) => fs.map(([f]) => f)), "project_phase", "acceptance_criteria", "sys_created_on", "short_description", "description"];
   // What a linked record is called: its short description, whichever field its table displays by
   // default (some show the number, others the name). Its number and the rest are in the hover.
   // Read with the story (dot-walked: the story's own fields decide the table); [field, hover label]
@@ -3541,6 +3577,7 @@
     for (const k of Object.keys(shortLists)) if (k.startsWith(`${field}|`)) delete shortLists[k];   // read again, with this one in it
     if (field === CFG.pointsField) info.points = String(value);
     const read = fetchDetails(info.id);
+    if (planningRoot()) agSaved(field === CFG.sprintField ? [info.sprint, value] : [info.sprint]);
     // the story may have left the board (its sprint changed), so nothing else would update the strip
     if (field === CFG.sprintField && read) read.then(() => { const f = (uvData[info.id] || {}).f, now = cardInfo[num] || info; if (f && f.sprint) { now.sprint = uvVal(f.sprint); now.sprintLabel = uvDisp(f.sprint); } });
     cardFetchAt = 0;   // the cards pick the change up on the next pass
@@ -4027,7 +4064,8 @@
         });
         if (draft) inp.value = draft;   // typed, not added yet
         add.append(inp);
-      } else add.append(link(items.length ? "Add items in the board's panel" : "+ Start a checklist", () => { wantChecklist = { num, at: Date.now(), add: true }; nativeView(modal, "checklist"); }));
+      } else if (agStory) { if (!items.length) add.append(Object.assign(mk(document, "span", "None. The board's card is where one is started."), { className: "spm-uv-none" })); }
+      else add.append(link(items.length ? "Add items in the board's panel" : "+ Start a checklist", () => { wantChecklist = { num, at: Date.now(), add: true }; nativeView(modal, "checklist"); }));
       const cg = grp("Checklist", items.length ? `${items.filter((i) => i.done).length} of ${items.length}` : "", list, add);
       cg.tabIndex = -1;
       parts.push(cg);
@@ -4063,12 +4101,12 @@
     }
     const lg = grp("Labels", nl.length ? `${nl.filter((x) => x.active).length} of ${nl.length}` : "", lab);
     lg.querySelector(".spm-uv-gh").append(link(nl.length ? "Create or rename" : "Add or edit", () => { nativeView(modal, "labels"); box.dataset.key = ""; drawPanels(side, modal, num, info); }));
-    parts.push(lg);
+    if (!agStory) parts.push(lg);   // labels belong to a board
     // Attachments
     const files = mk(document, "div"); files.className = "spm-uv-files";
     if (!att || att.loading) files.append(Object.assign(mk(document, "span", "Loading…"), { className: "spm-uv-none" }));
     else if (att.error) files.append(Object.assign(mk(document, "span", `Can't be read here (${att.error}).`), { className: "spm-uv-none" }));
-    else if (!att.length) files.append(Object.assign(mk(document, "span", "None. Drop files on this window to attach them."), { className: "spm-uv-none" }));
+    else if (!att.length) files.append(Object.assign(mk(document, "span", agStory ? "None" : "None. Drop files on this window to attach them."), { className: "spm-uv-none" }));
     else for (const a of att) {
       const f = mk(document, "a", a.name); f.href = `/sys_attachment.do?sys_id=${a.id}`; f.target = "_blank"; f.rel = "noopener"; f.className = "spm-uv-file";
       f.append(Object.assign(mk(document, "small", fmtSize(a.size)), { className: "spm-uv-size" }));
@@ -4083,6 +4121,7 @@
       ag.querySelector(".spm-uv-gh").append(clip);
     }
     parts.push(ag);
+    if (agStory) { ag.querySelector(".spm-uv-gh").append(link("Attach in the form", () => agForm(info.id))); box.replaceChildren(...parts); if (ticked) box.querySelector(`input[data-item="${ticked}"]`)?.focus(); return; }
     // The board's own panel
     const more = mk(document, "div"); more.className = "spm-uv-native-bar";
     more.append(mk(document, "span", native ? "The board's panel is open below." : "In the board's panel:"));
@@ -4606,7 +4645,7 @@
     // All fields / Board card: a switch in the top bar, both views named, beside the board's arrows
     const on = settings().cvOn !== false;
     const hdr = modal.querySelector(".modal-header");
-    if (hdr) {
+    if (hdr && !agStory) {
       let sw = hdr.querySelector(":scope > .spm-cv-mode");
       if (!sw) {
         sw = mk(document, "div"); sw.className = "spm-ui spm-cv-mode"; sw.setAttribute("role", "group"); sw.setAttribute("aria-label", "Card view"); stopCardEvents(sw);
@@ -4637,6 +4676,7 @@
         else { if (wantChecklist.add) ours.focus(); else ours.closest(".spm-uv-grp")?.scrollIntoView({ block: "nearest" }); wantChecklist = null; }
       }
     }
+    if (agStory && !waitCk) wantChecklist = null;   // the board's own panel isn't here
     if (!waitCk && wantChecklist && wantChecklist.num === num) {
       if (settings().cvDetails !== false) modal.classList.add("spm-uv-native");   // no checklist yet: the board's own panel starts one
       const btn = modal.querySelector("#checklist-view, .sn-navhub-btn[aria-label='Checklist']");
@@ -4737,7 +4777,7 @@
           hoverTip(go, () => showListTip(go, tip.head, tip.lines));
           go.addEventListener("click", (e) => { e.preventDefault(); goToChecklist(modal, num, false); });
           parts.push(fact("Checklist", go));
-        } else if (ckOn && info.id in checkInfo) {
+        } else if (ckOn && info.id in checkInfo && !agStory) {
           const add = mk(document, "button"); add.type = "button"; add.className = "spm-cv-addck"; add.setAttribute("aria-label", "Add a checklist");
           add.append(checklistPlusIcon());
           hoverTip(add, () => showListTip(add, "Add a checklist", ["Opens the board's checklist panel"]));
@@ -7589,7 +7629,9 @@
     a.draggable = false;   // the whole line is dragged, not the link
     a.addEventListener("click", (e) => {
       const own = document.getElementById(`sn_ag_id_${r.id}`)?.querySelector(`a[href*="${CFG.table}.do"]`);
-      if (!own || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;   // a new tab, as the browser does it
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;   // a new tab, as the browser does it
+      if (e.isTrusted && agStoryOn() && !a.closest(".spm-ag-card")) { e.preventDefault(); agOpen(r.id, r.num, a); return; }   // on a card the number opens the form, as on a board
+      if (!own) return;
       e.preventDefault();
       own.click();
     });
@@ -8038,6 +8080,202 @@
     all.hidden = !byOn();
     if (all.textContent !== text) all.textContent = text;
   };
+  // The story view on this page. It has no card view to add to, only the story form in a popup, so the window is the
+  // script's own, with the board's class names: cardView fills it in as it does the board's.
+  let agStory = null;   // the open one: { id, num, modal, near, back, key, readAt, actAt, stale }
+  const agStoryOn = () => !!planningRoot() && settings().spStory && settings().cvOn !== false && settings().cvDetails !== false && !partsOff.has("cardView") && !partsOff.has("agStory");
+  const agRow = (id) => document.getElementById(`sn_ag_id_${id}`);
+  const agRowLink = (row) => [...row.querySelectorAll(`a[href*="${CFG.table}.do"]`)].find((a) => NUM_RE.test(a.textContent.trim()));
+  // ServiceNow's story form: its popup, through the list's own link, or a new tab for a story the list doesn't show
+  const agForm = (id) => {
+    const row = agRow(id), link = row && (agRowLink(row) || row.querySelector(`a[href*="${CFG.table}.do"]`));
+    if (!agClose()) return;
+    if (link) link.click(); else openStoryTab(id);
+  };
+  // The stories around it, as the page shows them: the arrows go through these
+  const agNear = (from) => {
+    const panel = from.closest(".panel, .sn-ag-table");
+    return [...(panel ? panel.querySelectorAll(".spm-ag-card, .spm-by-story, tr[id^='sn_ag_id_']") : [])].filter((n) => n.getClientRects().length).map((n) => {
+      const a = n.querySelector("a[data-by]") || (n.matches("tr") && agRowLink(n));
+      return a ? { id: a.dataset.by || n.id.slice(9), num: a.textContent.trim() } : null;
+    }).filter(Boolean);
+  };
+  // Text not saved yet: asked about before it's lost
+  const agLeave = () => {
+    const typed = agStory && [...agStory.modal.querySelectorAll(".comment-box textarea, .spm-uv-editor textarea, .spm-uv-ckadd input")].some((n) => n.value.trim() && n.value !== n.defaultValue && !n.disabled);
+    return !typed || confirm(`What you typed on ${agStory.num} isn't saved yet. Leave it?`);
+  };
+  const agClose = (sure = false) => {
+    if (!agStory) return true;
+    if (!sure && !agLeave()) return false;
+    const { modal, back, id } = agStory, row = agRow(id);
+    agStory = null;
+    hideNoteTip();
+    modal.parentElement?.remove();
+    // to the story last looked at, where the page shows it now
+    const to = [document.querySelector(`.ag_sprint_planning a[data-by="${id}"]`), row && agRowLink(row), back].find((n) => n && n.getClientRects().length);
+    if (to) to.focus({ preventScroll: true });
+    return true;
+  };
+  CLEANUPS.agStory = () => agClose(true);
+  // A save changed what the page's own lists show. "" is the backlog
+  const agSaved = (sprints) => {
+    if (agStory) Object.assign(agStory, { stale: true, actAt: 0 });   // the story and its activity, on the next tick
+    for (const id of new Set(sprints)) {
+      if (id && byPanelOf(id)) { if (byReads[id]) byReads[id].sig = null; byReloadList(id); }
+      else if (!id) for (const table of document.querySelectorAll(".ag_sprint_planning .sn-ag-table")) if (!bySprintOf(table.closest(".panel"))) lsLoad(table, lsSorts.get(lsId(table)) || null);
+    }
+  };
+  // The list ServiceNow's own forms show under Activities: work notes, comments and field changes, newest first
+  const agActivity = async (id) => {
+    const q = new URLSearchParams({ sysparm_type: "list_history", table: CFG.table, action: "get_new_entries", sysparm_silent_request: "true", sysparm_auto_request: "true", sysparm_timestamp: "", include_attachments: "", sys_id: id });
+    const r = await fetch(`/angular.do?${q}`, { credentials: "same-origin", headers: { Accept: "application/json", "X-UserToken": W.g_ck || "" } });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const all = (await r.json()).entries;
+    if (!Array.isArray(all)) throw new Error("no list of activities in the answer");
+    const words = (x, v) => (x.field_type === "html" || /\[code\]/.test(v) ? htmlToText(v.replace(/\[\/?code\]/g, "")) : String(v)).trim();
+    return all.flatMap((e) => {
+      const own = e.entries || {}, base = { by: e.sys_created_by || "", at: parseUtc(e.sys_created_on), when: e.sys_created_on_adjusted || "" };
+      const rows = (own.changes || []).map((x) => [x.field_label || x.field_name || "", words(x, x.new_value || ""), words(x, x.old_value || "")]);
+      return [...(own.journal || []).map((x) => ({ ...base, label: x.field_label || "", text: words(x, x.new_value || "") })), ...(rows.length ? [{ ...base, label: "Field changes", rows }] : [])];
+    });
+  };
+  const agEl = (tag, cls, ...kids) => { const n = mk(document, tag); n.className = cls; n.append(...kids); return n; };
+  const agAgo = (ms) => { const min = Math.floor((Date.now() - ms) / 60000); return !ms ? "" : min < 1 ? "just now" : min < 60 ? `${min}m ago` : min < 1440 ? `${Math.floor(min / 60)}h ago` : `${ageText(ms)} ago`; };
+  const agEntry = (e) => {
+    const cut = (t) => (t.length > 300 ? `${t.slice(0, 300).trimEnd()}…` : t);
+    const cell = (...kids) => agEl("span", "sn-widget-list-table-cell", ...kids);
+    const time = agEl("span", "sn-card-component-time", mk(document, "span", e.label), " • ", agEl("span", "date-timeago", mk(document, "time", agAgo(e.at))), agEl("span", "date-calendar", e.when));
+    return agEl("li", "h-card h-card_md h-card_comments", agEl("div", "spm-ag-by", agEl("span", "sn-card-component-createdby", e.by), time),
+      e.rows ? agEl("div", "sn-card-component_records", agEl("ul", "sn-widget-list", ...e.rows.map(([label, now, was]) => agEl("li", "", cell(label),
+        cell(mk(document, "span", cut(now) || "(empty)"), ...(was ? [" ", agEl("span", "spm-ag-was", "was"), " ", agEl("span", "spm-ag-was", cut(was))] : []))))))
+        : agEl("div", "sn-card-component_summary", e.text));
+  };
+  const agReadActivity = (story) => {
+    story.actAt = Date.now();
+    const said = story.modal.querySelector(".spm-ag-acts-said");
+    return agActivity(story.id).then((all) => {
+      said.textContent = "";
+      const key = JSON.stringify(all) + Math.floor(Date.now() / 3e5);   // and the ages now and then
+      if (story.key === key) return;
+      story.key = key;
+      story.modal.querySelector("ul.h-card-wrapper").replaceChildren(...all.map(agEntry));
+    }).catch((err) => { said.textContent = `The activity can't be read here (${err.message}). Story form, at the top, has it.`; }).finally(() => { if (agStory === story) safely("cardView", cardView); });
+  };
+  const agPost = async (story, ta, post, said) => {
+    const text = ta.value.trim();
+    if (post.disabled) return;
+    if (!text) { ta.focus(); return; }
+    post.disabled = ta.readOnly = true; said.textContent = "";
+    const at = Date.now();
+    try {
+      if (!story.tried || !(await noteLanded(story.id, text, story.tried))) await apiPatch(story.id, { [CFG.notesField]: text });
+      story.tried = 0; ta.value = "";
+      const ni = noteInfo[story.id] || { count: 0 };
+      noteInfo[story.id] = { count: ni.count + 1, last: Date.now() };
+      noteTexts[story.id] = { text, by: "You", at: 0 };
+      logEvent(`${story.num} work note added from the story view (${text.length} characters)`);
+      agSaved([]);
+      await agReadActivity(story);
+    } catch (err) {
+      if (dropped(err)) story.tried = story.tried || at;
+      said.textContent = `Not posted (${err.message}). Your text is still here; try again.`;
+    } finally { post.disabled = ta.readOnly = false; }
+  };
+  // This page styles every button itself, more strongly than the script's stylesheet does. So inside the window the
+  // stylesheet applies once more, nested to outweigh that, over buttons put back to plain
+  const agStyles = () => {
+    const own = document.getElementById("sn-spm-style");
+    if (!own || document.getElementById("sn-spm-view-style")) return;
+    const css = mk(document, "style"), box = ".spm-ag-view.spm-ag-view";
+    css.id = "sn-spm-view-style";
+    css.textContent = `${box} button{min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:inherit;font:inherit;text-transform:none}\n${box}{${own.textContent}}`;
+    own.after(css);
+  };
+  const agOpen = (id, num, from, near = null) => {
+    if (!/^\w+$/.test(id) || !agLeave()) return;
+    const back = agStory ? agStory.back : from;
+    near = near || agNear(from);
+    agClose(true);
+    hideNoteTip();
+    ensureStyles(); agStyles();
+    const btn = (text, label, fn) => { const b = mk(document, "button", text); b.type = "button"; b.setAttribute("aria-label", label); b.addEventListener("click", (e) => { e.preventDefault(); fn(); }); return b; };
+    const at = near.findIndex((s) => s.id === id), go = (n) => { const s = near[at + n]; if (s) agOpen(s.id, s.num, from, near); };
+    const up = btn("▲", "Previous story", () => go(-1)), down = btn("▼", "Next story", () => go(1));
+    up.disabled = at < 1; down.disabled = at < 0 || at >= near.length - 1;
+    const link = mk(document, "a", num); link.href = `/${CFG.table}.do?sys_id=${id}`; link.target = "_blank";
+    link.addEventListener("click", (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); agForm(id); });
+    const form = btn("Story form", "Open in ServiceNow's story form", () => agForm(id)), x = btn("✕", "Close", () => agClose());
+    x.className = "spm-ag-close";
+    const ta = mk(document, "textarea"), post = btn("Post", "Post the work note", () => agPost(story, ta, post, said)), said = agEl("div", "spm-ag-said"); said.setAttribute("role", "alert");
+    ta.id = "activity-stream-textarea"; ta.placeholder = "Work notes (Internal Only)"; ta.setAttribute("aria-label", `Work note for ${num}`);
+    ta.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); ta.blur(); content.focus(); } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); agPost(story, ta, post, said); } });
+    post.className = "activity-submit";
+    const content = agEl("div", "modal-content",
+      agEl("header", "modal-header", agEl("h4", "modal-title", link), agEl("div", "spm-cv-mode", form), agEl("div", "spm-ag-near", up, down), x),
+      agEl("div", "modal-body",
+        agEl("div", "sn-stream-wrapper", agEl("div", "vtb-card-details-description"),
+          agEl("div", "vtb-card-details-stream", agEl("div", "sn-stream", agEl("div", "record-inputs", agEl("div", "comment-box", ta, agEl("div", "sn-controls", post)), said), agEl("div", "record-inputs-pad"),
+            agEl("div", "spm-ag-said spm-ag-acts-said"), agEl("ul", "h-card-wrapper")))),
+        agEl("div", "sn-aside-wrapper")));
+    content.tabIndex = -1;
+    const modal = agEl("div", "vtb-card-details-modal modal in spm-ag-story", agEl("div", "modal-dialog", content));
+    modal.setAttribute("role", "dialog"); modal.setAttribute("aria-modal", "true"); modal.setAttribute("aria-label", `Story ${num}`);
+    modal.addEventListener("mousedown", (e) => { if (e.target === modal || e.target === content.parentElement) { e.preventDefault(); agClose(); } });
+    // The page's own shortcuts and tooltips (see byPerson) don't hear about it
+    for (const ev of ["mouseover", "focusin", "keyup", "keypress"]) modal.addEventListener(ev, (e) => e.stopPropagation());
+    modal.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Escape") { e.preventDefault(); agClose(); return; }
+      if (e.key !== "Tab") return;
+      const all = [...modal.querySelectorAll("a[href], button:not(:disabled), input:not(:disabled), select, textarea, [tabindex='0']")].filter((n) => n.getClientRects().length), end = e.shiftKey ? all[0] : all[all.length - 1];
+      if (document.activeElement === end || (e.shiftKey && document.activeElement === content)) { e.preventDefault(); all[e.shiftKey ? all.length - 1 : 0].focus(); }
+    });
+    const story = agStory = { id, num, modal, near, back, key: "", readAt: 0, actAt: 0, stale: false, tried: 0 };
+    delete uvData[id]; delete attInfo[id]; fetchChecklists([id]);   // as they are now, not when last opened
+    document.body.append(agEl("div", "spm-ag-view", modal));
+    content.focus({ preventScroll: true });
+    safely("agStory", agStoryTick); safely("cardView", cardView);
+  };
+  // What the board reads for its cards, for this one story; and the description, which the board draws itself
+  const agStoryTick = () => {
+    if (!agStory) return;
+    if (!agStoryOn()) { agClose(true); return; }
+    const story = agStory, { id, num, modal } = story, now = Date.now();
+    if (!cardFetching && (!cardInfo[num] ? now - story.readAt > 5000 : story.stale || now - story.readAt > 20000)) {
+      story.readAt = now; story.stale = false;
+      const was = cardFetchAt;
+      fetchCardInfo([num]);
+      cardFetchAt = was;   // the cards on the page keep their own pace
+    }
+    if (!noteInfo[id]) fetchNotes([id]);
+    if (inStory("step")) fetchStateDates([id]);
+    fetchNoteTexts([id]);
+    if (!document.hidden && now - story.actAt > 60000) agReadActivity(story);
+    const f = (uvData[id] || {}).f, info = cardInfo[num], box = modal.querySelector(".vtb-card-details-description");
+    if (!f || !info || !("description" in f) || box.querySelector(".spm-uv-editor")) return;
+    const cur = { v: uvVal(f.description), d: uvVal(f.description) };
+    if (story.desc === cur.v) return;
+    story.desc = cur.v;
+    const cell = agEl("div", "spm-uv-cell"), val = agEl("div", "sn-focus-textarea-value", cur.v || "Add a description");
+    val.tabIndex = 0; val.setAttribute("role", "button"); val.setAttribute("aria-label", "Description. Edit");
+    if (!cur.v) val.classList.add("spm-uv-empty");
+    const edit = (e) => { e.preventDefault(); if (!String(getSelection())) openEditor(cell, num, info, "description", "Description", "text", cur); };
+    val.addEventListener("click", edit);
+    val.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") edit(e); });
+    cell.append(val);
+    box.querySelector(".spm-uv-cell")?.remove();
+    box.prepend(cell);
+  };
+  // A click on a story in ServiceNow's own lists. The script's click on the same link (agForm) goes through to the form
+  const agListClick = (e) => {
+    const row = e.isTrusted && !e.defaultPrevented && e.button === 0 && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) && e.target.closest?.(".ag_sprint_planning tr[id^='sn_ag_id_']");
+    const a = row && e.target.closest("a"), num = a && a.textContent.trim();
+    if (!num || !NUM_RE.test(num) || !agStoryOn()) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    agOpen(row.id.slice(9), num, a);
+  };
+  if (isAgilePage) document.addEventListener("click", (e) => safely("agStory", () => agListClick(e)), true);
   // As cards: a card per story, built like the board's own, so that boardCards gives it the card style. A card stays
   // in the page while its story does: a note or a number being typed on it isn't lost
   const agCard = (sprint, r) => {
@@ -8053,7 +8291,7 @@
       part("div", "vtb-card-header-wrapper", Object.assign(part("div", "sn-card-component sn-card-component_headline", title), { title })),
       part("div", "vtb-card-component-meta-wrapper", who, part("div", "vtb-compact-sla-checklist", count),
         part("div", "vtb-card-component_meta_last", link, part("span", "sn-card-component-time")))));
-    li.addEventListener("click", (e) => { if (!e.target.closest("a, button, input, textarea, .spm-sk-ckdrawer, .spm-sk-composer")) link.click(); });
+    li.addEventListener("click", (e) => { if (e.target.closest("a, button, input, textarea, .spm-sk-ckdrawer, .spm-sk-composer")) return; if (agStoryOn()) agOpen(r.id, r.num, li); else link.click(); });
     byDraggable(li, sprint, () => li.spmRow);
     return li;
   };
@@ -8216,6 +8454,7 @@
     safely("processForm", processForm); safely("condensed", syncCondensed); safely("enhancementInfo", showEnhancementInfo); safely("enhancementNew", showNewEnhancement);
     if (isOn()) safely("storyWindow", () => { beatDock(); fitFormScroll(); fitWindow(); idleDock(); });
     safely("board", boardPass);           // badges, icons and totals, when something changed
+    safely("agStory", agStoryTick);       // the story view's window on the Sprint Planning page
     safely("cardView", cardView);         // the board's card view: key facts, tabs
     safely("plan", planTick);             // the planning queue's button, and the queue while it's open
     safely("byPerson", byPerson);         // the Sprint Planning page: stories by person

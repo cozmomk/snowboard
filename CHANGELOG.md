@@ -6,6 +6,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.102.0 | Sprint Planning page: a story now **opens in the story view**, as on the board, in every view and from the backlog. Arrows go to the next story, and **Story form** opens ServiceNow's own form. ⚙ > Totals > **Story view** turns it off |
 | 3.101.0 | **⇥ opens Plan the sprint at that story**, on the board and in As cards, also for someone else's story. The older side-by-side copy is gone, with its setting and the yellow Copy Story button on the form; ServiceNow's own Copy Story still works as usual. ⇥ no longer shows on a story without a sprint |
 | 3.100.0 | Sprint Planning page: **double-click a story's points** to change them, By person, As a list and in the backlog. Enter or a click elsewhere saves, Esc cancels, and there's an Undo |
 | 3.99.0 | Plan the sprint on a board: **none of your stories are left out**. They're read from ServiceNow for every sprint on the board, so the ones the board doesn't show are in the queue and the bars too: those hidden by its filter, or missing because it's over ServiceNow's limit of 1,000 cards |

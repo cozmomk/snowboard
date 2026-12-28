@@ -30,11 +30,19 @@ On the Agile board's **Sprint Planning** tab, **As a list / As cards / By person
 
 **▶ Plan the sprint** is on this page too, in every view, while Sprint planning is on. It goes through the unfinished stories of the sprints listed there, whatever the page's search shows. See [Sprint planning](#sprint-planning).
 
+### Stories open in the story view
+
+Click a story, in any view or in the backlog, and it opens in [the story view](#the-story-view): the same key facts, tabs, fields and update box as on the board. The arrows at the top go through the stories around it. What you save shows in the page's lists at once.
+
+- **Story form**, at the top, opens ServiceNow's own form, for attaching files or anything else. So does the story number
+- **Only on the board:** labels, and starting a checklist. Once a checklist is there, you can tick and add items here too
+- Prefer the form? Turn off ⚙ > **Totals** > **Story view**
+
 ### As cards
 
 - **Your card style:** the same Original, Quiet or Metric rail as on the board, with everything you picked in ⚙. Labels are the one exception: they belong to a board
 - **Edit on the card:** points, a work note and checklist items, as on the board
-- **Click a card** to open the story in ServiceNow's own window
+- **Click a card** to open the story view, or its number for ServiceNow's own form, as on the board
 - **⇥** copies a story to the next sprint, while Sprint planning is on
 - **Drag a card** beside another to change the order, or onto another sprint to move it there. It saves right away, with **Undo**
 - **Cancelled stories** are left out, and **the page's search** applies

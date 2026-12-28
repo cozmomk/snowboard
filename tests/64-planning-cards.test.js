@@ -66,7 +66,7 @@ async function page(h, stories) {
 const errors = (h) => [...h.log.errors, ...h.log.warnings.filter((w) => /isn't|not found|Couldn't/.test(w))];
 
 async function cards(check) {
-  const h = await start({ settings: { cardStyle: "metric" } });
+  const h = await start({ settings: { cardStyle: "metric", spStory: false } });
   try {
     const p = h.page, stories = seed(), saves = await page(h, stories);
     const nums = (n = 0) => p.evaluate((i) => [...document.querySelectorAll(".panel")[i].querySelectorAll(".spm-ag-card")].map((c) => c.querySelector("a.open-record-button").textContent.slice(-2)).join(), n);

@@ -14,7 +14,7 @@ module.exports = async (check) => {
     const tabs = await h.page.evaluate(() => [...document.querySelectorAll("#sn-spm-settings .spm-tab")].map((t) => t.textContent));
     check("five tabs: Cards, Totals, Card view, Story form, Plan", tabs.join() === "Cards,Totals,Card view,Story form,Plan", tabs);
     const want = { cards: ["cardStyle", "pick_points", "pick_note", "pick_step", "pick_check", "pick_labels", "pick_project", "pick_enh", "pick_desc", "pick_blocked", "pick_alert", "sizeBar", "rollover", "wrapTitle"],
-      totals: ["totals", "sprintTotal", "capacityRings", "spPeople", "capacity", "teamCapacity"], view: ["cvOn", "cvFacts", "cvDetails", "cvOrder", "cvSplit"], form: ["condensed"] };
+      totals: ["totals", "sprintTotal", "capacityRings", "spPeople", "spStory", "capacity", "teamCapacity"], view: ["cvOn", "cvFacts", "cvDetails", "cvOrder", "cvSplit"], form: ["condensed"] };
     const got = {};
     for (const id of ["cards", "totals", "view", "form"]) {
       await h.page.click(`#sn-spm-settings .spm-tab[data-tab='${id}']`);

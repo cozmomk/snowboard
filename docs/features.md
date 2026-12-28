@@ -43,7 +43,7 @@ Click a story, in any view or in the backlog, and it opens in [the story view](#
 - **Your card style:** the same Original, Quiet or Metric rail as on the board, with everything you picked in ⚙. Labels are the one exception: they belong to a board
 - **Edit on the card:** points, a work note and checklist items, as on the board
 - **Click a card** to open the story view, or its number for ServiceNow's own form, as on the board
-- **⇥** copies a story to the next sprint, while Sprint planning is on
+- **⇥** opens [Plan the sprint](#-plan-one-story) at that story, while Sprint planning is on
 - **Drag a card** beside another to change the order, or onto another sprint to move it there. It saves right away, with **Undo**
 - **Cancelled stories** are left out, and **the page's search** applies
 
@@ -55,7 +55,7 @@ Click a story, in any view or in the backlog, and it opens in [the story view](#
 - **Cancelled stories** are left out, as in the sprint's own total
 - **The page's search** applies here too
 - **Drag a story** onto a person to assign it to them, or onto a sprint's header to move it there with the same person. Onto a person in another sprint does both. It saves right away, and **Undo** at the bottom puts it back. If someone else changed its sprint or person meanwhile, nothing is saved
-- **Change points:** double-click a story's points. **Enter** or a click elsewhere saves, **Esc** cancels, and **Undo** puts them back. It works in ServiceNow's own lists too (**As a list** and the backlog), when they show the Points column. If someone else changed the points meanwhile, nothing is saved
+- **Change points, state, priority, title or assigned to:** double-click it. Picking a choice or a person saves; for text and numbers, **Enter** or a click elsewhere does. **Esc** cancels, and **Undo** puts them back. It works in ServiceNow's own lists too (**As a list** and the backlog), when they show the column. If someone else changed it meanwhile, nothing is saved.
 - **Someone with no stories in the sprint** has no row to drop on: click the story's number and change Assigned to
 - **Your own columns:** the stories show the columns you have in ServiceNow's list, in your order. The gear at the left of the headings opens ServiceNow's own window to change them. The story number always shows, since it opens the story
 - **Reorder:** drag a story above or below another of the same person's stories. It takes that place in the sprint's whole order, and everyone else's stories keep theirs. **Undo** puts it back
@@ -179,7 +179,7 @@ Goes through your own unfinished stories, one at a time, in the sprints that hav
 
 ### ⇥ Plan one story
 
-The button is at the top right of each open card that's in a sprint. It opens the planning window at that story, with the other stories in its sprint in the list beside it.
+The button is at the top right of each open card that's in a sprint. On the Sprint Planning page, By person and As a list have it too: point at a story's row and it shows beside the number. It opens the planning window at that story, with the other stories in its sprint in the list beside it.
 
 - **Someone else's story** can be planned this way too. It joins the list for that visit, and its points aren't counted with yours
 

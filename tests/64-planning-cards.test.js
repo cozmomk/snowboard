@@ -133,7 +133,7 @@ async function cards(check) {
 }
 
 async function planning(check) {
-  const h = await start({ settings: { cardStyle: "metric", spBy: "cards", planSubtract: false } });
+  const h = await start({ settings: { cardStyle: "metric", spBy: "cards", planSubtract: false, planMine: false } });
   try {
     const p = h.page, stories = seed(), saves = await page(h, stories);
     check("no ▶ and no ⇥ while Sprint planning is off", !(await p.$("#sn-spm-plan-btn")));
@@ -150,7 +150,7 @@ async function planning(check) {
     await p.waitForSelector(".spm-pl-title");
     const plan = () => p.evaluate(() => document.querySelector("#sn-spm-plan").innerText);
     check("▶ Plan the sprint, from the list too: the current sprint's unfinished stories", (await p.inputValue(".spm-pl-title")) === "First story" && /0 of 2 done/.test(await plan()), await plan());
-    check("the bar has the sprint's finished points", (await p.getAttribute(".spm-pl-track", "aria-valuetext")) === "58 points still active, 5 completed", await p.getAttribute(".spm-pl-track", "aria-valuetext"));
+    check("the bar has the sprint's finished points", (await p.getAttribute(".spm-pl-track", "aria-valuetext")) === "5 pts completed, 58 pts committed", await p.getAttribute(".spm-pl-track", "aria-valuetext"));
     await p.click("#sn-spm-plan >> text=No progress (move)");
     await p.click(".spm-pl-go");
     await h.until(async () => (await p.inputValue(".spm-pl-title")) === "Story 11", 6000, "the next story");
@@ -159,6 +159,11 @@ async function planning(check) {
     await p.keyboard.press("Escape");
     await h.until(() => p.evaluate((n) => window.reloads > n && !document.querySelector("#sn-spm-plan"), before), 4000, "the lists");
     check("closing it loads ServiceNow's lists again", await p.evaluate((b) => document.getElementById(b).textContent.includes("STRY0090010"), B));
+    // someone who has one story in the current sprint, with the default: only their own
+    await p.evaluate(() => { window.NOW = { user_id: "u2" }; localStorage.setItem("sn_spm_settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("sn_spm_settings")), planMine: true })); });
+    await p.click("#sn-spm-plan-btn");
+    await p.waitForSelector(".spm-pl-title");
+    check("only my own stories are queued", (await p.evaluate(() => [...document.querySelectorAll(".spm-rl-card b")].map((n) => n.textContent).join("|"))) === "Story 11", await plan());
     check("no errors", !errors(h).length, errors(h));
   } finally { await h.close(); }
 }

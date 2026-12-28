@@ -110,7 +110,7 @@ function data() {
 
 // ---- pictures -----------------------------------------------------------------------
 const CARD = "[id='STRY0002038_id']";
-const open = (withScript, viewport, settings) => start({ seed: data(), settings: withScript ? settings || { cardStyle: "metric", capacity: 20 } : undefined, script: withScript, scale: 2, viewport });
+const open = (withScript, viewport, settings, seed = data()) => start({ seed, settings: withScript ? settings || { cardStyle: "metric", capacity: 20 } : undefined, script: withScript, scale: 2, viewport });
 const ready = async (h, on) => {
   if (on) await h.until(() => h.board().evaluate((c) => /20d/.test(document.querySelector(`${c} .spm-sk-step`)?.textContent || "") &&
     /2\/4/.test(document.querySelector(`${c} .spm-sk-prog`)?.textContent || "") && /Floor plans/.test(document.querySelector(c).textContent) &&
@@ -198,7 +198,9 @@ const pictures = {
   // the planning queue has no "before": only the script has it
   async plan(on, file) {
     if (!on) return false;
-    const h = await open(on, { width: 1312, height: 800 });
+    const db = data();
+    for (const s of Object.values(db)) s.assignee = "U1";   // the window shows only your own stories
+    const h = await open(on, { width: 1312, height: 800 }, undefined, db);
     try {
       await ready(h, on);
       await h.turnOn();

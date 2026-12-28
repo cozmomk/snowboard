@@ -153,6 +153,7 @@ function boardPage(db) {
   </ul>`}
 </div>
 <script>
+  window.NOW = { user_id: "U1" };   // signed in as Kim Kay
   // A minimal jQuery: handlers bound with .on() are kept per element, as jQuery does, so
   // $._data(el, 'events') and .triggerHandler() work like on the live board
   (function () { const store = new WeakMap();

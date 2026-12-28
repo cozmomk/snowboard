@@ -52,6 +52,7 @@ Click a story, in any view or in the backlog, and it opens in [the story view](#
 - **One row per person:** stories, points against the capacity per person in ⚙, and what's over it. Most points first, Unassigned last
 - **Points by state:** each bar is split into a colour per state, from Complete to Draft, with the points in each. **Whole sprint** at the top adds everyone up, and names the colours. A red line marks the capacity once it's passed
 - **Click a state,** in a bar or by its name, to show only its stories in that sprint. Click it again for all of them
+- **One plain bar instead,** with how full it is in percent: switch off **Points by state in the bars** in ⚙ > Totals
 - **Stories without points** are counted beside the name, since they make a total look too low
 - **Click a person** for their stories, or **Open all**. A story's number opens it in ServiceNow's own window
 - **Cancelled stories** are left out, as in the sprint's own total

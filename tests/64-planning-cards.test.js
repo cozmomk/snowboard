@@ -164,6 +164,26 @@ async function planning(check) {
     await p.keyboard.press("Escape");
     await h.until(() => p.evaluate((n) => window.reloads > n && !document.querySelector("#sn-spm-plan"), before), 4000, "the lists");
     check("closing it loads ServiceNow's lists again", await p.evaluate((b) => document.getElementById(b).textContent.includes("STRY0090010"), B));
+    const at = () => p.evaluate(() => document.querySelector(".spm-pl-meta a")?.textContent), ready = () => h.until(() => p.evaluate(() => !!document.querySelector(".spm-rl-card.spm-cur") && !document.querySelector(".spm-pl-go:disabled")), 8000, "the window");
+    await p.click("[data-mode=person]"); await p.waitForSelector(".spm-by-who"); await p.click(".spm-by-all");
+    check("By person: ⇥ on the rows of unfinished stories", (await p.evaluate(() => [...document.querySelectorAll(".spm-by-story")].map((l) => l.querySelector("a").textContent.slice(-2) + !!l.querySelector(".spm-by-go")).sort().join())) === "11true,12false");
+    const row = p.locator(".spm-by-story", { hasText: "STRY0090011" }), shown = (l) => l.evaluate((n) => getComputedStyle(n).opacity);
+    await p.mouse.move(0, 0); await h.wait(200);
+    const before2 = await shown(row.locator(".spm-by-go"));
+    await row.hover(); await h.wait(250);
+    check("...showing only on the row pointed at", before2 === "0" && (await shown(row.locator(".spm-by-go"))) === "1");
+    await row.locator(".spm-by-go").click(); await ready();
+    check("...it opens the planning window at that story", (await at()) === "STRY0090011" && !(await p.evaluate(() => window.opened.length)), await at());
+    await p.keyboard.press("Escape");
+    await p.evaluate((items) => { const was = window.angular.element; window.angular.element = (e) => { const x = was(e); return { ...x, isolateScope: () => ({ ...x.isolateScope(), items }) }; }; },
+      stories.map((s) => ({ sys_id: s.id, short_description: { value: s.title, display_value: s.title }, state: { value: s.state, display_value: STATES[s.state] } })));
+    await p.click("[data-mode=list]");
+    const tr = (n) => p.locator(`#sn_ag_id_${stories.find((s) => s.num.endsWith(n)).id}`);
+    await tr(12).hover();
+    check("As a list: none on a finished story", !(await p.$(".spm-by-go")));
+    await tr(11).hover(); await tr(11).locator(".spm-by-go").click(); await ready();
+    check("...and ⇥ on the row pointed at opens it", (await at()) === "STRY0090011", await at());
+    await p.keyboard.press("Escape");
     // someone who has one story in the current sprint, with the default: only their own
     await p.evaluate(() => { window.NOW = { user_id: "u2" }; localStorage.setItem("sn_spm_settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("sn_spm_settings")), planMine: true })); });
     await p.click("#sn-spm-plan-btn");

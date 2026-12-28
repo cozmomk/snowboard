@@ -1,23 +1,26 @@
-// The Sprint Planning page: a double-click on a story's points edits them, By person and in ServiceNow's own
+// The Sprint Planning page: a double-click on a story's points, title, state, priority or person edits them, By person and in ServiceNow's own
 // lists, the backlog included. The mock's lists are drawn from a scope, as Angular draws the live page's.
 const { start } = require("./lib/harness");
 
 const A = "a".repeat(32);
-const HTML = `<!doctype html><body style="margin:0;font:14px Lato,Arial"><style>.filters-left{display:flex}</style>
+const HTML = `<!doctype html><body style="margin:0;font:14px Lato,Arial"><style>.filters-left{display:flex}.sn-ag-table table tbody tr td div{display:flex;max-width:100%}.sn-ag-table table tbody tr td span{display:block;max-width:100%;overflow:hidden}</style>
 <div class="ag_sprint_planning"><div class="filters-left"></div>
 <div class="panel"><div class="panel-heading"><a class="edit-sprint-link" href="/rm_sprint.do?sys_id=${A}">EX 1</a></div><div class="panel-collapse in"><div class="sn-ag-table"><table><thead></thead><tbody id="${A}"></tbody></table></div></div></div>
 <div class="panel"><div class="panel-heading">Backlog</div><div class="panel-collapse in"><div class="sn-ag-table"><table><thead></thead><tbody id="backlog"></tbody></table></div></div></div></div></body>`;
+
+const STATES = { 1: "Ready", 2: "Work in progress", 3: "Complete" }, PRIOS = { 1: "1 - Critical", 4: "4 - Low" };
+const IDS = { "Alex Rivera": "u1", "Jordan Lee": "u2", "Sam Patel": "c".repeat(32) };
 
 module.exports = async (check) => {
   const h = await start({ settings: { spBy: "person" } });
   try {
     const p = h.page, saves = [];
-    const story = (n, sprint, who, points) => ({ id: String(n).padStart(32, "0"), num: `STRY00900${n}`, sprint, who, points });
+    const story = (n, sprint, who, points) => ({ title: `Story ${n}`, state: "1", priority: "4", id: String(n).padStart(32, "0"), num: `STRY00900${n}`, sprint, who, points });
     const stories = [story(10, A, "Alex Rivera", "5"), story(11, A, "Alex Rivera", "3"), story(12, A, "Jordan Lee", ""), story(20, "", "Sam Patel", "8")];
     const at = (n) => stories.find((s) => s.num.endsWith(n));
     let mode = "";
     const f = (value, display_value = value) => ({ value, display_value });
-    const rec = (s) => ({ sys_id: f(s.id), number: f(s.num), short_description: f(`Story ${s.num}`), state: f("1", "Ready"), assigned_to: f(`id ${s.who}`, s.who), story_points: f(s.points), sprint: f(s.sprint) });
+    const rec = (s) => ({ sys_id: f(s.id), number: f(s.num), short_description: f(s.title), state: f(s.state, STATES[s.state]), priority: f(s.priority, PRIOS[s.priority]), assigned_to: f(IDS[s.who], s.who), story_points: f(s.points), order: f("7"), sprint: f(s.sprint), assignment_group: f("g".repeat(8), "Team") });
     const send = (r, result, status = 200) => r.fulfill({ status, contentType: "application/json", body: JSON.stringify({ result }) });
     await p.context().route(/agile_board\.do/, (r) => r.fulfill({ contentType: "text/html", body: HTML }));
     await p.context().route(/\/api\/now\/table\/rm_story\?.*sprint%3D/, (r) => send(r, stories.filter((s) => s.sprint === A).map(rec)));
@@ -26,22 +29,25 @@ module.exports = async (check) => {
       if (r.request().method() === "PATCH") {
         saves.push([s.num.slice(-2), r.request().postDataJSON()]);
         if (mode === "refuse") return send(r, null, 403);
-        s.points = r.request().postDataJSON().story_points;
+        if (mode === "policy") return r.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: { message: "Operation Failed", detail: "Acceptance criteria is mandatory" }, status: "failure" }) });
+        for (const [k, v] of Object.entries(r.request().postDataJSON())) s[{ story_points: "points", short_description: "title", assigned_to: "who" }[k] || k] = k === "assigned_to" ? Object.keys(IDS).find((n) => IDS[n] === v) : v;
         if (mode === "lose") return r.abort("connectionreset");
       }
-      return send(r, { sys_id: s.id, story_points: s.points });
+      return send(r, r.request().method() === "PATCH" ? Object.fromEntries(Object.entries(rec(s)).map(([k, v]) => [k, v.value])) : rec(s));
     });
-    await p.exposeFunction("mockItems", (id) => stories.filter((s) => (s.sprint || "backlog") === id).map((s) => ({ ...rec(s), sys_id: s.id })));
+    await p.context().route(/\/api\/now\/ui\/meta\//, (r) => send(r, { columns: Object.fromEntries([["state", STATES], ["priority", PRIOS]].map(([k, o]) => [k, { choices: Object.entries(o).map(([value, label]) => ({ value, label })) }])) }));
+    await p.context().route(/sys_user_grmember/, (r) => send(r, Object.entries(IDS).map(([n, id]) => ({ user: id, "user.name": n }))));
+    await p.exposeFunction("mockItems", (id) => stories.filter((s) => (s.sprint || "backlog") === id).map((s) => ({ ...rec(s), sys_id: s.id, assigned_to: { display_value: s.who, link: `https://x/api/now/table/sys_user/${IDS[s.who]}` } })));
     await p.goto(new URL("/$agile_board.do", p.url()).href);
     await p.evaluate(async () => {
-      const scopes = new Map(), cols = [{ name: "original_task", label: "Number", width: 3 }, { name: "story_points", label: "Points", width: 1 }];
+      const scopes = new Map(), cols = [{ name: "original_task", label: "Number", width: 3 }, { name: "story_points", label: "Points", width: 1 }, ...["short_description:Title", "state:State", "priority:Priority", "assigned_to:Assigned to", "order:Order"].map((x) => ({ name: x.split(":")[0], label: x.split(":")[1], width: 2 }))];
       window.heads = 0;
       for (const t of document.querySelectorAll(".sn-ag-table")) {
         const body = t.querySelector("tbody");
         t.querySelector("thead").innerHTML = `<tr><th></th>${cols.map((c) => `<th>${c.label}</th>`).join("")}</tr>`;
         [...t.querySelectorAll("th")].slice(1).forEach((th, i) => scopes.set(th, { column: cols[i] }));
         const s = { displayColumns: cols, items: [], query: "ORDERBYglobal_rank", pagination: { totalItems: 1 }, $evalAsync(fn) { fn(); s.draw(); },
-          draw() { body.innerHTML = s.items.map((x) => `<tr id="sn_ag_id_${x.sys_id}"><td></td><td><a href="/rm_story.do?sys_id=1">${x.number.value}</a></td><td><span class="badge">${x.story_points.value}</span></td></tr>`).join(""); },
+          draw() { body.innerHTML = s.items.map((x) => `<tr id="sn_ag_id_${x.sys_id}"><td></td><td><a href="/rm_story.do?sys_id=1">${x.number.value}</a></td><td><span class="badge">${x.story_points.value}</span></td>${["short_description", "state", "priority", "assigned_to", "order"].map((k) => `<td>${x[k].display_value}</td>`).join("")}</tr>`).join(""); },
           async getTableData() { s.items = await window.mockItems(body.id); s.draw(); } };
         scopes.set(t, s);
         await s.getTableData();
@@ -87,14 +93,48 @@ module.exports = async (check) => {
     check("a lost answer is looked up, and counts", (await pts(11).textContent()) === "9");
     mode = "";
 
+    const of = (n, i) => p.locator(".spm-by-story", { hasText: `STRY00900${n}` }).locator(".spm-by-can").nth(i);
+    const last = () => JSON.stringify(saves[saves.length - 1]);
+    await of(10, 0).dblclick();
+    check("the title opens in a box", (await box.inputValue()) === "Story 10");
+    await box.fill(""); await box.press("Enter"); await said(/A story needs a title/);
+    await of(10, 0).dblclick(); await box.fill("New title"); await box.press("Enter"); await said(/0090010 is now called “New title”/);
+    check("a title is saved, an empty one isn't", last() === '["10",{"short_description":"New title"}]' && (await of(10, 0).textContent()) === "New title", last());
+    await of(10, 1).dblclick();
+    await p.locator(".spm-by-edit select").selectOption("2"); await said(/0090010 is now Work in progress/);
+    check("a state is saved once picked", last() === '["10",{"state":"2"}]' && (await of(10, 1).textContent()) === "Work in progress", last());
+    await p.click("#sn-spm-by-toast >> text=Undo"); await said(/back to Ready/);
+    check("Undo puts the state back", last() === '["10",{"state":"1"}]' && (await of(10, 1).textContent()) === "Ready", last());
+    await of(10, 2).dblclick(); await p.locator(".spm-by-edit select").press("Escape"); await h.wait(300);
+    check("Escape leaves the priority alone", !(await box.count()) && /"state"/.test(last()));
+    await of(10, 2).dblclick(); await p.locator(".spm-by-edit select").selectOption("1"); await said(/now has priority 1 - Critical/);
+    check("a priority too", last() === '["10",{"priority":"1"}]');
+    await of(11, 3).dblclick();
+    await p.locator(".spm-uv-opt", { hasText: "Jordan Lee" }).click(); await said(/0090011 is now assigned to Jordan Lee/);
+    check("the team's people are offered, and the story goes to the one picked", last() === '["11",{"assigned_to":"u2"}]' && (await p.locator(".spm-by-group[data-name='Jordan Lee'] .spm-by-story", { hasText: "0090011" }).count()) === 1, last());
+    await p.click("#sn-spm-by-toast >> text=Undo"); await said(/back to assigned to Alex Rivera/);
+    mode = "policy";
+    await of(10, 1).dblclick(); await p.locator(".spm-by-edit select").selectOption("3"); await said(/wasn't saved: Acceptance criteria is mandatory \(HTTP 403\)/);
+    check("a refused change says ServiceNow's reason, and goes back", (await of(10, 1).textContent()) === "Ready");
+    mode = "";
+
     const cell = (id, i) => p.locator(`#sn_ag_id_${at(id).id} td`).nth(i);
     await cell(20, 1).dispatchEvent("dblclick");
-    check("in ServiceNow's list only the Points column is edited", !(await box.count()));
+    check("in ServiceNow's list the number isn't edited", !(await box.count()));
     await cell(20, 2).dblclick(); await box.fill("6"); await box.press("Enter"); await said(/0090020 now has 6 points/);
     check("the backlog's points too", at(20).points === "6" && (await cell(20, 2).textContent()) === "6");
     await p.click("[data-mode=list]");
     await cell(10, 2).dblclick(); await box.fill(""); await box.press("Enter"); await said(/0090010 now has no points/);
     check("and a sprint's, As a list; emptied means no points", at(10).points === "" && (await cell(10, 2).textContent()) === "");
+    await cell(20, 4).dblclick(); await p.locator(".spm-by-edit select").selectOption("2"); await said(/0090020 is now Work in progress/);
+    check("the state in ServiceNow's lists too", at(20).state === "2" && (await cell(20, 4).textContent()) === "Work in progress");
+    await cell(20, 6).dblclick(); await p.waitForSelector(".spm-uv-opt >> text=Alex Rivera");
+    const look = await p.evaluate(() => { const at = (n) => n.getBoundingClientRect(), o = [...document.querySelectorAll(".spm-uv-opt")].map(at), i = at(document.querySelector(".spm-by-edit input")), l = at(document.querySelector(".spm-uv-opts")); return [o[1].top >= o[0].bottom - 1, o[0].width > 200, l.top >= i.bottom - 1 || l.bottom <= i.top + 1, l.right <= innerWidth]; });
+    check("the people are one below the other, clear of the box, on the page", look.every(Boolean), look);
+    await p.locator(".spm-uv-opt", { hasText: "Alex Rivera" }).click(); await said(/0090020 is now assigned to Alex Rivera/);
+    check("and the person, whom that list knows by address", last() === '["20",{"assigned_to":"u1"}]' && (await cell(20, 6).textContent()) === "Alex Rivera", last());
+    await cell(20, 7).dblclick();
+    check("Order isn't edited: ServiceNow may replace it", !(await box.count()));
     check("no page errors", !h.log.errors.length, h.log.errors);
   } finally { await h.close(); }
 };

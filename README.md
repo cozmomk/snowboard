@@ -159,7 +159,7 @@ Say what happened to each story:
 
 ### Do one story
 
-Click **⇥** on its card. The same window opens at that story, with the rest of the list beside it. It works on anyone's story, as long as it's in a sprint.
+Click **⇥** on its card, or on its row on the Sprint Planning page. The same window opens at that story, with the rest of the list beside it. It works on anyone's story, as long as it's in a sprint.
 
 Clicked ⇥ by mistake? Press **Esc**. Nothing has been saved.
 

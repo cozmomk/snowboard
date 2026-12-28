@@ -32,7 +32,7 @@ module.exports = async (check) => {
     await open(h, "STRY0000013", "Ann's");
     check("someone else's story opens too, before mine", (await cards(b)) === "Ann's|First|Third", await cards(b));
     const bar = await b.evaluate(() => document.querySelector(".spm-pl-track").getAttribute("aria-valuetext"));
-    check("its points aren't counted as mine", bar === "0 pts completed, 16 pts committed", bar);
+    check("its points aren't counted as mine", bar === "16 pts left, 16 committed", bar);
     check("and nothing warns about its assignee", !/assigned to/.test(await planText(b, ".spm-pl-msg")), await planText(b, ".spm-pl-msg"));
     await b.evaluate(() => document.querySelector("[name='spm-plan-mode'][value='split']").click());
     await b.fill("[aria-label='Points, work completed']", "5");

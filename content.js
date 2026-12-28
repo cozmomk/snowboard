@@ -14,7 +14,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.110.0";
+  const VERSION = "3.111.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   // Two different versions would draw over each other without end, so only one runs in a frame. From v3.109 the newest
@@ -6401,7 +6401,7 @@
   // Complete, the story itself is changed, and the next one loads.
   // In the code, "copy" is the completed copy and "orig" the story itself.
   const PLAN_KINDS = { state: "choice", story_points: "number", sprint: "sprint", description: "text", acceptance_criteria: "html" };   // the rest: ref
-  const plan = { open: false, at: 0, queue: [], drafts: {}, recs: {}, results: {}, touched: new Set(), info: {}, stories: [], sprints: [], next: {}, nextBad: {}, run: null, sprint: "", busy: false, msg: "", sig: "" };
+  const plan = { open: false, at: 0, queue: [], drafts: {}, recs: {}, results: {}, touched: new Set(), info: {}, stories: [], sprints: [], next: {}, nextBad: {}, full: {}, ahead: {}, run: null, sprint: "", busy: false, msg: "", sig: "" };
   const planRoot = () => document.getElementById("sn-spm-plan");
   const px = (tag, cls, text) => { const n = mk(document, tag, text); if (cls) n.className = cls; return n; };
   const planFieldOn = (f) => !!settings()[`plan_${f}`];
@@ -6421,10 +6421,15 @@
       #sn-spm-plan :is(button,select,a,input):focus-visible{outline:2px solid #278efc;outline-offset:1px}
       .spm-pl-head{display:flex;align-items:center;gap:8px;padding:8px 12px 8px 16px;font-size:13px;border-bottom:1px solid ${C.line}}
       .spm-pl-head select{width:auto;max-width:260px;padding:3px 8px}
-      .spm-pl-bar{flex:1;min-width:0;display:flex;align-items:center;gap:8px;margin:0 8px;color:${C.muted};white-space:nowrap}
-      .spm-pl-track{flex:1;min-width:24px;height:6px;border-radius:3px;background:#cfd8de;overflow:hidden;display:flex}.spm-pl-fill{flex:none;height:100%;background:${C.copy}}.spm-pl-fill.spm-com{background:${C.original}}
-      .spm-pl-pt::before{content:"";display:inline-block;width:8px;height:8px;margin-right:4px;border-radius:2px;background:#cfd8de}.spm-pl-pt.spm-com::before{background:${C.original}}
-      .spm-pl-head > .spm-pl-fieldsbtn{margin-left:auto}
+      /* two batteries, over the two cards below: this sprint's points drain, the next sprint's fill up */
+      .spm-pl-bars{display:flex;align-items:flex-start;gap:8px;padding:8px 16px;font-size:13px;border-bottom:1px solid ${C.line}}.spm-pl-bars > .spm-pl-to{align-self:flex-start;margin-top:21px}
+      .spm-pl-bar{flex:1 1 0;min-width:0}.spm-pl-bar > div{display:flex;flex-wrap:wrap;gap:0 12px}.spm-pl-bar b{font-weight:600}.spm-pl-left{margin-left:auto}.spm-pl-left.spm-over{color:${C.red};font-weight:600}
+      .spm-pl-bar > .spm-pl-cell{position:relative;flex-wrap:nowrap;box-sizing:border-box;height:18px;margin:4px 5px 4px 0;padding:2px;border:1px solid #8496a3;border-radius:4px}
+      .spm-pl-cell::after{content:"";position:absolute;right:-5px;top:4px;bottom:4px;width:4px;border-radius:0 2px 2px 0;background:#8496a3}
+      .spm-pl-track{flex:1;min-width:0;position:relative;border-radius:2px;background:#eef2f4;overflow:hidden;display:flex}.spm-pl-fill{flex:none;height:100%;background:${C.original}}.spm-pl-fill.spm-dra{background:#a9b7c1}
+      .spm-pl-cap{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:${C.red}}
+      .spm-pl-key{min-height:17px;font-size:11px;color:${C.muted}}.spm-pl-pt::before{content:"";display:inline-block;width:8px;height:8px;margin-right:4px;border-radius:2px;background:#a9b7c1}.spm-pl-pt.spm-com::before{background:${C.original}}.spm-pl-pt.spm-don::before{background:${C.copy}}
+      #sn-spm-plan .spm-pl-head > .spm-pl-fieldsbtn{margin-left:auto}
       .spm-pl-body{padding:12px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
       .spm-pl-body > *{flex:0 0 auto}
       .spm-pl-meta{display:flex;gap:12px;font-size:13px;color:${C.muted};white-space:nowrap}.spm-pl-meta a{color:${C.original}}.spm-pl-meta span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -6878,7 +6883,8 @@
         return;
       }
       if (split && "sprint" in changes) await planMolt("moved", d);
-      plan.results[num] = { done: true, finished: split || d.mode === "done", points: split ? d.copy.story_points : d.mode === "done" ? d.orig.story_points : "", here: d.mode !== "done" && d.mode !== "cancel" && d.orig.sprint === plan.sprint ? d.orig.story_points : "", copy: d.made || null, also: Object.values(d.posted), open: !!d.made && d.made.state !== undefined && String(d.made.state) !== d.copy.state, to: planSprintName(d.orig.sprint), moved: "sprint" in changes, state: "state" in changes ? planStateName(d.orig.state) : "" };
+      plan.results[num] = { done: true, finished: split || d.mode === "done", points: split ? d.copy.story_points : d.mode === "done" ? d.orig.story_points : "", here: d.mode !== "done" && d.mode !== "cancel" && d.orig.sprint === plan.sprint ? d.orig.story_points : "", copy: d.made || null, also: Object.values(d.posted), open: !!d.made && d.made.state !== undefined && String(d.made.state) !== d.copy.state, to: planSprintName(d.orig.sprint), moved: "sprint" in changes, state: "state" in changes ? planStateName(d.orig.state) : "",
+        sprint: d.orig.sprint, left: d.orig.story_points, who: d.orig.assigned_to, closed: d.mode === "cancel", stateNow: planStateName(d.orig.state) || uvDisp(rec.state) };
       logEvent(`${num} ${planWhat(plan.results[num]).replace("→", "moved to")} (planning queue)`);
       cardFetchAt = 0;
       delete plan.drafts[num];   // saved: planning this story again starts clean, so its update isn't posted twice
@@ -7034,6 +7040,7 @@
     plan.loading = true; planDraw();
     await planReadNext(id);
     if (plan.run !== run || plan.sprint !== id) return;
+    planReadAhead(id);
     plan.loading = false;
     planDraw(true);
   };
@@ -7044,6 +7051,7 @@
     const run = plan.run;
     await planReadNext(id);
     if (plan.sprint !== id || plan.run !== run) return;
+    planReadAhead(id);   // not waited for: only its battery needs it
     plan.loading = false;
     plan.at = plan.queue.indexOf(first);
     if (plan.at < 0) planGo(); else planLoadStep();
@@ -7071,7 +7079,7 @@
     const run = plan.run = {}, left = () => !plan.open || plan.run !== run;   // closed meanwhile, or closed and opened again
     settingsCache = null;   // ⚙ is in the page's top frame: a switch flipped just now counts
     ensureStyles(); ensurePlanStyles();
-    Object.assign(plan, { open: true, asked, fields: false, loading: true, busy: false, msg: "", bad: false, queue: [], at: 0, results: {}, touched: new Set(), recs: {}, skipped: {}, again: false, titles: {}, find: "", tab: "all", rail: null, railKeys: false, shown: null, sprints: [], stories: [], sprint: "", last: null, back: document.activeElement });
+    Object.assign(plan, { open: true, asked, fields: false, loading: true, busy: false, msg: "", bad: false, queue: [], at: 0, results: {}, touched: new Set(), recs: {}, skipped: {}, again: false, titles: {}, find: "", tab: "all", rail: null, railKeys: false, shown: null, sprints: [], stories: [], sprint: "", full: {}, ahead: {}, last: null, back: document.activeElement });
     // the stories are read again each time, so drafts are kept only for what was typed
     for (const n of Object.keys(plan.drafts)) if (!plan.drafts[n].dirty) delete plan.drafts[n];   // (a half-finished save stays, to go on from there)
     const root = px("div", "spm-ui"); root.id = "sn-spm-plan";
@@ -7500,21 +7508,76 @@
     }
     return { active: +active.toFixed(2), draft: +draft.toFixed(2), committed: +(active - draft).toFixed(2), done: +Object.values(done).reduce((a, b) => a + b, 0).toFixed(2) };
   };
-  const planBar = () => {
-    const { active, draft, committed, done } = planTally(), all = active + done;
-    const labels = [...(committed ? [["spm-com", `${committed} pts committed`]] : []), ...(draft ? [["spm-dra", `${draft} pts in draft`]] : [])], points = labels.map(([, t]) => t).join(", ") || "none left active";
-    if (!all) return null;
-    const row = px("div", "spm-pl-bar"), track = px("div", "spm-pl-track"), fill = px("div", "spm-pl-fill"), rest = px("div", "spm-pl-fill spm-com");
-    track.setAttribute("role", "progressbar"); track.setAttribute("aria-label", "Sprint progress"); track.setAttribute("aria-valuenow", String(Math.round(done / all * 100)));
-    track.setAttribute("aria-valuemin", "0"); track.setAttribute("aria-valuemax", "100"); track.setAttribute("aria-valuetext", `${done} pts completed, ${points}`);
-    fill.style.width = `${done / all * 100}%`;
-    rest.style.width = `${committed / all * 100}%`;   // what's left of the track is draft
-    track.append(fill, rest);
-    row.append(track, ...(active ? labels.map(([cls, text]) => px("span", `spm-pl-pt ${cls}`, text)) : [px("span", "", "✓ No points left active")]));
-    const copies = (plan.copies || []).filter((i) => i.sprint === plan.sprint), more = +copies.reduce((sum, i) => sum + (Number(i.points) || 0), 0).toFixed(2);
-    const off = (plan.off || []).filter((n) => plan.queue.includes(n)).length;
-    row.title = `${planSprintName(plan.sprint)}${plan.me ? ", your stories" : planningRoot() ? "" : ", stories shown on this board"}: ${done} points completed (green), ${committed} committed (blue: in Ready, Work in progress or any other state past Draft) and ${draft} still in Draft (grey). The bar is all green when every active point is completed or moved on.${off ? ` ${off} of the ${plan.queue.length} stories in the queue ${off === 1 ? "isn't" : "aren't"} among the cards this board shows.` : ""}${copies.length ? ` Not in the queue or the bar: ${copies.length} unfinished "Copy of" ${copies.length === 1 ? "story" : "stories"} (${more} points).` : ""}`;
+  // The next sprint: the points it holds already, then the stories sent there from here
+  const planNextOf = (id) => (plan.next[id] || []).find((x) => !x.other && !x.found);
+  const planReadAhead = async (id) => {
+    const next = planNextOf(id), run = plan.run;
+    if (!next) return;
+    const got = await planRead([next.id], plan.me).then((rows) => ({ rows: rows.filter((x) => !x.copy && !CFG.skipStates.test(x.info.stateLabel || "")) }), (err) => ({ bad: err.message }));
+    if (plan.run !== run) return;
+    plan.ahead[next.id] = got;
+    planBarsRefresh();
+  };
+  const planAhead = (next) => {
+    const by = Object.fromEntries(((plan.ahead[next.id] || {}).rows || []).map((x) => [x.num, { points: x.info.points, state: x.info.stateLabel, who: x.info.assignee }]));
+    for (const [n, r] of Object.entries(plan.results)) {   // saved here: where it is now counts, whenever the sprint was read
+      delete by[n];
+      if (r.sprint === next.id && !r.closed && (!plan.me || r.who === plan.me)) by[n] = { points: r.left, state: r.stateNow, who: r.who };
+    }
+    const all = Object.values(by), sum = (l) => +l.reduce((t, x) => t + (Number(x.points) || 0), 0).toFixed(2);
+    const total = sum(all), draft = sum(all.filter((x) => CFG.draftStates.test(x.state || "")));
+    const people = plan.me ? 1 : Math.max(1, new Set([...all.map((x) => x.who), ...plan.stories.map((n) => plan.info[n]).filter((i) => i.sprint === plan.sprint).map((i) => i.assignee)].filter(Boolean)).size);
+    return { total, draft, committed: +(total - draft).toFixed(2), people, cap: capacity() * people };
+  };
+  const planPts = (n) => `${n} ${n === 1 ? "pt" : "pts"}`;
+  // One battery: its name and what it says, the fills (committed, then draft) on a scale of `full` points, and what the colours mean
+  const planBattery = (key, name, says, { committed = 0, draft = 0, full = 0, cap = 0, done = 0 }, label, tip) => {
+    const part = (v) => `${full ? Math.min(100, v / full * 100) : 0}%`, bar = px("div", `spm-pl-bar spm-${key}`), top = px("div"), cell = px("div", "spm-pl-cell"), track = px("div", "spm-pl-track"), legend = px("div", "spm-pl-key");
+    top.append(px("b", "", name), px("span", "spm-pl-left" + (cap && full > cap ? " spm-over" : ""), says));
+    for (const [cls, v] of [["spm-com", committed], ["spm-dra", draft]]) { const f = px("div", `spm-pl-fill ${cls}`); f.style.width = part(v); track.append(f); }
+    if (cap && full > cap) { const line = px("div", "spm-pl-cap"); line.style.left = part(cap); track.append(line); }
+    track.setAttribute("role", "meter"); track.setAttribute("aria-label", label); track.setAttribute("aria-valuemin", "0"); track.setAttribute("aria-valuemax", String(full)); track.setAttribute("aria-valuenow", String(+(committed + draft).toFixed(2)));
+    const keys = [["spm-com", committed, "committed"], ["spm-dra", draft, "in draft"], ["spm-don", done, "completed"]].filter(([, v]) => v).map(([cls, v, what]) => [cls, `${v} ${what}`]);
+    track.setAttribute("aria-valuetext", [says, ...keys.map(([, t]) => t)].join(", "));
+    legend.append(...keys.map(([cls, t]) => px("span", `spm-pl-pt ${cls}`, t)));
+    cell.append(track); bar.append(top, cell, legend); bar.title = tip;
+    return bar;
+  };
+  const planBars = () => {
+    const { active, draft, committed, done } = planTally(), id = plan.sprint, name = planSprintName(id), next = planNextOf(id), row = px("div", "spm-pl-bars");
+    const full = plan.full[id] = Math.max(plan.full[id] || active + done, active);   // what it held when it was first shown
+    const copies = (plan.copies || []).filter((i) => i.sprint === id), more = +copies.reduce((sum, i) => sum + (Number(i.points) || 0), 0).toFixed(2);
+    const off = (plan.off || []).filter((n) => plan.queue.includes(n)).length, whose = plan.me ? ", your stories" : planningRoot() ? "" : ", stories shown on this board";
+    row.append(planBattery("now", name, active ? `${planPts(active)} left` : "✓ No points left active", { committed, draft, full, done }, `Points left in ${name}`,
+      `${name}${whose}: ${committed} points committed (blue: in Ready, Work in progress or any other state past Draft) and ${draft} still in Draft (grey) are left. ${done} completed. It drains as stories are finished, moved on or cancelled, and is empty when no active points are left.${off ? ` ${off} of the ${plan.queue.length} stories in the queue ${off === 1 ? "isn't" : "aren't"} among the cards this board shows.` : ""}${copies.length ? ` Not in the queue or the bar: ${copies.length} unfinished "Copy of" ${copies.length === 1 ? "story" : "stories"} (${more} points).` : ""}`));
+    if (!next) return row;
+    const got = plan.ahead[next.id], arrow = px("span", "spm-pl-to", "→"), label = `Points in ${next.name}`; arrow.setAttribute("aria-hidden", "true");
+    if (!got || got.bad) row.append(arrow, planBattery("next", next.name, got ? "Points couldn't be read" : "Reading…", {}, label, got ? `The stories in ${next.name} couldn't be read (${got.bad}). Planning still works.` : ""));
+    else {
+      const a = planAhead(next);
+      row.append(arrow, planBattery("next", next.name, `${a.total} of ${planPts(a.cap)}`, { ...a, full: Math.max(a.cap, a.total) }, label,
+        `${next.name}${plan.me ? ", your stories" : ", everyone's stories"}: ${a.committed} points committed (blue) and ${a.draft} in Draft (grey), of a capacity of ${a.cap}${a.people > 1 ? ` (${a.people} people × ${capacity()})` : ""}${a.total > a.cap ? `. That's ${+(a.total - a.cap).toFixed(2)} over: the red line is the capacity` : ""}. It fills as you send stories there. Change the capacity per person in ⚙ > Totals.`));
+    }
     return row;
+  };
+  // Each draw makes new bars: their fills move on from where the last ones stood
+  const planFills = () => Object.fromEntries([...planRoot().querySelectorAll(".spm-pl-fill")].map((f) => [f.closest(".spm-pl-bar").className + f.className, f]));
+  const planFillsFrom = () => {
+    const was = Object.fromEntries(Object.entries(planFills()).map(([k, f]) => [k, f.getBoundingClientRect().width]));
+    return () => {
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      for (const [k, f] of Object.entries(planFills())) {
+        const now = f.getBoundingClientRect().width;
+        if (k in was && Math.abs(now - was[k]) > 0.5) animate(f, [{ width: `${was[k]}px` }, { width: `${now}px` }], { duration: 500, easing: "ease-out" });
+      }
+    };
+  };
+  const planBarsRefresh = () => {   // the bars alone, so nothing being typed is disturbed
+    const old = planRoot()?.querySelector(".spm-pl-bars");
+    if (!old || plan.loading) return;
+    const move = planFillsFrom();
+    old.replaceWith(planBars());
+    move();
   };
   // ---- The rail beside the window: every story in the queue, to look through, jump to and come back to.
   // Its parts stay in the page and are updated in place, so its scrolling, search and focus outlast each draw of the window.
@@ -7658,8 +7721,6 @@
       pick.disabled = plan.busy;
       head.append(pick);
     }
-    const bar = plan.queue.length && !plan.loading ? planBar() : null;
-    if (bar) head.append(bar);
     const fields = smallButton("Fields", () => { plan.fields = !plan.fields; planDraw(); planRoot().querySelector(".spm-pl-fieldsbtn")?.focus(); });
     fields.classList.add("spm-pl-fieldsbtn"); fields.setAttribute("aria-expanded", String(!!plan.fields));
     fields.title = "Choose which fields to show (also in ⚙ > Plan)";
@@ -7700,11 +7761,11 @@
       if (plan.queue.some((n) => !(plan.results[n] || {}).done)) foot.append(smallButton("Go through the skipped ones", () => { plan.at = -1; plan.again = true; planGo(); }));
       const end = smallButton("Done", planClose); end.classList.add("spm-pl-go"); foot.append(end);
     }
-    box.append(head, ...(plan.fields ? [planFieldSwitches()] : []), body, foot);
+    box.append(head, ...(plan.queue.length && !plan.loading ? [planBars()] : []), ...(plan.fields ? [planFieldSwitches()] : []), body, foot);
     if (plan.busy) body.querySelectorAll("input,select,textarea,.spm-pl-undo").forEach((n) => { n.disabled = true; });
     const act = document.activeElement, had = root.contains(act);
     const label = had && !plan.rail.root.contains(act) && act.getAttribute("aria-label"), key = had && act.closest("[data-key]") && act.closest("[data-key]").dataset.key;
-    const width = () => (root.querySelector(".spm-pl-fill") || { getBoundingClientRect: () => ({ width: 0 }) }).getBoundingClientRect().width, before = width();
+    const move = planFillsFrom();
     mid.replaceChildren(box);
     const moved = plan.shown !== num, was = plan.queue.indexOf(plan.shown);
     planRail(moved);
@@ -7712,10 +7773,7 @@
       animate(body, [{ opacity: 0, transform: `translateY(${plan.at > was ? 14 : -14}px)` }, { opacity: 1, transform: "none" }], { duration: 180, easing: "ease-out" });
     }
     plan.shown = num;
-    const now = width();   // each draw makes a new bar: it grows from where the last one stood
-    if (before && now && Math.abs(now - before) > 0.5 && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      animate(root.querySelector(".spm-pl-fill"), [{ width: `${before}px` }, { width: `${now}px` }], { duration: 500, easing: "ease-out" });
-    }
+    move();
     body.scrollTop = focus ? 0 : scroll;
     if (plan.railKeys && plan.rail.list.contains(document.activeElement)) return;   // the arrow keys go on in the rail
     if (focus || (had && !root.contains(document.activeElement))) {

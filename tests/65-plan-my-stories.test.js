@@ -16,7 +16,7 @@ module.exports = async (check) => {
   try {
     const b = await openPlan(h), writes = () => h.log.patches.length + (h.log.creates || []).length;
     check("only my own stories are queued", (await cards(b)) === "Mine|Mine too", await cards(b));
-    check("the points bar counts only mine", (await active(b)) === "0 pts completed, 16 pts committed", await active(b));
+    check("the points bar counts only mine", (await active(b)) === "16 pts left, 16 committed", await active(b));
     check("the window says so", /^Planning my stories/.test(await planText(b)), (await planText(b)).slice(0, 40));
 
     // given to someone else while the window is open
@@ -35,7 +35,7 @@ module.exports = async (check) => {
   h = await start({ seed: seed(), settings: { cardStyle: "metric", planMine: false } });
   try {
     const b = await openPlan(h);
-    check("switched off: everyone's", (await cards(b)) === "Mine|Ann's|Mine too" && (await active(b)) === "8 pts completed, 24 pts committed", [await cards(b), await active(b)]);
+    check("switched off: everyone's", (await cards(b)) === "Mine|Ann's|Mine too" && (await active(b)) === "24 pts left, 24 committed, 8 completed", [await cards(b), await active(b)]);
   } finally { await h.close(); }
 
   // the page doesn't name the user: ServiceNow is asked, and without an answer nobody's stories are offered

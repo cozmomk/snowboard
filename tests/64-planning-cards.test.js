@@ -162,7 +162,7 @@ async function planning(check) {
     await p.waitForSelector(".spm-pl-title");
     const plan = () => p.evaluate(() => document.querySelector("#sn-spm-plan").innerText);
     check("▶ Plan the sprint, from the list too: the current sprint's unfinished stories", (await p.inputValue(".spm-pl-title")) === "First story" && /0 of 2 done/.test(await plan()), await plan());
-    check("the bar has the sprint's finished points", (await p.getAttribute(".spm-pl-track", "aria-valuetext")) === "5 pts completed, 58 pts committed", await p.getAttribute(".spm-pl-track", "aria-valuetext"));
+    check("the bar has the sprint's finished points", (await p.getAttribute(".spm-pl-track", "aria-valuetext")) === "58 pts left, 58 committed, 5 completed", await p.getAttribute(".spm-pl-track", "aria-valuetext"));
     await p.click("#sn-spm-plan >> text=No progress (move)");
     await p.click(".spm-pl-go");
     await h.until(async () => (await p.inputValue(".spm-pl-title")) === "Story 11", 6000, "the next story");

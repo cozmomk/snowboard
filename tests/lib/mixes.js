@@ -79,6 +79,11 @@ const inPage = ({ mixes, width }) => {
       if (low.length && !(tooWide && low.every(({ e, r }) => !e.matches(".avatar") && r.top > first + 8 && Math.abs(mid(r) - mid(low[0].r)) <= 2))) say(card, `footer text not level: ${foot.map(({ e, r }) => `${name(e)} ${Math.round(mid(r) - c.top)}`)}`);
       const circles = seen.filter(({ e }) => e.matches(".spm-cx:not(.spm-rc)"));
       if (circles.length && Math.abs(Math.max(...circles.map(({ r }) => r.right)) - card.querySelector(".vtb-card-component-meta-wrapper").getBoundingClientRect().right) > 1.5) say(card, "circles not at the right edge");
+      // no line of their own for circles that fit beside the text (space held for the add-checklist icon counts as text)
+      const text = [...card.querySelectorAll(FOOT)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0), all = card.querySelector(".vtb-card-component-meta-wrapper").getBoundingClientRect();
+      const wide = circles.reduce((w, { r }) => w + r.width + 6, 0);
+      if (circles.length && !card.matches(".spm-facts-wrap") && Math.min(...circles.map(({ r }) => r.top)) > Math.max(...text.map((r) => r.bottom)) - 2 &&
+        text.reduce((w, r) => w + r.width + 9, 0) + wide + 2 < all.width) say(card, "circles on a line of their own with room beside the text");
       const title = card.querySelector(".sn-card-component_headline").getBoundingClientRect().left;
       for (const { e, r } of seen) if (e.matches(".spm-card-sub, .spm-sk-num") && Math.abs(r.left - title) > 1) say(card, `${name(e)} doesn't start under the title`);
       if (rail) {

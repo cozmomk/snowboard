@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.94.1";
+  const VERSION = "3.94.2";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -515,11 +515,12 @@
       li.vtb-card.spm-own-check :is(.vtb-checklist-compact,.sn-card-component_checklist){display:none !important}
       li.vtb-card.spm-orig .spm-card-tools{flex:0 1 auto;min-width:0;flex-wrap:wrap;gap:4px 8px;font-size:13px;line-height:19px}
       /* more text than one line holds: it goes on beside the avatar, which stays level with the first line */
-      li.vtb-card.spm-num-below .spm-card-tools{flex:1 1 0}
+      li.vtb-card.spm-facts-wrap .spm-card-tools{flex:1 1 0}li.vtb-card.spm-num-below:not(.spm-facts-wrap) .spm-card-tools{max-width:calc(100% - 40px)}
       li.vtb-card.spm-orig.spm-facts-wrap .vtb-card-component-meta-wrapper{align-items:flex-start !important}li.vtb-card.spm-facts-wrap .spm-card-tools{padding-top:2px}
       .spm-ck-text{display:inline-flex;align-items:center;gap:4px;font-weight:600;white-space:nowrap;cursor:pointer;border-radius:3px;outline:none}.spm-ck-text:empty{display:none}
       .spm-ck-text:hover{text-decoration:underline}.spm-ck-text:focus-visible{outline:2px solid #278efc;outline-offset:1px}
-      li.vtb-card.spm-cx-below .vtb-card-component-meta-wrapper{flex-wrap:wrap !important}
+      /* the circles share the text's line, and wrap to one of their own only on a card where they don't fit */
+      li.vtb-card.spm-cx-on .vtb-card-component-meta-wrapper{flex-wrap:wrap !important}
       li.vtb-card.spm-cx-below .spm-cx-row:not([hidden]){flex:1 0 100%}
       li.vtb-card.spm-cx-on .spm-sk-foot > .spm-sk-addck{order:1}
       li.vtb-card.spm-cx-on .spm-sk-foot > :is(.spm-sk-misstext,.spm-sk-projicon){margin-left:0 !important}
@@ -2964,13 +2965,13 @@
   //   above the title   #number, time in step and labels as text (Quiet and Metric rail)
   //   under the title   the lines: blocked, description, enhancement, project, labels (Original); then the comment
   //   footer            the avatar, then short text: points, checklist, time in step (Original), project icon, missing fields
-  //   footer, right     the circles, on a line of their own when they don't fit beside the text
+  //   footer, right     the circles, beside the text; on a line of their own only on a card where they don't fit
   //   last line         the board's own number and time (Original), beside the text while both fit
   //   right column      the rail, on every card as soon as one thing is set to it
-  // Worked out once for all cards, from the choices and not from what one story has, so a circle or a
-  // number is in the same place on each card
+  // Worked out once for all cards, from the choices and not from what one story has, so a number is in the
+  // same place on each card. Only the circles' line is up to the card: an empty line looks like a mistake
   const FACT_WIDTH = { points: 56, check: 72, step: 54, alert: 48, project: 24 };   // px, with the gap after it
-  const RAIL_WIDTH = 52, CIRCLE_WIDTH = 40;
+  const RAIL_WIDTH = 52;
   let cardPlan = { circles: [], rail: [], facts: [], plain: true };
   // Whether a card has anything for the rail: with nothing in it on the whole board there's no empty column
   const railHas = ({ card, num }) => {
@@ -2983,12 +2984,12 @@
     const own = !settings().sketchCards, are = (how) => CX_ORDER.filter((k) => shown(k) === how);
     const circles = are("circle"), rail = cards.some(railHas) ? are("rail") : [];
     const facts = [...["points", "check", "step", "alert"].filter((k) => shown(k) === "text" && (own || k !== "step")), ...(shown("project") === "icon" ? ["project"] : [])];
-    const room = width - 24 - 32 - (rail.length ? RAIL_WIDTH : 0), text = facts.reduce((w, k) => w + FACT_WIDTH[k], 0), rings = circles.length * CIRCLE_WIDTH;
+    const room = width - 24 - 32 - (rail.length ? RAIL_WIDTH : 0), text = facts.reduce((w, k) => w + FACT_WIDTH[k], 0);
     // Original's checklist as text is the board's own count, left where it is while nothing else is in the footer
     const alone = own && facts.join() === "check" && !circles.length && !rail.length;
     return { circles, rail, facts: alone ? [] : facts,
       ownCheck: own && !alone,   // the board's count goes: it's drawn in its place here, or not wanted
-      below: circles.length > 0 && (facts.length > 0 || !own) && text + rings > room,
+      below: own && circles.length > 0 && text > room,   // the text alone takes two lines
       wraps: own && text > room,
       numberBelow: own && !alone && (circles.length > 0 || text + 84 > room),
       plain: own && alone && ["note", "labels"].every((k) => shown(k) === "off") };

@@ -22,7 +22,7 @@ ${[[A, "EX 1"], [B, "EX 2"], [E, "EX 3"]].map(([id, name]) => `<div class="panel
 <div class="panel"><div class="panel-heading">Backlog</div><div class="panel-collapse in"><div class="sn-ag-table">Backlog list</div></div></div></div></body>`;
 
 module.exports = async (check) => {
-  const h = await start();
+  const h = await start({ settings: { spStory: false } });
   try {
     const p = h.page, stories = seed(), reads = [];
     let deny = false;

@@ -180,6 +180,7 @@ Clicked ⇥ by mistake? Click **Delete** on the copy. The original keeps its old
 | See who has too much on | Look at the rings around people at the top of the board; hover for the numbers |
 | See each person's stories and points in a planned sprint | On the Agile board, open **Sprint Planning**, choose **By person** at the top and open a sprint. Drag a story to another person or sprint to move it, or up and down to reorder. The gear picks the columns |
 | Use your card style or Plan the sprint on the Sprint Planning page | On the Agile board, open **Sprint Planning**. Choose **As cards** at the top and open a sprint, or click **▶ Plan the sprint** at the bottom right |
+| Open a story in the story view on the Sprint Planning page | Click it, in any view. **Story form** at the top opens ServiceNow's own form |
 | Change the sprint, assignee or another field | Click the card's number, then the value |
 | Add an enhancement that doesn't exist yet | Search for it in the story's Enhancement field, then choose **+ New enhancement…** |
 | Set how many points a person can take | ⚙ > **Totals** > **Per person** (80 to start with) |

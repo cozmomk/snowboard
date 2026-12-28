@@ -1,5 +1,4 @@
-// ⚙ settings panel (v3.28.0 redesign): three tabs by where things show up (Cards, Totals,
-// Rollover), one line per option with a switch, explanations in ⓘ tooltips, the capacity on the
+// ⚙ settings panel (v3.28.0 redesign): tabs by where things show up, one line per option with a switch, explanations in ⓘ tooltips, the capacity on the
 // Totals tab with the team figure, the last tab remembered, short enough to need no scrolling,
 // and changes still saved.
 const { start } = require("./lib/harness");
@@ -13,11 +12,11 @@ module.exports = async (check) => {
     await h.page.click("#sn-spm-gear");
     await h.until(() => h.page.evaluate(() => !!document.getElementById("sn-spm-settings")), 3000, "panel");
     const tabs = await h.page.evaluate(() => [...document.querySelectorAll("#sn-spm-settings .spm-tab")].map((t) => t.textContent));
-    check("five tabs: Cards, Totals, Card view, Rollover, Plan", tabs.join() === "Cards,Totals,Card view,Rollover,Plan", tabs);
+    check("five tabs: Cards, Totals, Card view, Story form, Plan", tabs.join() === "Cards,Totals,Card view,Story form,Plan", tabs);
     const want = { cards: ["cardStyle", "pick_points", "pick_note", "pick_step", "pick_check", "pick_labels", "pick_project", "pick_enh", "pick_desc", "pick_blocked", "pick_alert", "sizeBar", "rollover", "wrapTitle"],
-      totals: ["totals", "sprintTotal", "capacityRings", "spPeople", "capacity", "teamCapacity"], view: ["cvOn", "cvFacts", "cvDetails", "cvOrder", "cvSplit"], rollover: ["sideBySide", "condensed"] };
+      totals: ["totals", "sprintTotal", "capacityRings", "spPeople", "capacity", "teamCapacity"], view: ["cvOn", "cvFacts", "cvDetails", "cvOrder", "cvSplit"], form: ["condensed"] };
     const got = {};
-    for (const id of ["cards", "totals", "view", "rollover"]) {
+    for (const id of ["cards", "totals", "view", "form"]) {
       await h.page.click(`#sn-spm-settings .spm-tab[data-tab='${id}']`);
       got[id] = await keysOf(h);
     }

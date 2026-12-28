@@ -32,10 +32,8 @@ async function start({ settings, seed, script: withScript = true, patch = (s) =>
   const h = {
     browser, context, page, db, log,
     board: () => page.frames().find((f) => f.url().endsWith("/$vtb.do")),
-    // ServiceNow's popup frame (story form) and our second popup's frame
+    // ServiceNow's popup frame (story form)
     main: () => page.frames().find((f) => f.name() === "classic_iframe"),
-    ref: () => page.frames().find((f) => f.name() === "sn-spm-ref-frame"),
-    solo: () => page.frames().find((f) => f.name() === "sn-spm-solo-frame"),
     wait: (ms) => page.waitForTimeout(ms),
     async until(fn, ms = 8000, label = "condition") {
       const end = Date.now() + ms;
@@ -54,7 +52,7 @@ async function start({ settings, seed, script: withScript = true, patch = (s) =>
         await page.evaluate(() => localStorage.setItem("sn_spm_mode", "true"));
       }
     },
-    async clickRollover(num) {
+    async clickArrow(num) {
       await h.until(() => h.board().evaluate((n) => { const c = document.getElementById(n + "_id"); const b = c && c.querySelector(".spm-roll"); return b && b.offsetParent !== null; }, num), 8000, "⇥ on " + num);
       await h.board().hover(`[id="${num}_id"]`);   // ⇥ appears in the card's corner on hover
       await h.board().click(`[id="${num}_id"] .spm-roll`);

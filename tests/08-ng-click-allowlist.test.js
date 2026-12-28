@@ -1,13 +1,13 @@
-// Infosec: when ⇥ opens a story through the STRY number link's ng-click, the script calls only
+// Infosec: when a click on a card's number opens the form through the STRY number link's ng-click, the script calls only
 // openClassicFormDialog on the link's scope, and never evaluates the attribute. A link whose
 // ng-click says anything else is not run (one console warning instead).
 const { start } = require("./lib/harness");
 
 module.exports = async (check) => {
-  const h = await start();
+  const h = await start({ settings: { cardStyle: "quiet", cvDetails: false } });
   try {
     const b = h.board();
-    await h.until(() => b.evaluate(() => document.querySelectorAll(".spm-card-tools").length >= 2), 8000, "badges");
+    await h.until(() => b.evaluate(() => document.querySelectorAll(".spm-sk-num").length >= 2), 8000, "badges");
     // Take away the jQuery route so the ng-click route is used, and add a minimal Angular whose
     // scope records what is called on it
     await b.evaluate(() => {
@@ -23,16 +23,14 @@ module.exports = async (check) => {
       });
       document.querySelector("[id='STRY0000002_id'] a.open-record-button").setAttribute("ng-click", "evil()");
     });
-    await h.turnOn();
     await h.wait(800);
-
-    await h.clickRollover("STRY0000001");
+    await b.click("[id='STRY0000001_id'] .spm-sk-num");
     await h.wait(400);
     const ok = await b.evaluate(() => ({ calls: window.ngCalls.slice(), evals: window.evals }));
     check("expected ng-click: openClassicFormDialog called on the link's scope", ok.calls.join() === "STRY0000001", ok);
     check("the ng-click attribute is never evaluated", ok.evals === 0, ok);
 
-    await h.clickRollover("STRY0000002");
+    await b.click("[id='STRY0000002_id'] .spm-sk-num");
     await h.wait(400);
     const bad = await b.evaluate(() => ({ calls: window.ngCalls.slice(), evals: window.evals }));
     check("any other ng-click is not run", !bad.calls.includes("evil") && bad.calls.length === 1 && bad.evals === 0, bad);

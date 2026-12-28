@@ -20,7 +20,7 @@ The script reads the board's layout and the stories' own data, so it adapts to m
 | --- | --- |
 | Stories and scrum tasks stay in the same tables | Reading and saving story fields should keep working |
 | Sprints move to a new table, without their history | Next sprint, planning queue, sprint total and capacity need changes |
-| Boards are a new page with its own Sprint Planning and Kanban views | Cards, totals, story view and rollover don't show there; they'd have to be rebuilt |
+| Boards are a new page with its own Sprint Planning and Kanban views | Cards, totals, story view and planning don't show there; they'd have to be rebuilt |
 | Theme and Release are hidden by default | Theme may be empty on many stories: it can be switched off in ⚙ > Cards > Flag when empty |
 
 **What the script does when something breaks**

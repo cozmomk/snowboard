@@ -6,7 +6,8 @@ const A = "a".repeat(32), STATES = { 1: "Ready", 2: "Work in progress" };
 const ago = (min) => new Date(Date.now() - min * 60000).toISOString().slice(0, 19).replace("T", " ");
 const HTML = `<!doctype html><meta charset="utf-8"><body style="margin:0;font:14px Lato,Arial"><script>window.opened = [];
   for (const k of ["animate", "scrollTo"]) HTMLElement.prototype[k] = () => { throw new Error("the page's own " + k); };   // as this page has them
-</script><style>.filters-left{display:flex;padding:6px}.panel-heading{padding:8px;background:#e4ecef}.modal{display:none}</style>
+</script><style>.filters-left{display:flex;padding:6px}.panel-heading{padding:8px;background:#e4ecef}.modal{display:none}
+button:not(.btn){min-width:2.25em;min-height:2.25em;border:1px solid red;color:#111;background-color:pink}button:not(.btn):hover{background-color:red}</style>
 <div class="ag_sprint_planning"><div class="filters-left"></div>
 <div class="panel"><div class="panel-heading"><a class="edit-sprint-link" href="/rm_sprint.do?sys_id=${A}">EX 1</a></div><div class="panel-collapse in"><div class="sn-ag-table"><table><tbody id="${A}"></tbody></table></div></div></div>
 <div class="panel"><div class="panel-heading">Backlog</div><div class="panel-collapse in"><div class="sn-ag-table"><table><tbody id="backlog"></tbody></table></div></div></div></div></body>`;
@@ -66,6 +67,10 @@ module.exports = async (check) => {
     check("...with the title, the key facts, the tabs and the fields", /STRY0090010\s*First/.test(await text(".modal-title")) && /READY[\s\S]*5[\s\S]*EX 1/i.test(await text(".spm-cv-facts")) &&
       /Summary[\s\S]*Work notes\s*1[\s\S]*Field changes\s*1/.test(await text(".spm-cv-tabs")) && /Alex Rivera/.test(await text(".spm-uv-side")), [await text(".spm-cv-facts"), await text(".spm-cv-tabs")]);
     check("the description, the criteria and the latest note are on Summary, the note as it was typed", (await text(".sn-focus-textarea-value")) === "About First" && /Done/.test(await text(".spm-uv-crit")) && /Kim Kay\s*1h ago\s*Met with the vendor <today>\nand agreed/.test(await text(".spm-cv-cmt")), await text(".spm-cv-cmt"));
+    const plain = (sel) => win.locator(sel).first().evaluate((n) => { const c = getComputedStyle(n); return [c.borderTopWidth, c.borderTopColor, c.backgroundColor].join(); });
+    await win.locator(".spm-cv-tab").nth(1).hover();
+    const looks = [await plain(".spm-cv-tab >> nth=1"), await plain(".spm-uv-side .spm-uv-val")];
+    check("the page's own look for buttons doesn't get in", looks.every((x) => !/255, 0, 0\)|255, 192, 203/.test(x)), looks);
     check("nothing that only a board has: no labels, no Board card, no links to the board's panel", !/Labels|board's panel/i.test(await text(".spm-uv-panels")) && !(await win.locator("text=Board card").count()), await text(".spm-uv-panels"));
 
     await win.locator(".sn-focus-textarea-value").click();

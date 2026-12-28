@@ -8130,7 +8130,7 @@
     const { modal, back, id } = agStory, row = agRow(id);
     agStory = null;
     hideNoteTip();
-    modal.remove();
+    modal.parentElement?.remove();
     // to the story last looked at, where the page shows it now
     const to = [document.querySelector(`.ag_sprint_planning a[data-by="${id}"]`), row && agRowLink(row), back].find((n) => n && n.getClientRects().length);
     if (to) to.focus({ preventScroll: true });
@@ -8201,13 +8201,23 @@
       said.textContent = `Not posted (${err.message}). Your text is still here; try again.`;
     } finally { post.disabled = ta.readOnly = false; }
   };
+  // This page styles every button itself, more strongly than the script's stylesheet does. So inside the window the
+  // stylesheet applies once more, nested to outweigh that, over buttons put back to plain
+  const agStyles = () => {
+    const own = document.getElementById("sn-spm-style");
+    if (!own || document.getElementById("sn-spm-view-style")) return;
+    const css = mk(document, "style"), box = ".spm-ag-view.spm-ag-view";
+    css.id = "sn-spm-view-style";
+    css.textContent = `${box} button{min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:inherit;font:inherit;text-transform:none}\n${box}{${own.textContent}}`;
+    own.after(css);
+  };
   const agOpen = (id, num, from, near = null) => {
     if (!/^\w+$/.test(id) || !agLeave()) return;
     const back = agStory ? agStory.back : from;
     near = near || agNear(from);
     agClose(true);
     hideNoteTip();
-    ensureStyles();
+    ensureStyles(); agStyles();
     const btn = (text, label, fn) => { const b = mk(document, "button", text); b.type = "button"; b.setAttribute("aria-label", label); b.addEventListener("click", (e) => { e.preventDefault(); fn(); }); return b; };
     const at = near.findIndex((s) => s.id === id), go = (n) => { const s = near[at + n]; if (s) agOpen(s.id, s.num, from, near); };
     const up = btn("▲", "Previous story", () => go(-1)), down = btn("▼", "Next story", () => go(1));
@@ -8242,7 +8252,7 @@
     });
     const story = agStory = { id, num, modal, near, back, key: "", readAt: 0, actAt: 0, stale: false, tried: 0 };
     delete uvData[id]; delete attInfo[id]; fetchChecklists([id]);   // as they are now, not when last opened
-    document.body.append(modal);
+    document.body.append(agEl("div", "spm-ag-view", modal));
     content.focus({ preventScroll: true });
     safely("agStory", agStoryTick); safely("cardView", cardView);
   };

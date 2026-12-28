@@ -112,6 +112,15 @@ async function cards(check) {
     await toast(/STRY0090010 moved to EX 2/);
     check("dragged by a part of ours onto a sprint: it moves there, the person stays", JSON.stringify(saves[2]) === JSON.stringify({ num: "STRY0090010", sprint: B }) && !/10/.test(await nums()), saves[2]);
 
+    await p.click(".toggle-icon >> nth=1");
+    await p.waitForSelector(".panel >> nth=1 >> .spm-ag-card .spm-sk-num");
+    await card(20).dragTo(p.locator(".panel-heading").nth(0));
+    await toast(/STRY0090020 moved to EX 1/);
+    await h.wait(700);   // the mouse stays where it is
+    check("a card that moved has its style at once", await card(20).locator(".spm-sk-num").isVisible());
+    await card(11).hover();
+    check("nothing leads to the board's card view, which isn't on this page", !(await card(11).locator(".spm-sk-addck").isVisible()));
+
     await p.click("[data-mode=person]");
     await p.waitForSelector(".spm-by-who");
     check("By person takes the cards away", !(await p.$(".spm-ag-box")));

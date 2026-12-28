@@ -441,13 +441,13 @@
       :where(.spm-ag-cards) .vtb-card:hover{border-color:${SP.line2}}
       :where(.spm-ag-cards) .sn-card-component_headline{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       :where(.spm-ag-cards) .vtb-card-component-meta-wrapper{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px}
-      :where(.spm-ag-cards) .avatar{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;color:#fff;font-size:11px;font-weight:600;overflow:hidden}
+      :where(.spm-ag-cards) .avatar{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;color:#fff;font-size:14px;font-weight:600;overflow:hidden}
       .spm-ag-cards .avatar-container .avatar .sub-avatar{display:flex;align-items:center;justify-content:center;width:100%;height:100%;background:inherit;font-size:11px;line-height:1}
       .spm-ag-cards .vtb-card .avatar-container{width:24px;height:24px;min-width:0;padding:0;border:0}
       :where(.spm-ag-cards) .vtb-checklist-compact:not([hidden]){display:flex;align-items:center;gap:4px}
       :where(.spm-ag-cards) .vtb-card-component_meta_last{margin-left:auto;text-align:right}
       :where(.spm-ag-cards) .open-record-button{display:block;color:${SP.link}}
-      .spm-ag-card.spm-ag-card.spm-ag-card :is(.spm-sk-addck,.spm-sk-ckfoot){display:none !important}
+      li.vtb-card.spm-ag-card.spm-ag-card :is(.spm-sk-addck[data-on],.spm-sk-addck,.spm-sk-ckfoot){display:none !important}
       .spm-ag-card.spm-by-above{box-shadow:-4px 0 0 ${SP.link}}.spm-ag-card.spm-by-below{box-shadow:4px 0 0 ${SP.link}}
       .panel.spm-by-drop > *{box-shadow:0 0 0 2px ${SP.link}}
       #sn-spm-by-toasts{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:2147483600;display:flex;flex-direction:column;align-items:center;gap:8px;width:max-content;max-width:min(640px,90vw)}
@@ -8854,7 +8854,7 @@
       const letGo = () => { if (boardHeld) { boardHeld = false; boardChanged(); } };
       addEventListener("mousedown", (e) => { if (e.button === 0) boardHeld = true; }, true);
       addEventListener("mouseup", letGo, true); addEventListener("blur", letGo);
-      for (const ev of ["mousemove", "dragend"]) addEventListener(ev, (/** @type {MouseEvent} */ e) => { if (ev === "dragend" || !(e.buttons & 1)) letGo(); }, true);
+      for (const ev of ["mousemove", "dragend", "drop"]) addEventListener(ev, (/** @type {MouseEvent} */ e) => { if (ev !== "mousemove" || !(e.buttons & 1)) letGo(); }, true);
     }
     if (boardHeld) return;
     const sig = [localStorage.getItem(KEY_SETTINGS), localStorage.getItem(KEY_DISMISS), isOn(), innerWidth, innerHeight].join("|");

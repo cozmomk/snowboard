@@ -74,7 +74,7 @@ module.exports = async (check) => {
       const h = await start({ seed: db, settings: { cardStyle: "none" } });
       try {
         const b = await openPlan(h);
-        check("a title that is another story's number doesn't bring that story in", /1 of 1/.test(await planText(b)), await planText(b));
+        check("a title that is another story's number doesn't bring that story in", /0 of 1 done/.test(await planText(b)), await planText(b));
       } finally { await h.close(); }
     })()
   ]);

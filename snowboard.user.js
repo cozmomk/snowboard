@@ -2,7 +2,7 @@
 // @name         ServiceNow Sprint Plan Mode
 // @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.93.2
+// @version      3.94.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -37,7 +37,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.93.2";
+  const VERSION = "3.94.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -7122,7 +7122,8 @@
     const css = mk(document, "style");
     css.id = "sn-spm-plan-style";
     css.textContent = `
-      #sn-spm-plan{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(3,45,66,.45);font-size:14px}
+      #sn-spm-plan{position:fixed;inset:0;z-index:2147483000;display:flex;background:rgba(3,45,66,.45);font-size:14px}
+      .spm-pl-mid{flex:1;min-width:0;box-sizing:border-box;height:100%;display:flex;align-items:center;justify-content:center;padding:16px}
       #sn-spm-plan .spm-pl-box{outline:0;display:flex;flex-direction:column;width:780px;max-width:100%;max-height:100%;position:relative;background:#fff;color:${C.text};border-radius:8px;box-shadow:0 12px 40px rgba(3,45,66,.35);overflow:hidden}
       #sn-spm-plan button,#sn-spm-plan input,#sn-spm-plan select,#sn-spm-plan textarea{font-family:inherit;font-size:14px;margin:0}
       #sn-spm-plan button.spm-btn,#sn-spm-plan .spm-pl-head select{font-size:13px}
@@ -7133,7 +7134,7 @@
       .spm-pl-head select{width:auto;max-width:260px;padding:3px 8px}
       .spm-pl-bar{flex:1;min-width:0;display:flex;align-items:center;gap:8px;margin:0 8px;color:${C.muted};white-space:nowrap}
       .spm-pl-track{flex:1;min-width:24px;height:6px;border-radius:3px;background:#e1e6ea;overflow:hidden}.spm-pl-fill{height:100%;border-radius:3px;background:${C.copy}}
-      .spm-pl-count{margin-left:auto;color:${C.muted};white-space:nowrap}
+      .spm-pl-head > .spm-pl-fieldsbtn{margin-left:auto}
       .spm-pl-body{padding:12px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
       .spm-pl-body > *{flex:0 0 auto}
       .spm-pl-meta{display:flex;gap:12px;font-size:13px;color:${C.muted};white-space:nowrap}.spm-pl-meta a{color:${C.original}}.spm-pl-meta span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -7175,7 +7176,38 @@
       #sn-spm-plan button:disabled{opacity:.55;cursor:default}
       .spm-pl-list{margin:0;padding:0;list-style:none;font-size:13px}.spm-pl-list li{display:flex;gap:8px;padding:6px 0;border-top:1px solid ${C.line}}.spm-pl-list span:nth-child(2){flex:1}
       .spm-pl-fields{position:absolute;top:44px;right:12px;z-index:3;width:440px;max-width:calc(100% - 24px);max-height:calc(100% - 56px);overflow-y:auto;padding:8px 12px;border:1px solid ${C.border};border-radius:4px;background:#fff;box-shadow:0 6px 18px rgba(3,45,66,.2);font-size:13px;display:grid;grid-template-columns:1fr 1fr;gap:0 24px}
-      .spm-pl-fields label{margin:0;font-weight:400}`;
+      .spm-pl-fields label{margin:0;font-weight:400}
+      .spm-pl-saved{padding:12px 16px;border-radius:4px;background:#e8f5e9;color:#1b5e20}.spm-pl-saved a{color:${C.original}}
+      /* the rail: every story in the queue, down the right edge */
+      .spm-rl{position:relative;flex:none;box-sizing:border-box;display:flex;width:340px;height:100%;background:#eef2f4;color:${C.text};box-shadow:-10px 0 32px rgba(3,45,66,.3);transition:width .2s ease;animation:spm-rl-in .3s cubic-bezier(.2,.8,.2,1)}
+      .spm-rl[hidden]{display:none}.spm-rl.spm-shut{width:36px}.spm-shut .spm-rl-panel{visibility:hidden}
+      @keyframes spm-rl-in{from{transform:translateX(100%)}}@keyframes spm-rl-pop{from{transform:scale(.3)}60%{transform:scale(1.25)}}
+      .spm-rl-strip{position:relative;flex:none;box-sizing:border-box;width:36px;display:flex;flex-direction:column;justify-content:center;padding:52px 0 16px;border-right:1px solid #d8e0e5;cursor:pointer;touch-action:none;user-select:none}
+      .spm-rl-mark{flex:0 1 24px;min-height:0;display:flex;align-items:center;justify-content:center}.spm-rl-mark i{width:14px;height:4px;max-height:80%;border-radius:2px;background:#aab6bf;transition:width .12s,height .12s}
+      .spm-rl-mark.spm-draft i{background:${C.original}}.spm-rl-mark.spm-later i{background:#e09a00}.spm-rl-mark.spm-ok i{width:8px;background:${C.copy}}
+      .spm-rl-mark.spm-hot i{width:24px;height:6px}.spm-rl-mark.spm-cur i{width:24px;height:8px;border-radius:4px;background:${C.navy}}
+      .spm-rl-tip{position:absolute;right:42px;z-index:3;transform:translateY(-50%);width:max-content;max-width:260px;padding:8px 12px;border-radius:4px;background:${C.navy};color:#fff;font-size:13px;pointer-events:none;box-shadow:0 6px 18px rgba(3,45,66,.35)}.spm-rl-tip b{display:block}
+      #sn-spm-plan button.spm-rl-fold{position:absolute;z-index:1;top:10px;left:0;width:36px;height:36px;padding:0;border:0;background:none;color:inherit;font-size:20px;line-height:1;cursor:pointer}
+      .spm-rl-panel{position:relative;flex:none;width:304px;min-height:0;display:flex;flex-direction:column}
+      .spm-rl-head{display:flex;flex-direction:column;gap:8px;padding:12px 12px 8px}.spm-rl-count{display:flex;align-items:baseline;gap:8px;font-size:13px;color:#4a5863}.spm-rl-count b{color:${C.text};font-size:14px}.spm-rl-count b:last-child{margin-left:auto;font-size:13px}
+      .spm-rl-bar{display:flex;gap:2px;height:10px;border-radius:5px;background:#cfd8de;overflow:hidden}.spm-rl-bar i{flex:none;background:${C.copy};transition:width .35s ease}.spm-rl-bar i + i{background:#e09a00}
+      .spm-rl-tabs{display:flex;gap:2px}#sn-spm-plan .spm-rl-tabs button{flex:1 1 auto;height:28px;padding:0 4px;border:0;border-radius:14px;background:none;color:#4a5863;font-size:13px;white-space:nowrap;cursor:pointer}#sn-spm-plan .spm-rl-tabs button:hover{background:#dfe6ea}
+      #sn-spm-plan .spm-rl-tabs button[aria-pressed=true]{background:#fff;color:${C.text};font-weight:600;box-shadow:0 1px 3px rgba(3,45,66,.25)}
+      .spm-rl-list{position:relative;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:8px 12px 72px;display:flex;flex-direction:column;gap:6px}
+      #sn-spm-plan button.spm-rl-card{flex:none;box-sizing:border-box;display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:0 10px;align-items:start;width:100%;padding:9px 12px;border:0;border-radius:6px;background:#fff;color:inherit;text-align:left;line-height:1.4;cursor:pointer;box-shadow:0 1px 2px rgba(3,45,66,.18);transition:transform .14s,box-shadow .14s}
+      #sn-spm-plan button.spm-rl-card[hidden]{display:none}#sn-spm-plan button.spm-rl-card:hover{transform:translateX(-3px);box-shadow:0 4px 12px rgba(3,45,66,.22)}.spm-rl-text{min-width:0}
+      .spm-rl-text > *{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}.spm-rl-text b{font-size:14px;font-weight:600}.spm-rl-text > :nth-child(2){color:${C.muted}}.spm-rl-text > :nth-child(3){margin-top:4px;white-space:normal}.spm-rl-text > :empty{display:none}
+      .spm-rl-pts{font-size:20px;font-weight:700;line-height:1.1}
+      .spm-rl-dot{box-sizing:border-box;width:18px;height:18px;margin-top:1px;border:2px solid #aab6bf;border-radius:50%;font-size:11px;font-weight:700;line-height:14px;text-align:center;color:#fff}
+      .spm-draft .spm-rl-dot{border-color:${C.original};background:linear-gradient(90deg,${C.original} 50%,#fff 50%)}.spm-draft .spm-rl-text > :nth-child(3){color:${C.original}}
+      .spm-later .spm-rl-dot{border-color:#e09a00;background:#e09a00;color:${C.text}}.spm-later .spm-rl-text > :nth-child(3){color:#7a5200}
+      #sn-spm-plan button.spm-rl-card.spm-ok{background:#e3e9ec;box-shadow:none}.spm-ok .spm-rl-text b{font-weight:400;color:#44515c}.spm-ok .spm-rl-text > :nth-child(2){color:#1f6a24}.spm-ok .spm-rl-pts{display:none}.spm-ok .spm-rl-dot{border-color:${C.copy};background:${C.copy};animation:spm-rl-pop .28s ease-out}
+      #sn-spm-plan button.spm-rl-card.spm-cur{background:${C.navy};color:#fff;padding:14px 12px;box-shadow:0 8px 22px rgba(3,45,66,.4)}.spm-rl-card.spm-cur .spm-rl-text b{white-space:normal;color:#fff}.spm-rl-card.spm-cur .spm-rl-text > :nth-child(2){color:#c3d3dc}.spm-rl-card.spm-cur .spm-rl-text > :nth-child(3){color:#fff}
+      .spm-rl-none{margin:16px 0;text-align:center;font-size:13px;color:#4a5863}
+      #sn-spm-plan button.spm-rl-back{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);height:36px;padding:0 16px;border:0;border-radius:18px;background:${C.original};color:#fff;font-weight:600;white-space:nowrap;cursor:pointer;box-shadow:0 6px 18px rgba(3,45,66,.4)}
+      @media (max-width:1100px){.spm-rl:not(.spm-shut){width:304px}.spm-rl-panel{width:268px}}
+      @media (max-width:820px){.spm-rl,.spm-rl:not(.spm-shut){width:36px}.spm-rl-panel{visibility:hidden}#sn-spm-plan button.spm-rl-fold{display:none}}
+      @media (prefers-reduced-motion:reduce){.spm-rl,.spm-rl *{animation:none !important;transition:none !important}}`;
     document.head.appendChild(css);
   };
   // Every sprint on the board that still has unfinished stories, in date order, and which one to
@@ -7437,7 +7469,8 @@
       plan.last = num;
       moved = true;
       if (Math.random() < CFG.planFireworks) planCelebrate();
-      planGo(1);
+      plan.railKeys = false;
+      planGo();
     } catch (err) {
       say(d.noted || d.made ? `Couldn't read the story (${err.message}). What was already saved stays: submit again to go on from there.` : `Couldn't check the story before saving (${err.message}), so nothing was saved.`, true);
     } finally { plan.busy = false; planDraw(moved); }
@@ -7500,32 +7533,56 @@
     }
     setTimeout(() => layer.remove(), 950);
   };
-  // The next (or previous) story that isn't submitted yet; past the end: the summary
-  const planGo = (step) => {
-    let k = plan.at + step;
-    while (k >= 0 && k < plan.queue.length && (plan.results[plan.queue[k]] || {}).done) k += step;
-    if (k < 0) return;
-    plan.at = Math.min(k, plan.queue.length);
-    plan.msg = "";
+  // The next story not looked at yet, after this one and then from the top. After those, the skipped
+  // ones once more, in order. Then the end of the queue: the summary
+  const planIsDone = (num) => !!(plan.results[num] || {}).done;
+  const planNextAt = () => {
+    const n = plan.queue.length, rest = plan.queue.map((_, i) => (plan.at + 1 + i) % n).filter((k) => k !== plan.at && !planIsDone(plan.queue[k]));
+    const fresh = rest.find((k) => !plan.skipped[plan.queue[k]]);
+    if (fresh !== undefined) return fresh;
+    const again = plan.again ? rest.find((k) => k > plan.at) : rest.length ? Math.min(...rest) : undefined;
+    return again === undefined ? n : again;
+  };
+  const planGo = () => {
+    const at = planNextAt(), again = !plan.again && at < plan.queue.length && plan.skipped[plan.queue[at]];
+    plan.at = at;
+    plan.msg = ""; plan.bad = false;
+    if (again) {
+      const left = plan.queue.filter((n) => !planIsDone(n)).length;
+      plan.again = true;
+      plan.msg = left === 1 ? "This is the one you skipped. Everything else is done." : `Only the ${left} stories you skipped are left.`;
+    }
     planLoadStep();
+  };
+  const planSkip = () => { plan.skipped[planCurrent()] = true; planGo(); };
+  // Straight to one story. With the arrow keys, a story is only read once they rest on it
+  const planJump = (num, keys) => {
+    const at = plan.queue.indexOf(num);
+    if (at < 0 || plan.busy || plan.loading) return;
+    clearTimeout(plan.timer);
+    plan.railKeys = !!keys;
+    plan.at = at; plan.msg = ""; plan.bad = false;
+    if (!keys || plan.recs[num]) { planLoadStep(); return; }
+    planDraw(true);
+    plan.timer = setTimeout(() => { if (plan.open && planCurrent() === num) planLoadStep(); }, 200);
   };
   const planLoadStep = () => {
     planSayGone(planCurrent());
     planDraw(true);
-    const want = [plan.queue[plan.at], plan.queue[plan.at + 1]].filter((n) => n && !plan.recs[n]);   // and the one after, so Submit moves on at once
+    const want = [plan.queue[plan.at], plan.queue[plan.at < plan.queue.length ? planNextAt() : -1]].filter((n) => n && !plan.recs[n]);   // and the one after, so Submit moves on at once
     for (const num of want) {
       planLoadRec(num, true).then((rec) => { plan.recs[num] = plan.recs[num] || rec; }, (err) => { if (num === planCurrent()) { plan.msg = `Couldn't read ${num} (${err.message}). Skip it, or close and try again.`; plan.bad = true; } })
         .then(() => { if (num === planCurrent()) { planSayGone(num); planDraw(true); } });
     }
   };
   const planSetSprint = async (id) => {
-    plan.sprint = id; plan.at = -1; plan.msg = "";
+    plan.sprint = id; plan.at = -1; plan.msg = ""; plan.again = false;
     plan.queue = plan.stories.filter((n) => plan.info[n].sprint === id);
     plan.loading = true; planDraw();
     try { if (!plan.next[id]) plan.next[id] = await planLoadNext(plan.sprints.find((s) => s.id === id)); } catch (err) { plan.msg = `The later sprints couldn't be read (${err.message}).`; plan.bad = true; }
     if (plan.sprint !== id) return;
     plan.loading = false;
-    planGo(1);
+    planGo();
   };
   // The status box and the buttons in the page's corners would sit on top of the dialog: out of sight while it's open
   const planCover = (on) => {
@@ -7543,10 +7600,13 @@
     if (plan.open) return;
     settingsCache = null;   // ⚙ is in the page's top frame: a switch flipped just now counts
     ensureStyles(); ensurePlanStyles();
-    Object.assign(plan, { open: true, fields: false, loading: true, busy: false, msg: "", bad: false, queue: [], at: 0, results: {}, recs: {}, sprints: [], stories: [], sprint: "", last: null, back: document.activeElement });
+    Object.assign(plan, { open: true, fields: false, loading: true, busy: false, msg: "", bad: false, queue: [], at: 0, results: {}, recs: {}, skipped: {}, again: false, titles: {}, find: "", tab: "all", rail: null, railKeys: false, shown: null, sprints: [], stories: [], sprint: "", last: null, back: document.activeElement });
     // the stories are read again each time, so drafts are kept only for what was typed
     for (const n of Object.keys(plan.drafts)) if (!plan.drafts[n].dirty) delete plan.drafts[n];   // (a half-finished save stays, to go on from there)
     const root = px("div", "spm-ui"); root.id = "sn-spm-plan";
+    root.setAttribute("role", "dialog"); root.setAttribute("aria-modal", "true"); root.setAttribute("aria-label", "Plan the sprint");
+    plan.rail = planRailMake();
+    root.append(px("div", "spm-pl-mid"), plan.rail.root);
     stopCardEvents(root);
     root.addEventListener("keydown", planKeys);
     root.addEventListener("mousedown", (e) => { if (plan.fields && !e.target.closest(".spm-pl-fields,.spm-pl-fieldsbtn")) planHideFields(); });
@@ -7558,6 +7618,7 @@
     try {
       for (let k = 0; k < 40 && ((uvChoices.state || {}).loading || !Object.keys(cardInfo).length || cardFetching); k++) await new Promise((r) => setTimeout(r, 150));
       plan.stories = planStories();
+      plan.titles = Object.fromEntries(findCards().map(({ num, card }) => [num, (card.getAttribute("aria-label") || "").trim() || ownText(cardTitleBlock(card) || document.createElement("i"))]));
       plan.info = Object.fromEntries(plan.stories.map((n) => [n, { ...cardInfo[n] }]));   // the board refreshes its own copy while this is open
       plan.closed = Object.fromEntries(findCards().filter(({ num, card }) => { const s = (cardInfo[num] || {}).stateLabel || ""; return isShown(card) && CFG.noRolloverStates.test(s) && !CFG.skipStates.test(s); })
         .map(({ num }) => [num, { ...cardInfo[num] }]));
@@ -7583,10 +7644,10 @@
   };
   const planKeys = (e) => {
     e.stopPropagation();
-    if (e.key === "Escape") { e.preventDefault(); if (plan.fields) { planHideFields(); planRoot().querySelector(".spm-pl-fieldsbtn")?.focus(); } else planClose(); return; }
+    if (e.key === "Escape") { e.preventDefault(); if (e.target === plan.rail.find && e.target.value) { e.target.value = plan.find = ""; planRail(true); } else if (plan.fields) { planHideFields(); planRoot().querySelector(".spm-pl-fieldsbtn")?.focus(); } else planClose(); return; }
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!e.repeat) planSubmit(); return; }
     if (e.key !== "Tab") return;
-    const all = [...planRoot().querySelectorAll("button,input,select,textarea,a[href]")].filter((n) => !n.disabled && n.offsetParent);   // Tab stays in the dialog
+    const all = [...planRoot().querySelectorAll("button,input,select,textarea,a[href]")].filter((n) => !n.disabled && n.offsetParent && n.tabIndex >= 0 && getComputedStyle(n).visibility !== "hidden");   // Tab stays in the dialog
     const first = all[0], last = all[all.length - 1];
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
@@ -7720,6 +7781,7 @@
   const planSay = (d, rec) => {
     if (d.mode === "split") planRoot()?.querySelector(".spm-pl-card .spm-pl-chip")?.replaceWith(planCardChip(d));
     const say = planRoot() && planRoot().querySelector(".spm-pl-say"); if (say) say.textContent = planOutcome(d, rec);
+    planRail();
   };
   // Whether anything differs from how the story's step opened
   const planEdited = (num) => {
@@ -7736,6 +7798,7 @@
     d.dirty = true;
     const all = planRoot().querySelector(".spm-pl-undoall"); if (all) all.hidden = !planEdited(planCurrent());
     planRoot().querySelectorAll(".spm-pl-undo,.spm-pl-enh").forEach((u) => u.dispatchEvent(new Event("spm-check")));
+    planRail();
   };
   const planControl = (num, d, f, label, who) => {
     const rec = plan.recs[num], into = who === "both" ? d.shared : d[who], kind = PLAN_KINDS[f] || "ref";
@@ -7792,6 +7855,8 @@
   const planSig = () => planKeysList().map((k) => !!settings()[k]).join();
   const planStep = (num, body) => {
     const rec = plan.recs[num], info = plan.info[num];
+    if (planIsDone(num)) { planSaved(num, body); return; }
+    if (!rec && plan.titles[num]) body.append(px("div", "spm-pl-big", plan.titles[num]));
     if (!rec || plan.loading) { if (!plan.msg) body.append(px("div", "spm-pl-k", "Loading the story…")); return; }
     const d = planDraft(num);
     const meta = px("div", "spm-pl-meta");
@@ -7862,6 +7927,14 @@
     body.append(parts);
     if (both.length) { const g = px("div", "spm-pl-shared"); g.append(...both.map(([f, label]) => field(f, label, "both"))); body.append(g); }
   };
+  // A story that was submitted, opened again from the rail: what was saved, nothing to fill in
+  const planSaved = (num, body) => {
+    const r = plan.results[num], info = plan.info[num], meta = px("div", "spm-pl-meta"), box = px("div", "spm-pl-saved");
+    meta.append(planLink(num, info.id), px("span", "", info.assigneeName || "Unassigned"), px("span", "", info.enhancementText || ""));
+    box.append(px("b", "", "Saved. "), planSavedLine(r));
+    if (r.copy) box.append(". Completed copy: ", planLink(r.copy.number, r.copy.sys_id), r.open ? " (check its State)" : "");
+    body.append(px("div", "spm-pl-big", planTitle(num)), meta, box);
+  };
   const planSummary = (body) => {
     const done = plan.queue.filter((n) => (plan.results[n] || {}).done), left = plan.queue.filter((n) => !(plan.results[n] || {}).done);
     if (!plan.queue.length) { if (!plan.msg) body.append(px("div", "", "No unfinished stories to plan on this board. Stories hidden by the board's filter aren't included.")); return; }
@@ -7906,13 +7979,140 @@
     row.title = `${planSprintName(plan.sprint)}, stories shown on this board: ${done} points completed, ${active} still active. The bar is full when every active point is completed or moved on.${copies.length ? ` Not in the queue or the bar: ${copies.length} unfinished "Copy of" ${copies.length === 1 ? "story" : "stories"} (${more} points).` : ""}`;
     return row;
   };
+  // ---- The rail beside the window: every story in the queue, to look through, jump to and come back to.
+  // Its parts stay in the page and are updated in place, so its scrolling, search and focus outlast each draw of the window.
+  const PLAN_TABS = [["all", "All"], ["todo", "To do"], ["later", "Come back"], ["ok", "Done"]];
+  const planTitle = (num) => (plan.drafts[num] && !planIsDone(num) && plan.drafts[num].title.trim()) || (plan.recs[num] ? uvVal(plan.recs[num].short_description) : plan.titles[num]) || num;
+  const planSavedLine = (r) => [r.finished && Number(r.points) ? `${r.points} ${Number(r.points) === 1 ? "point" : "points"} done` : "", planWhat(r)].filter(Boolean).join(", ");
+  // What was filled in on a story but not submitted, or nothing
+  const planUnsent = (num) => {
+    const d = plan.drafts[num];
+    if (!d || planIsDone(num)) return "";
+    if (d.made || d.noted || d.part) return "Not finished: submit it again";
+    if (!d.dirty || (plan.recs[num] && !planEdited(num))) return "";
+    const got = d.copy.story_points;
+    return `Not submitted: ${d.mode === "split" && got && planFieldOn("story_points") ? `${got} done, ${d.orig.story_points || 0} to continue` : PLAN_MODES.find(([id]) => id === d.mode)[1]}`;
+  };
+  const planCardAt = (num) => (plan.rail.cards[num] || {}).el;
+  const planRailMake = () => {
+    const root = px("aside", "spm-rl"), strip = px("div", "spm-rl-strip"), panel = px("div", "spm-rl-panel"), head = px("div", "spm-rl-head"), list = px("div", "spm-rl-list");
+    root.setAttribute("aria-label", "Stories in the queue"); root.classList.toggle("spm-shut", !!plan.railShut);
+    const count = px("div", "spm-rl-count"), done = px("span"), share = px("b"), bar = px("div", "spm-rl-bar"), find = px("input", "spm-input"), tabs = px("div", "spm-rl-tabs"), none = px("div", "spm-rl-none");
+    count.append(px("b", "", "Stories"), done, share);
+    bar.setAttribute("role", "progressbar"); bar.setAttribute("aria-label", "Stories done"); bar.setAttribute("aria-valuemin", "0"); bar.append(px("i"), px("i"));
+    find.type = "search"; find.placeholder = "Find a story or person"; find.setAttribute("aria-label", "Find a story in the queue");
+    find.addEventListener("input", () => { plan.find = find.value; planRail(true); });
+    for (const [id] of PLAN_TABS) { const t = px("button"); t.type = "button"; t.dataset.tab = id; t.addEventListener("click", () => { plan.tab = id; planRail(true); }); tabs.append(t); }
+    head.append(count, bar, find, tabs);
+    const back = px("button", "spm-rl-back"); back.type = "button"; back.hidden = true;
+    back.addEventListener("click", () => { if ((planCardAt(planCurrent()) || {}).hidden) { plan.tab = "all"; plan.find = find.value = ""; } planRail(true); });
+    list.addEventListener("scroll", () => planRailLost());
+    list.addEventListener("keydown", (e) => {
+      const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (!by || e.altKey || e.ctrlKey || e.metaKey) return;
+      e.preventDefault();
+      const all = plan.queue.filter((n) => !planCardAt(n).hidden), at = all.findIndex((n) => planCardAt(n) === document.activeElement), to = all[at + by];
+      if (at < 0 || !to || plan.busy) return;
+      planJump(to, true);
+      planCardAt(to).focus({ preventScroll: true });
+    });
+    panel.append(head, list, back);
+    // the strip: one mark per story. Dragging along it runs through the list, and letting go opens the story
+    strip.setAttribute("aria-hidden", "true");
+    let dragging = false;
+    const hot = (k) => {
+      strip.querySelector(".spm-rl-tip")?.remove();
+      [...strip.children].forEach((m, i) => m.classList.toggle("spm-hot", i === k));
+      const num = plan.queue[k], mark = /** @type {HTMLElement} */ (strip.children[k]);
+      if (!num || !mark) return;
+      const tip = px("div", "spm-rl-tip"), i = plan.info[num];
+      tip.append(px("b", "", planTitle(num)), [`#${shortNum(num)}`, i.assigneeName, i.points && `${i.points} ${Number(i.points) === 1 ? "point" : "points"}`].filter(Boolean).join(" · "));
+      tip.style.top = `${mark.offsetTop + mark.offsetHeight / 2}px`;
+      strip.append(tip);
+      if (dragging) planRailTo(num);
+    };
+    const at = (e) => {
+      const marks = [...strip.querySelectorAll(".spm-rl-mark")].map((m) => { const b = m.getBoundingClientRect(); return Math.abs(e.clientY - b.top - b.height / 2); });
+      return marks.indexOf(Math.min(...marks));
+    };
+    strip.addEventListener("pointerdown", (e) => { if (e.button) return; e.preventDefault(); dragging = true; strip.setPointerCapture(e.pointerId); hot(at(e)); });
+    strip.addEventListener("pointermove", (e) => hot(at(e)));
+    strip.addEventListener("pointerup", (e) => { if (!dragging) return; dragging = false; const num = plan.queue[at(e)]; hot(-1); planJump(num); });
+    strip.addEventListener("pointercancel", () => { dragging = false; hot(-1); });
+    strip.addEventListener("pointerleave", () => { if (!dragging) hot(-1); });
+    const fold = px("button", "spm-rl-fold"); fold.type = "button";
+    const folded = () => { const t = plan.railShut ? "Show the list of stories" : "Shrink the list of stories"; fold.textContent = plan.railShut ? "‹" : "›"; fold.title = t; fold.setAttribute("aria-label", t); fold.setAttribute("aria-expanded", String(!plan.railShut)); };
+    fold.addEventListener("click", () => { plan.railShut = !plan.railShut; root.classList.toggle("spm-shut", plan.railShut); folded(); });
+    folded();
+    root.append(strip, fold, panel);
+    return { root, strip, list, done, share, bar, find, tabs, none, back, cards: {}, queue: "" };
+  };
+  const planRailTo = (num, smooth) => {
+    const { list } = plan.rail, el = planCardAt(num);
+    if (!el || el.hidden) return;
+    list.scrollTo({ top: el.offsetTop - (list.clientHeight - el.offsetHeight) / 2, behavior: smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto" });
+  };
+  // The story in the window is out of the list's sight (or filtered out): a button leads back to it
+  const planRailLost = () => {
+    const { list, back } = plan.rail, num = planCurrent(), el = planCardAt(num);
+    back.hidden = !el || (!el.hidden && el.offsetTop + el.offsetHeight > list.scrollTop + 12 && el.offsetTop < list.scrollTop + list.clientHeight - 12);
+    if (el) back.textContent = `Back to #${shortNum(num)}`;
+  };
+  const planRail = (center) => {
+    const rail = plan.rail, cur = planCurrent();
+    if (!rail) return;
+    rail.root.hidden = !plan.queue.length;
+    if (rail.queue !== plan.queue.join()) {
+      rail.queue = plan.queue.join(); rail.cards = {};
+      for (const num of plan.queue) {
+        const el = px("button", "spm-rl-card"), dot = px("span", "spm-rl-dot"), text = px("span", "spm-rl-text"), pts = px("span", "spm-rl-pts"), parts = [px("b"), px("span"), px("span")];
+        el.type = "button"; dot.setAttribute("aria-hidden", "true"); text.append(...parts); el.append(dot, text, pts);
+        el.addEventListener("click", () => planJump(num));
+        rail.cards[num] = { el, dot, pts, parts, mark: px("div", "spm-rl-mark") };
+        rail.cards[num].mark.append(px("i"));
+      }
+      rail.list.replaceChildren(...plan.queue.map((n) => rail.cards[n].el), rail.none);
+      rail.strip.replaceChildren(...plan.queue.map((n) => rail.cards[n].mark));
+      rail.list.scrollTop = 0;
+    }
+    const put = (n, v) => { if (n.textContent !== v) n.textContent = v; }, n = { all: plan.queue.length, todo: 0, later: 0, ok: 0 }, words = plan.find.trim().toLowerCase();
+    let first = null;
+    for (const num of plan.queue) {
+      const c = rail.cards[num], i = plan.info[num], rec = plan.recs[num], r = planIsDone(num) && plan.results[num], late = !r && plan.skipped[num], unsent = planUnsent(num);
+      const group = r ? "ok" : late ? "later" : "todo", kind = r || late ? group : unsent ? "draft" : "todo", mine = num === cur, title = planTitle(num), who = i.assigneeName || "Unassigned";
+      n[group]++;
+      const cls = `spm-${kind}${mine ? " spm-cur" : ""}`;
+      if (c.el.className !== `spm-rl-card ${cls}`) c.el.className = `spm-rl-card ${cls}`;
+      c.mark.className = `spm-rl-mark ${cls}${c.mark.classList.contains("spm-hot") ? " spm-hot" : ""}`;
+      put(c.dot, r ? "✓" : late ? "↩" : "");
+      put(c.parts[0], title); c.el.title = title;
+      put(c.parts[1], r ? planSavedLine(r) + (r.open ? " (check the copy)" : "") : [`#${shortNum(num)}`, who, mine && i.stateLabel].filter(Boolean).join(" · "));
+      put(c.parts[2], [late && "Come back to this", unsent].filter(Boolean).join(". "));
+      put(c.pts, (rec ? uvVal(rec.story_points) : i.points) || "");
+      if (mine) c.el.setAttribute("aria-current", "true"); else c.el.removeAttribute("aria-current");
+      c.el.disabled = plan.busy && !mine;
+      c.el.hidden = !((plan.tab === "all" || plan.tab === group) && (!words || `${title} ${num} ${who}`.toLowerCase().includes(words)));
+      c.el.tabIndex = -1;
+      if (!c.el.hidden && (!first || mine)) first = c.el;
+    }
+    if (first) first.tabIndex = 0;   // one stop for Tab; the arrow keys move through the rest
+    rail.none.textContent = first ? "" : words ? "No story matches." : "Nothing here.";
+    for (const [k, [id, label]] of PLAN_TABS.entries()) { const t = rail.tabs.children[k]; put(t, `${label} ${n[id]}`); t.setAttribute("aria-pressed", String(plan.tab === id)); }
+    const said = `${n.ok} of ${n.all} stories done, ${n.later} to come back to`, share = (v) => `${n.all ? v / n.all * 100 : 0}%`;
+    put(rail.done, `${n.ok} of ${n.all} done`); put(rail.share, `${Math.round(n.ok / (n.all || 1) * 100)}%`);
+    rail.bar.title = said; rail.bar.setAttribute("aria-valuemax", String(n.all)); rail.bar.setAttribute("aria-valuenow", String(n.ok)); rail.bar.setAttribute("aria-valuetext", said);
+    rail.bar.children[0].style.width = share(n.ok); rail.bar.children[1].style.width = share(n.later);
+    if (center) planRailTo(cur, plan.shown !== null);
+    planRailLost();
+  };
   function planDraw(focus) {
     const root = planRoot();
     if (!root || !plan.open) return;
     hideNoteTip();
-    const num = planCurrent(), box = px("div", "spm-pl-box");
+    const num = planCurrent(), box = px("div", "spm-pl-box"), mid = root.querySelector(".spm-pl-mid"), old = mid.firstElementChild;
     const scroll = (root.querySelector(".spm-pl-body") || {}).scrollTop || 0;
-    box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-label", "Plan the sprint"); box.tabIndex = -1;
+    box.setAttribute("role", "group"); box.setAttribute("aria-label", num ? `Story ${num}` : "Summary"); box.tabIndex = -1;
+    if (num && !plan.recs[num] && old) box.style.minHeight = `${old.offsetHeight}px`;   // no jump in size while a story loads
     plan.sig = planSig();
     const head = px("div", "spm-pl-head");
     head.append(px("b", "", "Planning"));
@@ -7923,7 +8123,6 @@
     }
     const bar = plan.queue.length && !plan.loading ? planBar() : null;
     if (bar) head.append(bar);
-    head.append(px("span", "spm-pl-count", num ? `${plan.at + 1} of ${plan.queue.length}` : ""));
     const fields = smallButton("Fields", () => { plan.fields = !plan.fields; planDraw(); planRoot().querySelector(".spm-pl-fieldsbtn")?.focus(); });
     fields.classList.add("spm-pl-fieldsbtn"); fields.setAttribute("aria-expanded", String(!!plan.fields));
     fields.title = "Choose which fields to show (also in ⚙ > Plan)";
@@ -7944,31 +8143,39 @@
       }
     }
     foot.append(last);
-    if (num) {
-      const back = smallButton("Back", () => planGo(-1)), skip = smallButton("Skip", () => planGo(1));
-      const d = plan.drafts[num], go = smallButton(plan.busy ? "Saving…" : d && (d.made || d.noted) ? "Finish this story" : plan.queue.slice(plan.at + 1).some((n) => !(plan.results[n] || {}).done) ? "Submit and next" : "Submit and finish", planSubmit);
+    if (num && planIsDone(num)) {
+      const next = smallButton("Next open story", planGo); next.disabled = plan.busy; foot.append(next);
+    } else if (num) {
+      const skip = smallButton("Skip for now", planSkip);
+      const d = plan.drafts[num], go = smallButton(plan.busy ? "Saving…" : d && (d.made || d.noted) ? "Finish this story" : planNextAt() < plan.queue.length ? "Submit and next" : "Submit and finish", planSubmit);
       go.classList.add("spm-pl-go"); go.title = "Ctrl+Enter (⌘+Enter)";
-      back.disabled = plan.busy || !plan.queue.slice(0, plan.at).some((n) => !(plan.results[n] || {}).done);
-      skip.disabled = plan.busy; skip.title = "Leave this story as it is";
+      skip.disabled = plan.busy; skip.title = "Leave this story as it is. It comes back after the others";
       go.disabled = plan.busy || plan.loading || !plan.recs[num];
       const undo = smallButton("Undo changes", () => { delete plan.drafts[num]; plan.msg = ""; planDraw(true); });
       undo.classList.add("spm-pl-undoall"); undo.title = "Put this story back as it was. Nothing has been saved yet"; undo.hidden = !planEdited(num); undo.disabled = plan.busy;
-      foot.append(undo, back, skip, go);
+      foot.append(undo, skip, go);
     } else if (!plan.loading) {
-      if (plan.queue.some((n) => !(plan.results[n] || {}).done)) foot.append(smallButton("Go through the skipped ones", () => { plan.at = -1; planGo(1); }));
+      if (plan.queue.some((n) => !(plan.results[n] || {}).done)) foot.append(smallButton("Go through the skipped ones", () => { plan.at = -1; plan.again = true; planGo(); }));
       const end = smallButton("Done", planClose); end.classList.add("spm-pl-go"); foot.append(end);
     }
     box.append(head, ...(plan.fields ? [planFieldSwitches()] : []), body, foot);
     if (plan.busy) body.querySelectorAll("input,select,textarea,.spm-pl-undo").forEach((n) => { n.disabled = true; });
     const act = document.activeElement, had = root.contains(act);
-    const label = had && act.getAttribute("aria-label"), key = had && act.closest("[data-key]") && act.closest("[data-key]").dataset.key;
+    const label = had && !plan.rail.root.contains(act) && act.getAttribute("aria-label"), key = had && act.closest("[data-key]") && act.closest("[data-key]").dataset.key;
     const width = () => (root.querySelector(".spm-pl-fill") || { getBoundingClientRect: () => ({ width: 0 }) }).getBoundingClientRect().width, before = width();
-    root.replaceChildren(box);
+    mid.replaceChildren(box);
+    const moved = plan.shown !== num, was = plan.queue.indexOf(plan.shown);
+    planRail(moved);
+    if (moved && was >= 0 && num && body.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      body.animate([{ opacity: 0, transform: `translateY(${plan.at > was ? 14 : -14}px)` }, { opacity: 1, transform: "none" }], { duration: 180, easing: "ease-out" });
+    }
+    plan.shown = num;
     const now = width();   // each draw makes a new bar: it grows from where the last one stood
     if (before && now && Math.abs(now - before) > 0.5 && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       root.querySelector(".spm-pl-fill").animate([{ width: `${before}px` }, { width: `${now}px` }], { duration: 500, easing: "ease-out" });
     }
     body.scrollTop = focus ? 0 : scroll;
+    if (plan.railKeys && plan.rail.list.contains(document.activeElement)) return;   // the arrow keys go on in the rail
     if (focus || (had && !root.contains(document.activeElement))) {
       const pts = body.querySelector("[data-points]");
       const same = focus ? null : [...box.querySelectorAll("input,select,textarea,button")].find((n) => (label && n.getAttribute("aria-label") === label) || (key && (n.closest("[data-key]") || { dataset: {} }).dataset.key === key));

@@ -14,7 +14,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.111.1";
+  const VERSION = "3.112.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   // Two different versions would draw over each other without end, so only one runs in a frame. From v3.109 the newest
@@ -7041,7 +7041,7 @@
     plan.loading = true; planDraw();
     await planReadNext(id);
     if (plan.run !== run || plan.sprint !== id) return;
-    planReadAhead(id);
+    planReadAhead(planNextOf(id));
     plan.loading = false;
     planDraw(true);
   };
@@ -7052,7 +7052,7 @@
     const run = plan.run;
     await planReadNext(id);
     if (plan.sprint !== id || plan.run !== run) return;
-    planReadAhead(id);   // not waited for: only its battery needs it
+    planReadAhead(planNextOf(id));   // not waited for: only its battery needs it
     plan.loading = false;
     plan.at = plan.queue.indexOf(first);
     if (plan.at < 0) planGo(); else planLoadStep();
@@ -7323,7 +7323,7 @@
       return planSelect(name, ch.length ? ch : [{ value: uvVal(rec[f]), label: uvDisp(rec[f]) }], into[f], (v) => { set(v); planDraw(); });
     }
     if (kind === "sprint") {
-      const pick = (v) => { if (who === "orig") d.noNext = false; set(v); };
+      const pick = (v) => { if (who === "orig") d.noNext = false; if ((plan.ahead[v] || {}).bad) delete plan.ahead[v]; set(v); };
       const cur = { value: uvVal(rec.sprint), label: uvDisp(rec.sprint) };
       const next = (plan.next[plan.sprint] || []).map((s) => ({ value: s.id, label: s.name }));
       const FIND = "find", from = plan.sprint;
@@ -7511,9 +7511,16 @@
   };
   // The next sprint: the points it holds already, then the stories sent there from here
   const planNextOf = (id) => (plan.next[id] || []).find((x) => !x.other && !x.found);
-  const planReadAhead = async (id) => {
-    const next = planNextOf(id), run = plan.run;
-    if (!next) return;
+  // The sprint the open story is set to go to, when that's another one; without one, the next sprint
+  const planTarget = () => {
+    const id = plan.sprint, num = planCurrent(), d = !planIsDone(num) && plan.drafts[num];
+    const picked = d && d.orig.sprint !== id && (d.mode === "move" || d.mode === "split") && (plan.next[id] || []).find((x) => x.id === d.orig.sprint);
+    return picked || planNextOf(id);
+  };
+  const planReadAhead = async (next) => {
+    const run = plan.run;
+    if (!next || (plan.ahead[next.id] || {}).wait) return;
+    plan.ahead[next.id] = { wait: true };
     const got = await planRead([next.id], plan.me).then((rows) => ({ rows: rows.filter((x) => !x.copy && !CFG.skipStates.test(x.info.stateLabel || "")) }), (err) => ({ bad: err.message }));
     if (plan.run !== run) return;
     plan.ahead[next.id] = got;
@@ -7545,24 +7552,26 @@
     return bar;
   };
   const planBars = () => {
-    const { active, draft, committed, done } = planTally(), id = plan.sprint, name = planSprintName(id), next = planNextOf(id), row = px("div", "spm-pl-bars");
+    const { active, draft, committed, done } = planTally(), id = plan.sprint, name = planSprintName(id), next = planTarget(), row = px("div", "spm-pl-bars");
     const full = plan.full[id] = Math.max(plan.full[id] || active + done, active);   // what it held when it was first shown
     const copies = (plan.copies || []).filter((i) => i.sprint === id), more = +copies.reduce((sum, i) => sum + (Number(i.points) || 0), 0).toFixed(2);
     const off = (plan.off || []).filter((n) => plan.queue.includes(n)).length, whose = plan.me ? ", your stories" : planningRoot() ? "" : ", stories shown on this board";
     row.append(planBattery("now", name, active ? `${planPts(active)} left` : "✓ No points left active", { committed, draft, full, done }, `Points left in ${name}`,
       `${name}${whose}: ${committed} points committed (blue: in Ready, Work in progress or any other state past Draft) and ${draft} still in Draft (grey) are left. ${done} completed. It drains as stories are finished, moved on or cancelled, and is empty when no active points are left.${off ? ` ${off} of the ${plan.queue.length} stories in the queue ${off === 1 ? "isn't" : "aren't"} among the cards this board shows.` : ""}${copies.length ? ` Not in the queue or the bar: ${copies.length} unfinished "Copy of" ${copies.length === 1 ? "story" : "stories"} (${more} points).` : ""}`));
     if (!next) return row;
+    if (!plan.ahead[next.id]) planReadAhead(next);   // a later sprint is read once it's picked
     const got = plan.ahead[next.id], arrow = px("span", "spm-pl-to", "→"), label = `Points in ${next.name}`; arrow.setAttribute("aria-hidden", "true");
-    if (!got || got.bad) row.append(arrow, planBattery("next", next.name, got ? "Points couldn't be read" : "Reading…", {}, label, got ? `The stories in ${next.name} couldn't be read (${got.bad}). Planning still works.` : ""));
+    if (!got.rows) row.append(arrow, planBattery("next", next.name, got.bad ? "Points couldn't be read" : "Reading…", {}, label, got.bad ? `The stories in ${next.name} couldn't be read (${got.bad}). Planning still works.` : ""));
     else {
       const a = planAhead(next);
       row.append(arrow, planBattery("next", next.name, `${a.total} of ${planPts(a.cap)}`, { ...a, full: Math.max(a.cap, a.total) }, label,
         `${next.name}${plan.me ? ", your stories" : ", everyone's stories"}: ${a.committed} points committed (blue) and ${a.draft} in Draft (grey), of a capacity of ${a.cap}${a.people > 1 ? ` (${a.people} people × ${capacity()})` : ""}${a.total > a.cap ? `. That's ${+(a.total - a.cap).toFixed(2)} over: the red line is the capacity` : ""}. It fills as you send stories there. Change the capacity per person in ⚙ > Totals.`));
     }
+    row.lastElementChild.dataset.sprint = next.id;
     return row;
   };
   // Each draw makes new bars: their fills move on from where the last ones stood
-  const planFills = () => Object.fromEntries([...planRoot().querySelectorAll(".spm-pl-fill")].map((f) => [f.closest(".spm-pl-bar").className + f.className, f]));
+  const planFills = () => Object.fromEntries([...planRoot().querySelectorAll(".spm-pl-fill")].map((f) => [`${f.closest(".spm-pl-bar").className} ${f.closest(".spm-pl-bar").dataset.sprint} ${f.className}`, f]));
   const planFillsFrom = () => {
     const was = Object.fromEntries(Object.entries(planFills()).map(([k, f]) => [k, f.getBoundingClientRect().width]));
     return () => {

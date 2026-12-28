@@ -2,7 +2,7 @@
 // @name         ServiceNow Sprint Plan Mode
 // @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.94.1
+// @version      3.94.2
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -37,7 +37,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.94.1";
+  const VERSION = "3.94.2";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -1198,6 +1198,7 @@
     reapRefPopup(true);
     document.getElementById("sn-spm-card")?.remove();
     restoreFormScroll();
+    try { if (window.frameElement) unroundCorners(window.frameElement.ownerDocument); } catch {}
     document.getElementById("sn-spm-enh-info")?.remove();
     restoreCondensed();
     noteBox = null;
@@ -2038,6 +2039,56 @@
     area.style.height = area.dataset.snSpmHeight;
     delete area.dataset.snSpmHeight;
   };
+
+  // ServiceNow's ✕ lies over the top right corner of the form's frame, where our header is: the
+  // header ends before it. And its window has round corners, but the frame inside it square ones.
+  let closeX = null;
+  const findCloseX = (frame, top, bottom) => {
+    const pd = frame.ownerDocument, r = frame.getBoundingClientRect();
+    for (let y = top + 2; y < bottom; y += 10) {
+      for (let x = r.right - 4; x > r.right - 100; x -= 10) {
+        const hit = pd.elementFromPoint(x, y);
+        if (!hit || hit === frame || hit.contains(frame) || hit.closest(".spm-ui, .tooltip, [role=tooltip]")) continue;
+        const b = hit.closest("button, a, [role=button], .close") || (pd.defaultView.getComputedStyle(hit).cursor === "pointer" ? hit : null);
+        if (b && !b.contains(frame) && b.getBoundingClientRect().width <= 80) return b;
+      }
+    }
+    return null;
+  };
+  const roomForClose = (frame) => {
+    const card = document.getElementById("sn-spm-card");
+    if (!card) return;
+    const r = frame.getBoundingClientRect(), c = card.getBoundingClientRect(), top = r.top + frame.clientTop;
+    if (!closeX || !closeX.isConnected || !closeX.getBoundingClientRect().width) closeX = findCloseX(frame, top + c.top, top + c.bottom);
+    const x = closeX && closeX.getBoundingClientRect();
+    const over = x && x.top < top + c.bottom && x.bottom > top + c.top && x.left < r.right;
+    const margin = `${over ? Math.max(8, Math.ceil(r.right - x.left) + 4) : 8}px`;
+    if (card.style.marginRight !== margin) card.style.marginRight = margin;
+  };
+  const CORNERS = [["Top", "Left"], ["Top", "Right"], ["Bottom", "Left"], ["Bottom", "Right"]];
+  const roundCorners = (frame) => {
+    const pw = frame.ownerDocument.defaultView, inside = [frame];
+    let box = frame.parentElement;
+    const rounded = (n) => CORNERS.some(([v, h]) => parseFloat(pw.getComputedStyle(n)[`border${v}${h}Radius`]) > 0);
+    while (box && !box.matches("body, .modal, [role=dialog]") && (box.dataset.snSpmRound !== undefined || !rounded(box))) { inside.push(box); box = box.parentElement; }
+    if (!box || box.matches("body") || !rounded(box)) return;
+    const cs = pw.getComputedStyle(box), b = box.getBoundingClientRect(), edge = (side) => parseFloat(cs[`border${side}Width`]) || 0;
+    const radii = CORNERS.map(([v, h]) => Math.max(0, (parseFloat(cs[`border${v}${h}Radius`]) || 0) - Math.max(edge(v), edge(h))));
+    for (const n of inside) {
+      const r = n.getBoundingClientRect(), at = (side) => { const k = side.toLowerCase(); return Math.abs(Math.abs(r[k] - b[k]) - edge(side)) < 1.5; };
+      const want = CORNERS.map(([v, h], i) => (at(v) && at(h) ? radii[i] : 0));
+      if (n.dataset.snSpmRound === undefined && !want.some(Boolean)) continue;
+      n.dataset.snSpmRound = "";
+      CORNERS.forEach(([v, h], i) => { const k = `border${v}${h}Radius`, px = `${want[i]}px`; if (n.style[k] !== px) n.style[k] = px; });
+    }
+  };
+  const fitWindow = () => {
+    const frame = window.frameElement;
+    if (!frame || !isStoryFrame() || isRefFrame() || frame.id === "sn-spm-solo-frame") return;
+    roomForClose(frame);
+    roundCorners(frame);
+  };
+  const unroundCorners = (doc) => doc.querySelectorAll("[data-sn-spm-round]").forEach((n) => { n.style.borderRadius = ""; delete n.dataset.snSpmRound; });
 
   const restorePopups = (doc) => {
     try {
@@ -8765,7 +8816,7 @@
   const tick = () => {
     safely("oldVersions", suppressOldVersions); safely("mode", watchMode); safely("toggle", ensureToggle);
     safely("processForm", processForm); safely("rolloverCheck", rolloverCheck); safely("condensed", syncCondensed); safely("enhancementInfo", showEnhancementInfo); safely("enhancementNew", showNewEnhancement);
-    if (isOn()) safely("copyStep", () => { ensureCopyNotes(); copyStepTick(); beatDock(); fitFormScroll(); beatRefPopup(); idleDock(); rescueOriginal(); });
+    if (isOn()) safely("copyStep", () => { ensureCopyNotes(); copyStepTick(); beatDock(); fitFormScroll(); fitWindow(); beatRefPopup(); idleDock(); rescueOriginal(); });
     safely("board", boardPass);           // badges, icons and totals, when something changed
     safely("cardView", cardView);         // the board's card view: key facts, tabs
     safely("plan", planTick);             // the planning queue's button, and the queue while it's open

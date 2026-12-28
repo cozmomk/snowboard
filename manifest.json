@@ -2,7 +2,15 @@
   "manifest_version": 3,
   "name": "SNOWboard for ServiceNow",
   "version": "3.115.0",
-  "description": "Plan the sprint, and see and edit more on the cards and in the story view, on ServiceNow Visual Task Boards",
+  "description": "Points, notes and sprint planning on ServiceNow Agile boards. Independent project, not affiliated with ServiceNow.",
+  "homepage_url": "https://github.com/cozmomk/snowboard",
+  "minimum_chrome_version": "111",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "content_scripts": [
     {
       "matches": [

@@ -10,6 +10,12 @@
   { sed '/^\/\/ Generated from content.js/q' snowboard.user.js; echo; cat content.js; } > tmp.user.js && mv tmp.user.js snowboard.user.js
   ```
 
+- **Chrome extension:** `manifest.json` runs the same `content.js`. To make the file for the Chrome Web Store, whose `version` must be higher than the last one uploaded:
+
+  ```bash
+  rm -f snowboard.zip && zip -r snowboard.zip manifest.json content.js icons LICENSE -x '*.svg'
+  ```
+
 - **Tests:** `tests/` holds an automated suite that runs the script in headless Chromium against mock ServiceNow pages. The mocks reproduce the board, popup and form structure captured from a live instance: the frames, the `div.modal` layer, `li.vtb-card`, the number link's handlers, and the footer's styles. No real instance or account is used. Run it before each release:
 
   ```bash

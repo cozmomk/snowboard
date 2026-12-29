@@ -287,7 +287,9 @@ const attachmentPage = `<!doctype html><html><body style="background:#fff"><div 
 function attach(page, db, log) {
   let next = 9000;
   const allField = (v, d) => ({ value: v ?? "", display_value: d ?? v ?? "" });
-  const row = (n, r) => ({
+  // fields saved here are kept in uv, and read back as saved
+  const saved = (r) => (r.uv ? { ...r, ...Object.fromEntries(["theme", "product", "enhancement"].filter((f) => f in r.uv).map((f) => [f, r.uv[f].v])) } : r);
+  const row = (n, r0, r = saved(r0)) => ({
     sys_id: allField(`${n}_id`), number: allField(n), story_points: allField(r.pts),
     state: allField(r.state, ([...STATES, ["7", "Cancelled"]].find(([v]) => v === r.state) || [])[1]),
     theme: allField(r.theme, THEMES[r.theme]), product: allField(r.product, PRODUCTS[r.product]), project: allField(r.project, (PROJECTS[r.project] || {}).number),
@@ -500,8 +502,8 @@ function attach(page, db, log) {
       return json((log.creates || []).map(({ num }) => ({ sys_id: `${num}_id`, number: num, short_description: db[num].sd })).reverse());
     if (p === "/api/now/table/rm_story" && req.method() === "GET") {
       const nums = (u.searchParams.get("sysparm_query") || "").replace("numberIN", "").split(",");
-      // db.dropFields: fields the instance doesn't return (renamed, removed, or no access)
-      return json(nums.filter((n) => db[n] && !db[n].deleted).map((n) => { const r = row(n, db[n]); for (const f of db.dropFields || []) delete r[f]; return r; }));
+      // db.dropFields: fields the instance doesn't return (renamed, removed, or no access); db.moreFields: empty ones it does
+      return json(nums.filter((n) => db[n] && !db[n].deleted).map((n) => { const r = row(n, db[n]); for (const f of db.moreFields || []) r[f] = allField(((db[n].uv || {})[f] || {}).v || ""); for (const f of db.dropFields || []) delete r[f]; return r; }));
     }
     if (p.startsWith("/api/now/table/rm_story/")) {
       const n = p.split("/").pop().replace("_id", "");

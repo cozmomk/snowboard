@@ -41,7 +41,7 @@ Checked against the v3.85.0 code. Names in brackets, such as `editPoints`, are f
 
 **Code characteristics:** no `eval` or `new Function`, and nothing is inserted as HTML: all text is set with `textContent`. Formatted notes are parsed in a separate document, and only their text is used. To open a story's form, a click on its number calls the board's own `openClassicFormDialog` function on the number link's Angular scope (`openRecordLink`), and only if the link's `ng-click` is exactly `openClassicFormDialog($event)`. The attribute itself is never evaluated; since v3.9.1 there's no `$eval` in the code.
 
-**Updates:** the userscript's `@updateURL` points at this public GitHub repository, so anyone who can push to it can change the code users run. See [IT-REVIEW.md](../IT-REVIEW.md) for how to remove that dependency.
+**Updates:** the Chrome Web Store version gets a new version only when the maintainer uploads one and Google has reviewed it. The userscript's `@updateURL` points at this public GitHub repository, so anyone who can push to it can change the code users run. See [IT-REVIEW.md](../IT-REVIEW.md) for how to remove that dependency.
 
 ## Safeguards
 

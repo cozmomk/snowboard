@@ -6,7 +6,7 @@
 | --- | --- |
 | **Version reviewed** | 3.85.0, on 23 December 2026 |
 | **Who it's for** | A small group of qualified power users. See [Scope](#scope) |
-| **Recommendation** | Reasonable to pilot with that group, once three things are in place: [a pinned copy, a second reader and a try on the test instance](#before-the-pilot) |
+| **Recommendation** | Reasonable to pilot with that group, once three things are in place: [the store version or a pinned copy, a second reader and a try on the test instance](#before-the-pilot) |
 | **What this is not** | An approval. Nobody in IT has signed off on this script |
 
 **Who wrote this:** it was prepared for the project with the same AI assistant that helped write the code, looking at it as a ServiceNow and security reviewer would. That makes it a head start for a real reviewer, not a substitute for one.
@@ -26,7 +26,7 @@
 
 **What still needs attention**
 
-- Updates come straight from a public GitHub repository.
+- Updates install by themselves: from the Chrome Web Store after Google's review, or with Tampermonkey straight from a public GitHub repository.
 - Nobody independent has read the code.
 - Edits made outside the story form skip the checks that only run in the form.
 
@@ -72,22 +72,25 @@ Most important first.
 
 | # | Risk | Level | Fix | Who |
 | --- | --- | --- | --- | --- |
-| 1 | [Updates come from a public repository](#1-updates-come-from-a-public-repository) | **High** | Share a pinned copy | Maintainer, IT |
+| 1 | [Updates install by themselves](#1-updates-install-by-themselves) | **Medium** from the store, **High** with Tampermonkey | Use the store version, or share a pinned copy | Maintainer, IT |
 | 2 | [Nobody independent has read the code](#2-nobody-independent-has-read-the-code) | **Medium–High** | One focused read of the parts that save | IT or a ServiceNow developer |
 | 3 | [Edits can skip the form's own checks](#3-edits-can-skip-the-forms-own-checks) | **Medium** | Put the rules that matter on the server | ServiceNow admin |
 | 4 | [Bugs can show up only on a real board](#4-bugs-can-show-up-only-on-a-real-board) | **Medium** | Try each version on the test instance first | Maintainer, pilot group |
 | 5 | [It relies on ServiceNow's page structure](#5-it-relies-on-servicenows-page-structure) | **Medium** | A two-minute check after each upgrade | Pilot group |
-| 6 | [The script manager has broad access](#6-the-script-manager-has-broad-access) | **Medium** | Agree on one manager | IT |
+| 6 | [The script manager has broad access](#6-the-script-manager-has-broad-access) | **None** with the store version, **Medium** with Tampermonkey | Use the store version | Pilot group |
 | 7 | [It runs on every ServiceNow site](#7-it-runs-on-every-servicenow-site) | **Low–Medium** | Name your own sites in the pinned copy | Maintainer |
 | 8 | [Test-board data was shared with an AI tool](#8-test-board-data-was-shared-with-an-ai-tool) | **Depends on policy** | Check it once, then use made-up data | Maintainer, IT |
 | 9 | [History doesn't show the script was used](#9-history-doesnt-show-the-script-was-used) | **Low** | Keep a list of who has it | Maintainer |
 
-### 1. Updates come from a public repository
+### 1. Updates install by themselves
 
-Tampermonkey installs new versions from the `main` branch by itself. If the GitHub account were compromised, or a bad change were merged, it would run in every user's ServiceNow session.
+**From the [Chrome Web Store](https://chromewebstore.google.com/detail/eahhmonldpdfcajhepihhkaklcakjdbn),** a new version arrives only when the maintainer uploads it and Google has reviewed it. A change on GitHub doesn't reach anyone by itself. Google's review looks for policy problems and isn't a code review for your organisation, so the maintainer's Google account and judgement still matter.
 
+**With Tampermonkey,** the risk is higher. It installs new versions from the `main` branch by itself. If the GitHub account were compromised, or a bad change were merged, it would run in every user's ServiceNow session.
+
+- **Do now:** have the pilot group use the store version.
 - **Do now, in GitHub:** turn on two-factor sign-in, and protect `main` so changes go through a pull request. On the day of this review `main` had no protection. Whether two-factor sign-in is on can't be seen from the repository.
-- **Do before the pilot:** put a reviewed copy somewhere your organisation controls, and point `@updateURL` and `@downloadURL` in its header there. People then get a new version only when someone puts it there. If that place needs a sign-in, take both lines out and hand out each version yourself.
+- **If you need to approve every version yourself:** put a reviewed copy of the userscript somewhere your organisation controls, and point `@updateURL` and `@downloadURL` in its header there. People then get a new version only when someone puts it there. If that place needs a sign-in, take both lines out and hand out each version yourself.
 
 ### 2. Nobody independent has read the code
 
@@ -119,10 +122,11 @@ Some parts use class names and page functions that ServiceNow doesn't document, 
 
 ### 6. The script manager has broad access
 
-Tampermonkey can read and change any site you let it run on. That's a bigger permission than this script needs.
+This applies only to the Tampermonkey version. It can read and change any site you let it run on, which is a bigger permission than this script needs.
 
-- **Limit it to ServiceNow** in Chrome's own settings: the extension's details, then **Site access**. This hasn't been tried with the script, so check that it still loads and updates.
-- **Or skip it:** the script can also be loaded as a small Chrome extension limited to ServiceNow sites. That needs Chrome's developer mode, and it doesn't update by itself, which suits a pinned copy.
+- **Use the [store version](https://chromewebstore.google.com/detail/eahhmonldpdfcajhepihhkaklcakjdbn)** instead. Chrome limits it to ServiceNow sites, and IT can allow it by its ID, `eahhmonldpdfcajhepihhkaklcakjdbn`.
+- **If you keep Tampermonkey, limit it to ServiceNow** in Chrome's own settings: the extension's details, then **Site access**. This hasn't been tried with the script, so check that it still loads and updates.
+- **For a pinned copy,** the repository can also be loaded as an extension in Chrome's developer mode. It then doesn't update by itself.
 
 ### 7. It runs on every ServiceNow site
 
@@ -166,7 +170,7 @@ These came up in earlier versions and are fixed in 3.85.0.
 
 ### Before the pilot
 
-1. **Pin it.** Put a reviewed copy in a place you control, limited to your own ServiceNow addresses (risks 1 and 7).
+1. **Choose how people get it.** The store version is the simplest (risks 1 and 6). If you need to approve each version, or limit it to your own ServiceNow addresses, use a pinned copy instead (risk 7).
 2. **Have a second person read** the parts that save (risk 2).
 3. **Try it on the test instance,** with someone who has ordinary access as well as a power user (risk 4):
    - Edit points, a work note and a field, then check the story's history
@@ -209,7 +213,7 @@ The end-of-sprint step (copy, close the copy, move the original) could become a 
 - **`suppressOldVersions`** switches off old copies that could loop.
 - **The `CFG` block** at the top holds the defaults.
 
-**Changed since:** 3.101.0 removed the side-by-side copy on the story form, which clicked ServiceNow's Copy Story for the user. **⇥** now opens the planning window, so `planMakeCopy` is the only way the script copies a story.
+**Changed since:** SNOWboard is in the Chrome Web Store since 29 December 2026, and risks 1 and 6 were updated for that. 3.101.0 removed the side-by-side copy on the story form, which clicked ServiceNow's Copy Story for the user. **⇥** now opens the planning window, so `planMakeCopy` is the only way the script copies a story.
 
 **What was checked for this version**
 

@@ -16,12 +16,12 @@ It's a small script that runs in your own browser. Nothing is installed in Servi
 
 ## Install it
 
-It takes a few minutes, in Chrome.
+It takes a minute, in Chrome.
 
-1. **Add [Tampermonkey](https://www.tampermonkey.net/)** to Chrome. It's a separate extension that runs scripts like this one.
-2. **Let it run scripts.** Right-click its icon, choose **Manage extension** and turn on **Allow User Scripts**. (Before Chrome 138, turn on **Developer mode** at the top right of `chrome://extensions` instead.)
-3. **Open [the install link](https://raw.githubusercontent.com/cozmomk/snowboard/main/snowboard.user.js)** and click **Install**.
-4. **Reload your board.** It worked if there's a **⚙** at the bottom right and the cards look like the picture above.
+1. **Open [SNOWboard in the Chrome Web Store](https://chromewebstore.google.com/detail/eahhmonldpdfcajhepihhkaklcakjdbn)** and add it to Chrome. If your company blocks extensions, ask IT to allow it.
+2. **Reload your board.** It worked if there's a **⚙** at the bottom right and the cards look like the picture above.
+
+**Have the Tampermonkey version already?** Add this one, then turn SNOWboard off in Tampermonkey's dashboard. Your settings carry over.
 
 **Your first five minutes**
 
@@ -30,13 +30,13 @@ It takes a few minutes, in Chrome.
 - **Want plain ServiceNow back?** Click **⚙** and turn off **Script on**. Turn it on again whenever you like.
 
 <details>
-<summary>Install without Tampermonkey, as a Chrome extension</summary>
+<summary>Install with Tampermonkey instead, to get changes sooner</summary>
 
-Use one or the other, not both.
+This version updates from this page as soon as something changes, before it reaches the store. Use one or the other, not both.
 
-1. Download this repository and keep the folder somewhere permanent.
-2. Go to `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and pick the folder.
-3. Reload your board. You need Chrome 111 or later, and this version doesn't update by itself.
+1. **Add [Tampermonkey](https://www.tampermonkey.net/)** to Chrome. It's a separate extension that runs scripts like this one.
+2. **Let it run scripts.** Right-click its icon, choose **Manage extension** and turn on **Allow User Scripts**. (Before Chrome 138, turn on **Developer mode** at the top right of `chrome://extensions` instead.)
+3. **Open [the install link](https://raw.githubusercontent.com/cozmomk/snowboard/main/snowboard.user.js)** and click **Install**, then reload your board.
 
 </details>
 
@@ -56,12 +56,12 @@ It works as you, with your own ServiceNow permissions. It can't see or change an
 **Worth knowing before you install**
 
 - It's a personal project, not a ServiceNow product, and it's written with an AI coding assistant (Claude Code).
-- It updates itself from this page, so you're trusting whoever maintains it, not only today's version.
-- Tampermonkey is made by someone else and asks for broad access to the sites you visit.
+- It updates itself, so you're trusting whoever maintains it, not only today's version. Google reviews each store update, which isn't an endorsement.
+- The store version runs only on ServiceNow sites. Tampermonkey, if you use it instead, is made by someone else and asks for broad access to the sites you visit.
 - Edits made outside the story form skip the checks that only that form runs. ServiceNow's own server rules still apply.
 - A ServiceNow upgrade can break parts of it. Turn it off in ⚙ and ServiceNow works as usual.
 
-**To remove it,** delete it in Tampermonkey's dashboard. Your stories aren't affected.
+**To remove it,** remove it in `chrome://extensions`, or in Tampermonkey's dashboard if you installed it there. Your stories aren't affected.
 
 The code is all here to read. For the detail, see the [privacy policy](PRIVACY.md), [every table it reads and writes](docs/what-it-touches.md) and an [IT and security review](IT-REVIEW.md) with its open risks and how to fix them.
 
@@ -186,14 +186,14 @@ Your settings stay in this browser and don't affect anyone else. [All settings](
 
 | What you see | What to do |
 | --- | --- |
-| Nothing appears | Check step 2 of the install, and that you're on a Visual Task Board of stories. Then reload |
-| An older version keeps running | Open the install link, click **Update**, then reload |
+| Nothing appears | Check that SNOWboard is on in `chrome://extensions` and that you're on a Visual Task Board of stories. Then reload. With Tampermonkey, also check **Allow User Scripts** |
+| An older version keeps running | Reload the board. With Tampermonkey, open its install link and click **Update** first |
 | An amber dot on ⚙ | Open ⚙ to see what didn't work. **Copy details** gives you text to report |
 | Something looks out of place | Turn that part off in ⚙, and report it with a screenshot |
 | Tampermonkey asks about a new update address | That's expected once: the script moved here in December 2026. Confirm it and your settings are kept |
 | A red warning about another copy | Remove the older copy in Tampermonkey or `chrome://extensions` |
 
-Updates arrive by themselves, usually within a day.
+Updates arrive by themselves. The store version gets them after Google's review, so a few days or more after Tampermonkey.
 
 ## More detail
 

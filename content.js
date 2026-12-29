@@ -14,7 +14,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.116.0";
+  const VERSION = "3.117.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   // Two different versions would draw over each other without end, so only one runs in a frame. From v3.109 the newest
@@ -925,6 +925,15 @@
       .spm-uv-busy{opacity:.6}
       .spm-uv-bar{display:flex;align-items:center;gap:6px;justify-content:flex-end;margin-top:6px;font-size:11px;color:color-mix(in srgb, currentColor 55%, transparent)}
       .spm-uv-bar > span{margin-right:auto}
+      .spm-miss-letter{cursor:pointer}.spm-miss-letter:hover{filter:brightness(.88)}.spm-miss-letter:focus-visible{outline:2px solid ${C.original};outline-offset:1px}
+      .spm-quick{--spm-cv-accent:${C.original};position:fixed;z-index:2147483000;box-sizing:border-box;width:280px;padding:8px 12px;background:#fff;color:${C.text};border:1px solid ${C.border};border-radius:4px;
+        box-shadow:0 6px 18px rgba(3,45,66,.25);font:13px/1.4 ${FONT}}
+      .spm-quick-head{display:flex;align-items:center;gap:6px;margin-bottom:6px}.spm-quick-head b{font-weight:700}.spm-quick-head span{margin-right:auto;font-size:11px;color:${C.muted}}
+      .spm-quick-head button{min-width:20px;height:20px;padding:0 4px;border:1px solid ${C.border};border-radius:4px;background:#fff;color:${C.red};font:700 11px ${FONT};cursor:pointer}
+      .spm-quick-head button[aria-pressed="true"]{background:${C.red};border-color:${C.red};color:#fff}
+      .spm-quick .spm-uv-editor{margin:0}.spm-quick .spm-uv-editor :is(input,textarea){box-sizing:border-box}
+      .spm-quick .spm-uv-opts{position:relative;margin:4px -12px -8px;border:0;border-top:1px solid ${C.line};border-radius:0;box-shadow:none}
+      .spm-quick .spm-uv-opt{padding:5px 12px;white-space:normal;overflow-wrap:anywhere}.spm-quick .spm-uv-opthead{padding:7px 12px 2px}
       .spm-uv-opts{position:absolute;left:0;right:0;top:100%;z-index:5;background:#fff;border:1px solid color-mix(in srgb, currentColor 18%, transparent);border-radius:5px;
         box-shadow:0 6px 18px rgba(3,45,66,.18);max-height:220px;overflow:auto}.spm-uv-opts:empty{display:none}
       .spm-uv-opt{padding:5px 9px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
@@ -2594,13 +2603,79 @@
     const key = list.map((m) => m.field).join(",");
     if (miss.dataset.key === key) return;
     miss.dataset.key = key;
-    miss.replaceChildren(...list.map((m) => {
-      const i = mk(document, "span", m.icon, "display:inline-flex;align-items:center;justify-content:center;" +
-        `width:1.65em;height:1.65em;border-radius:50%;background:${C.red};color:#fff;font:700 11px ${FONT};cursor:help`);
-      i.title = `Missing ${m.label}`;
-      return i;
-    }));
+    miss.replaceChildren(...list.map((m) => missLetter(num, m, "display:inline-flex;align-items:center;justify-content:center;" +
+      `width:1.65em;height:1.65em;border-radius:50%;background:${C.red};color:#fff;font:700 11px ${FONT}`)));
     miss.title = list.length ? `Missing ${list.map((m) => m.label).join(", ")}` : "";
+  };
+
+  // A click on a missing field's letter: that field's own editor from the story view, in a small box beside it
+  const QUICK_KINDS = { acceptance_criteria: "html", description: "text", short_description: "line" };
+  const quickKind = (field) => QUICK_KINDS[field] || (UV_GROUPS.flatMap(([, fs]) => fs).find(([f, , kind]) => f === field && /^(ref|number|line)$/.test(kind)) || [])[2];
+  let quickBox = null;   // { pop, shut }
+  const quickEdit = (num, field, anchor) => {
+    const info = cardInfo[num], m = info && missingList(num, info).find((x) => x.field === field), kind = quickKind(field);
+    hideNoteTip();
+    if (!m) return;
+    const typed = quickBox?.pop.querySelector("textarea");
+    if (typed && typed.value.trim()) { typed.focus(); return; }   // not lost by a click elsewhere
+    quickBox?.shut();
+    if (!kind) {   // a field of your own, of a kind not known here
+      const card = findCards().find((c) => c.num === num);
+      if (card) openStoryView(card.card, card.leaf);
+      return;
+    }
+    ensureStyles();
+    const pop = mk(document, "div"), head = mk(document, "div"), host = mk(document, "div");
+    pop.className = "spm-ui spm-quick"; head.className = "spm-quick-head";
+    pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", `${m.label} of ${num}`);
+    head.append(mk(document, "b", m.label), mk(document, "span", num));
+    const others = missingList(num, info).filter((x) => quickKind(x.field));
+    if (others.length > 1) {
+      head.append(...others.map((x) => {
+        const b = mk(document, "button", x.icon); b.type = "button"; b.title = x.label; b.setAttribute("aria-label", x.label); b.setAttribute("aria-pressed", String(x === m || x.field === field));
+        b.addEventListener("mousedown", (e) => e.preventDefault());   // the search box keeps the focus
+        b.addEventListener("click", () => { if (x.field !== field) quickEdit(num, x.field, anchor); });
+        return b;
+      }));
+    }
+    pop.append(head, host);
+    stopCardEvents(pop);
+    const up = anchor.getBoundingClientRect().bottom > innerHeight - 320;
+    const place = () => {
+      const at = anchor.isConnected && anchor.getBoundingClientRect();
+      if (!at || !at.width) return;   // the card was drawn again: it stays where it is
+      pop.style.left = `${Math.max(8, Math.min(at.left, document.documentElement.clientWidth - pop.offsetWidth - 8))}px`;
+      pop.style[up ? "bottom" : "top"] = `${Math.max(8, up ? innerHeight - at.top + 4 : at.bottom + 4)}px`;
+    };
+    const outside = (e) => { const t = pop.querySelector("textarea"); if (t && !t.value.trim() && !pop.contains(e.target)) shut(); };   // the one-line editors close by themselves
+    const shut = () => {
+      pop.remove();
+      if (quickBox?.pop === pop) quickBox = null;
+      document.removeEventListener("pointerdown", outside, true); document.removeEventListener("scroll", place, true); removeEventListener("resize", place);
+    };
+    pop.addEventListener("keydown", (e) => { if (e.key === "Escape" && anchor.isConnected) setTimeout(() => anchor.focus({ preventScroll: true })); }, true);
+    document.addEventListener("pointerdown", outside, true); document.addEventListener("scroll", place, true); addEventListener("resize", place);
+    quickBox = { pop, shut };
+    document.body.append(pop);
+    // its group, for the choices offered first
+    const rec = kind === "ref" ? api(`/api/now/table/${CFG.table}/${info.id}?sysparm_fields=assignment_group&sysparm_display_value=all&sysparm_exclude_reference_link=true`, true).catch(() => null) : null;
+    openEditor(host, num, info, field, m.label, kind, { v: "", d: "" }, { rec, closed: shut, saved: () => {
+      const now = cardInfo[num];
+      if (now) now.empty = now.empty.filter((f) => f !== field);
+      boardChanged();
+    } });
+    place();
+  };
+  // One missing field's letter, in the style of its place
+  const missLetter = (num, m, css) => {
+    const n = mk(document, "span", m.icon, css);
+    n.classList.add("spm-miss-letter"); n.tabIndex = 0; n.title = `Missing ${m.label}: click to fill it in`;
+    n.setAttribute("role", "button"); n.setAttribute("aria-label", n.title);
+    boardPart(n);
+    const go = (e) => { e.preventDefault(); e.stopPropagation(); quickEdit(num, m.field, n); };
+    n.addEventListener("click", go);
+    n.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") go(e); });
+    return n;
   };
 
   // A story made by Copy Story ("Copy of …"): no ⇥ on it
@@ -3676,7 +3751,7 @@
     cardFetchAt = 0;   // the cards pick the change up on the next pass
   });
   // One field's editor, in place of its value. kind: number | line | text | html | choice | ref
-  // own: { save(value, shown), closed(), rec }, for a place that saves by itself; rec: the story's assignment group, read by it
+  // own: { save(value, shown), saved(), closed(), rec }: save, for a place that saves by itself; saved, after a save here; rec: the story's assignment group, read by it
   const openEditor = (cell, num, info, field, label, kind, cur, own = null) => {
     if (cell.querySelector(".spm-uv-editor")) return;
     const ed = mk(document, "div"); ed.className = "spm-uv-editor";
@@ -3688,13 +3763,14 @@
     const fail = (err) => {
       if (!ed.isConnected) byToast(`${label} of ${num} not saved: ${err.message}`, { bad: true, num });   // the story was closed meanwhile
       tell(err.changed ? err.message : `Not saved (${err.message}). Change it in the classic form if this keeps happening.`); busy(false);
+      if (kind === "ref" && document.activeElement === document.body) input.focus();   // disabling it took the focus, which would close the editor and the message with it
     };
     let input, started = "", saving = false, richOk = false;
     const typed = () => (input.value === started ? cur.v : kind === "html" ? textToHtml(input.value.trim()) : input.value.trim());
     const busy = (on) => { ed.classList.toggle("spm-uv-busy", on); if (input) input.disabled = on; };
     const commit = (value, shown = "") => {
       if (saving) return;
-      if (own) { saving = true; if (value !== cur.v) own.save(value, shown); close(); return; }
+      if (own?.save) { saving = true; if (value !== cur.v) own.save(value, shown); close(); return; }
       if (kind === "number" && !input.validity.valid) { tell("That isn't a number, so nothing was saved. Esc cancels."); return; }   // its value reads as empty
       if (value === cur.v) { close(); return; }
       if (kind === "html" && !richOk && RICH_HTML.test(cur.v)) { richOk = true; tell(RICH_LOSS); return; }
@@ -3708,7 +3784,7 @@
         if (kind === "choice") input.value = now;
         const text = kind === "html" ? htmlToText(now) : /^(text|line|number)$/.test(kind) ? now || "(empty)" : "";
         throw Object.assign(new Error(`Someone changed this while it was open here, so nothing was saved.${text ? ` It now says: ${text}` : ""}\nSave again to replace it with yours.`), { changed: true });
-      }).then(close, fail).finally(() => { saving = false; });
+      }).then(() => { own?.saved?.(); close(); }, fail).finally(() => { saving = false; });
     };
     if (kind === "number" || kind === "text" || kind === "html" || kind === "line") {
       const multi = kind === "text" || kind === "html";
@@ -5275,7 +5351,7 @@
       return cell;
     }
     const story = () => openStoryView(card, leaf);
-    const act = { project: () => openProject(num), check: () => toggleDrawer(card, leaf, num),
+    const act = { project: () => openProject(num), alert: () => { const m = missingList(num, cardInfo[num] || {})[0]; if (m) quickEdit(num, m.field, cell); }, check: () => toggleDrawer(card, leaf, num),
       note: () => { const box = card.querySelector(".spm-sk-notebox"); if (box) openComposer(box, num); } }[k] || story;
     cell.setAttribute("role", k === "project" ? "link" : "button");
     hoverTip(cell, () => (k === "project" ? showProjectTip(cell, num) : k === "note" && cell.dataset.read === "1" ? showNoteTip(cell, num)
@@ -5298,8 +5374,8 @@
       const asked = cardFields().filter((m) => !absentFields.has(m.field) && !isDismissed(num, m.field)), gap = asked.length > 1 ? 4 : 0, part = 100 / asked.length;
       const gone = new Set(missing.map((m) => m.field)), letters = missing.map((m) => m.icon).join("");
       return { segs: asked.map((m, i) => ({ at: i * part + gap / 2, len: part - gap, tone: gone.has(m.field) ? "crit" : "ok" })), mid: letters.length <= 3 ? letters : String(missing.length), tone: "crit",
-        label: `Missing ${missing.map((m) => m.label).join(", ")}. Opens the story`,
-        tip: { head: `${missing.length} of ${asked.length} missing`, lines: asked.map((m) => `${gone.has(m.field) ? "✕" : "✓"} ${m.label}`) } };
+        label: `Missing ${missing.map((m) => m.label).join(", ")}. Fill in`,
+        tip: { head: `${missing.length} of ${asked.length} missing`, lines: asked.map((m) => `${gone.has(m.field) ? "✕" : "✓"} ${m.label}`).concat("Click to fill in") } };
     },
     labels: (num, info, ck, card) => {
       const { labels, more } = inCell("labels") ? cardLabels(card) : { labels: [] };
@@ -5462,9 +5538,9 @@
       if (rmiss.dataset.key !== key) {
         rmiss.dataset.key = key;
         const keep = rmiss.querySelector(".spm-sk-projicon");
-        rmiss.replaceChildren(...list.map((m) => Object.assign(mk(document, "span", m.icon,
+        rmiss.replaceChildren(...list.map((m) => missLetter(num, m,
           `display:inline-flex;align-items:center;justify-content:center;min-width:1.25em;height:1.25em;padding:0 .2em;border-radius:.25em;` +
-          `background:${C.red};color:#fff;font:700 11px ${FONT};letter-spacing:.02em;cursor:help`), { title: `Missing ${m.label}` })));
+          `background:${C.red};color:#fff;font:700 11px ${FONT};letter-spacing:.02em`)));
         if (keep) rmiss.append(keep);
         rmiss.title = list.length ? `Missing ${list.map((m) => m.label).join(", ")}` : "";
       }
@@ -5742,8 +5818,11 @@
         const key = list.map((x) => x.field).join(",");
         if (missText.dataset.key !== key) {
           missText.dataset.key = key;
-          missText.replaceChildren(...list.map((x) => Object.assign(mk(document, "span", x.icon), { className: "spm-sk-misstag" })));
-          missText._spmTip = list.map((x) => x.label);
+          missText.replaceChildren(...list.map((x) => {
+            const n = missLetter(num, x, ""); n.classList.add("spm-sk-misstag"); n.removeAttribute("title");   // the row's own tooltip has the names
+            return n;
+          }));
+          missText._spmTip = [...list.map((x) => x.label), "Click a letter to fill it in"];
           if (list.length) missText.setAttribute("aria-label", `Missing ${list.map((x) => x.label).join(", ")}`); else missText.removeAttribute("aria-label");
         }
       }

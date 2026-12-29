@@ -14,7 +14,7 @@ These show whether Sprint planning is on or off.
 | --- | --- |
 | **Points** | Shown on each card. Double-click to edit: **Enter** saves, **Esc** cancels |
 | **Story size bar** | The story's share of one person's sprint capacity (80 points unless you change it). Amber over 10%, red over 25% |
-| **Missing fields** | Red **E**, **T** and **P** when Enhancement, Theme or Product is empty. Not on Complete, Closed or Cancelled stories. Choose the fields in ⚙ |
+| **Missing fields** | Red **E**, **T** and **P** when Enhancement, Theme or Product is empty. Not on Complete, Closed or Cancelled stories. **Click a letter to fill it in**: recent and team picks, and search. Choose the fields in ⚙ |
 | **Enhancement and Project** | The enhancement's description under the title, and the project as a line or a folder |
 | **Point totals** | For each column, swimlane, and column within a swimlane. Only visible cards count |
 | **Sprint total** | Stories, points and share of the team's capacity, beside the board's title. Amber over 90%, red over 100% |
@@ -115,7 +115,7 @@ With any style. In the rail, each one is a small icon with the same number as it
 | **Checklist** | The board's own "1 of 5" on Original, a bar on the others. Click to open the items | Items done. Click to open them |
 | **Labels** | Their names. On Original, Off leaves the board's own dots | How many, with a slice in each one's colour; hover for the names |
 | **Project** | Its name under the title, or just a folder icon | Ring: the project's status. Click to open it |
-| **Missing fields** | A red letter for each | A slice for each field, red when empty. Only shown when something is missing |
+| **Missing fields** | A red letter for each | A slice for each field, red when empty. Click to fill them in. Only shown when something is missing |
 | **Blocked** | A red line under the title, with the reason | A no-entry sign; hover for the reason. Only on blocked stories that aren't finished |
 | **Enhancement**, **Description** | A line under the title | — |
 

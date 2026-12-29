@@ -6,6 +6,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.117.0 | Cards: **click a missing field's letter (E, T, P) to fill it in** right there: a small box with recent and team picks, and search. With several missing, its letters switch between them. The missing-fields circle opens it too, instead of the story |
 | 3.116.0 | Sprint Planning page, **By person**: the whole sprint's bar is **in the sprint's own row**, and takes the space that's free there. The row under it and its color key are gone: point at any piece for the names and points of every state |
 | 3.115.0 | Sprint Planning page: the work note box on a row can **also post the note on the enhancement or epic**: a checkbox for each, both unticked |
 | 3.114.0 | Sprint Planning page, **By person**: a new switch, **Points by state in the bars** (⚙ > Totals). Off, each capacity bar is one plain bar that says how full it is, in percent |

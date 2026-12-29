@@ -53,7 +53,7 @@ module.exports = async (check) => {
     await b.hover(`${one} .spm-cx[data-k='alert']`);
     await h.until(() => b.evaluate(() => /1 of 3 missing/.test(document.querySelector(".spm-note-tip")?.textContent || "")), 3000, "alert tooltip");
     const tip = await b.evaluate(() => [...document.querySelectorAll(".spm-note-tip > div")].map((d) => d.textContent).join("|"));
-    check("hover lists each field as filled in or missing", tip === "1 of 3 missing|✓ Enhancement|✕ Theme|✓ Product", tip);
+    check("hover lists each field as filled in or missing", tip === "1 of 3 missing|✓ Enhancement|✕ Theme|✓ Product|Click to fill in", tip);
     await b.hover(`${one} .spm-cx[data-k='project']`);
     await h.until(() => b.evaluate(() => /Project manager: Dana Ortiz/.test(document.querySelector(".spm-note-tip")?.textContent || "")), 3000, "project tooltip");
     check("the project's hover has its details, with the status in words", await b.evaluate(() => /Status: Green/.test(document.querySelector(".spm-note-tip").textContent)));

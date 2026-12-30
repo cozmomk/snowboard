@@ -15,5 +15,5 @@ interface Element extends ElementCSSInlineStyle, HTMLOrSVGElement {
   hidden: any; title: any; value: any; disabled: any; checked: any;
   offsetHeight: any; offsetParent: any;
   click(): void;
-  _spmTip: any; _spmDot: any; bySig: any;
+  _spmTip: any; _spmDot: any; bySig: any; pmSig?: any;
 }

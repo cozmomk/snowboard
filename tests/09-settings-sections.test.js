@@ -12,7 +12,7 @@ module.exports = async (check) => {
     await h.page.click("#sn-spm-gear");
     await h.until(() => h.page.evaluate(() => !!document.getElementById("sn-spm-settings")), 3000, "panel");
     const tabs = await h.page.evaluate(() => [...document.querySelectorAll("#sn-spm-settings .spm-tab")].map((t) => t.textContent));
-    check("five tabs: Cards, Totals, Card view, Story form, Plan", tabs.join() === "Cards,Totals,Card view,Story form,Plan", tabs);
+    check("six tabs: Cards, Totals, Card view, Story form, Plan, Projects", tabs.join() === "Cards,Totals,Card view,Story form,Plan,Projects", tabs);
     const want = { cards: ["cardStyle", "pick_points", "pick_note", "pick_step", "pick_check", "pick_labels", "pick_project", "pick_enh", "pick_desc", "pick_blocked", "pick_alert", "sizeBar", "rollover", "wrapTitle"],
       totals: ["totals", "sprintTotal", "capacityRings", "spPeople", "spStates", "spStory", "capacity", "teamCapacity"], view: ["cvOn", "cvFacts", "cvDetails", "cvOrder", "cvSplit"], form: ["condensed"] };
     const got = {};

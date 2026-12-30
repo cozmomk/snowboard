@@ -68,6 +68,10 @@ Click a story, in any view or in the backlog, and it opens in [the story view](#
 
 **Sorting ServiceNow's own lists:** in **As a list**, and in the backlog, click a heading the same way. Each list sorts by itself, across all its pages, only on your screen and until you leave the page. From a sorted list you can still drag a story to another list; that list goes back to ServiceNow's order as you start, so the story lands where you drop it. Text added over time, such as Work notes, can't be sorted by.
 
+## The project page
+
+**Project health bar:** above the cards on My Projects Space, the share of projects in each status (green, yellow, red, no status), with how many. It counts the projects the page shows, so it follows the page's filter. It reads nothing more from ServiceNow. Turn it off in ⚙ > Projects.
+
 ## Card styles
 
 A card style is a preset. It fills in **Pick what to add** in ⚙, and you can change any of those choices: off, text, circle or rail. Your changes stay with that style, and **Reset** puts it back.

@@ -14,7 +14,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.117.0";
+  const VERSION = "3.118.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   // Two different versions would draw over each other without end, so only one runs in a frame. From v3.109 the newest
@@ -108,7 +108,7 @@
   };
   // One feature failing must not stop the others: each runs on its own, and a failure is reported once
   const FEATURE_NAMES = { boardCards: "Board cards (badges, icons, card styles)", boardTotals: "Point totals, sprint total and capacity rings",
-    plan: "The planning queue", cardView: "The story view", processForm: "Story form helpers", storyWindow: "The story form's window and the status box", toggle: "The Sprint planning button", byPerson: "As cards and By person on the Sprint Planning page", agStory: "The story view on the Sprint Planning page" };
+    plan: "The planning queue", cardView: "The story view", processForm: "Story form helpers", storyWindow: "The story form's window and the status box", toggle: "The Sprint planning button", byPerson: "As cards and By person on the Sprint Planning page", agStory: "The story view on the Sprint Planning page", pmHealth: "The project health bar" };
   // A part that keeps failing (5 passes in a row) is switched off until the page reloads, and what it
   // drew is taken away, so that ServiceNow's own page shows instead of a half-drawn one
   const failures = {}, partsOff = new Set(), CLEANUPS = {};   // CLEANUPS: part -> how to remove what it drew
@@ -239,6 +239,7 @@
     { section: "agile", key: "spPeople", label: "As cards and By person", hint: "On the Agile board's Sprint Planning page: a switch that shows each sprint's stories as cards, in your card style, or grouped by who they're assigned to, with their points against the capacity per person", def: true },
     { section: "agile", key: "spStates", label: "Points by state in the bars", hint: "By person, on the Agile board's Sprint Planning page: each capacity bar is split by state, and a click on a state shows only its stories. Off: one plain bar with how full it is, in percent", def: true },
     { section: "agile", key: "spStory", label: "Story view", hint: "On the Agile board's Sprint Planning page: a story opens in the story view, as on a board, with the same choices as Card view. Off: ServiceNow's story form", def: true },
+    { section: "projects", key: "pmHealth", label: "Project health bar", hint: "Above the cards on the project page (My Projects Space): the share of the projects shown there in each status, following the page's filter", def: true },
     { section: "form", key: "condensed", label: "Condensed story form", hint: "Main fields only (Show all fields still works)", def: true }
   ];
   // The planning queue's fields: [field, label, shown side by side ("each") or once for both, on by default]
@@ -406,6 +407,10 @@
     css.id = "sn-spm-style";
     css.textContent = `
       .spm-ui.spm-by-switch{display:inline-flex;align-items:center;gap:12px;margin-left:16px;font-family:inherit;color:${SP.text}}
+      .spm-pm-health{padding:12px 16px 16px;font-family:inherit;font-size:14px;color:${SP.text}}
+      .spm-pm-keys{display:flex;flex-wrap:wrap;align-items:center;gap:4px 24px;margin-bottom:8px}.spm-pm-keys b{font-weight:700}
+      .spm-pm-keys > span{display:inline-flex;align-items:center;gap:6px}.spm-pm-keys i{width:10px;height:10px;border-radius:2px;flex:none}
+      .spm-pm-bar{display:flex;gap:2px;height:18px;border-radius:3px;overflow:hidden}.spm-pm-bar > span{min-width:3px}
       .spm-by-switch > div{display:inline-flex;border:1px solid ${SP.line2};border-radius:6px;overflow:hidden}
       .spm-by-switch button{font-family:inherit;font-size:14px;font-weight:700;color:${SP.link};background:${SP.bg};border:0;height:30px;padding:0 12px;cursor:pointer;white-space:nowrap}
       .spm-by-switch button[aria-pressed=true]{background:${SP.link};color:${SP.bg}}
@@ -1278,14 +1283,15 @@
   const SHORT = { sizeBar: "Story size bar", cvOn: "Restyle the card view", cvFacts: "Key facts strip", cvDetails: "Story details", cvSplit: "Story tabs",
     rollover: "⇥ Plan this story", wrapTitle: "Wrap long titles", wrapNote: "Wrap the note", ageColors: "Highlight overdue ages", totals: "Column and swimlane totals",
     sprintTotal: "Sprint total by the title", spPeople: "By person switch", spStates: "Points by state", spStory: "Story view", capacityRings: "Capacity rings on people",
-    condensed: "Condensed story form" };
+    condensed: "Condensed story form", pmHealth: "Project health bar" };
   /** @type {{ id: string, title: string, groups: [title: string, keys: string[]][] }[]} */
   const TABS = [
     { id: "cards", title: "Cards", groups: [["Card style", ["cardStyle"]], ["Pick what to add", ["@picks"]], ["On every card", ["sizeBar", "rollover", "wrapTitle", "wrapNote", "ageColors"]]] },
     { id: "totals", title: "Totals", groups: [["On the board", ["totals", "sprintTotal", "capacityRings"]], ["On the Sprint Planning page", ["spPeople", "spStates", "spStory"]], ["Capacity", ["@capacity"]]] },
     { id: "view", title: "Card view", groups: [["", ["cvOn"]], ["When you open a card", ["cvFacts", "cvDetails", "@order", "cvSplit"]]] },
     { id: "form", title: "Story form", groups: [["When you open a story's form", ["condensed"]]] },
-    { id: "plan", title: "Plan", groups: [["Stories in the planning queue", ["planMine"]], ["Fields in the planning queue", PLAN_FIELDS.map(([f]) => `plan_${f}`)], ["Partly done", ["planOneNote", "planSubtract"]]] }
+    { id: "plan", title: "Plan", groups: [["Stories in the planning queue", ["planMine"]], ["Fields in the planning queue", PLAN_FIELDS.map(([f]) => `plan_${f}`)], ["Partly done", ["planOneNote", "planSubtract"]]] },
+    { id: "projects", title: "Projects", groups: [["On the project page", ["pmHealth"]]] }
   ];
   // The options that do something on the cards as they are set now
   const inPanel = (k) => k === "sizeBar" ? shown("points") !== "off" : k === "wrapNote" ? shown("note") === "text" : k === "ageColors" ? shown("note") !== "off" || shown("step") !== "off" : true;
@@ -9079,6 +9085,51 @@
     }
   }
 
+  // ---- Project page (My Projects Space): the share of projects in each health status -------
+  // Counted from the cards the page itself holds, so it follows the page's filter and asks ServiceNow for nothing
+  const isProjectPage = /^\/(\$|%24)?pmhome\.do$/i.test(location.pathname) && /[?&]sysparm_entity=project(&|$)/i.test(location.search);
+  const PM_STATUSES = [["green", "Green", "#71e279"], ["yellow", "Yellow", "#fcc742"], ["red", "Red", "#f95050"]];   // the cards' own colours
+  const pmClear = () => document.querySelector(".spm-pm-health")?.remove();
+  CLEANUPS.pmHealth = pmClear;
+  const pmHealth = () => {
+    if (!isProjectPage) return;
+    const root = document.getElementById("sn-pm-home"), before = root && root.querySelector(".home-card-container");
+    if (!before || !settings().pmHealth) { pmClear(); return; }
+    let page = null;
+    try { page = W.angular.element(root).scope(); } catch {}
+    const cards = page && page.cards;
+    if (!Array.isArray(cards) || cards.some((c) => !c || !c.header || !("status" in c.header))) {
+      if (root.querySelector(".pm-home-card-wrpr")) warnOnce("pm-health", "The project page isn't built as expected, so it has no health bar");
+      pmClear();
+      return;
+    }
+    if (!page.loaded) return;   // a new filter's projects are on their way
+    if (!cards.length) { pmClear(); return; }
+    const by = new Map(PM_STATUSES.map(([key, name, color]) => [key, { name, color, n: 0 }])), none = { name: "No status", color: "#a9b7c1", n: 0 };
+    for (const c of cards) {
+      const key = String(c.header.status || "").toLowerCase();
+      if (!key || key === "no_status") { none.n++; continue; }
+      if (!by.has(key)) by.set(key, { name: squash((c.content || []).find((x) => x && x.internalValue === c.header.status)?.value || key), color: "#7db3ea", n: 0 });
+      by.get(key).n++;
+    }
+    const list = [...by.values(), none].filter((x) => x.n), look = JSON.stringify(list);
+    let box = root.querySelector(".spm-pm-health");
+    if (box && box.pmSig === look) return;
+    ensureStyles();
+    if (!box) { box = mk(document, "div"); box.className = "spm-ui spm-pm-health"; box.setAttribute("role", "group"); box.setAttribute("aria-label", "Project health"); before.before(box); }
+    box.pmSig = look;
+    const keys = mk(document, "div"), bar = mk(document, "div"); keys.className = "spm-pm-keys"; bar.className = "spm-pm-bar"; bar.setAttribute("aria-hidden", "true");   // the line above says it all
+    keys.append(mk(document, "b", byCount(cards.length, "project")));
+    for (const x of list) {
+      const key = mk(document, "span"), dot = mk(document, "i"), pct = Math.round(x.n / cards.length * 100);
+      dot.style.background = x.color;
+      key.append(dot, mk(document, "span", x.name), mk(document, "b", !pct ? "<1%" : pct === 100 && list.length > 1 ? ">99%" : `${pct}%`), mk(document, "span", `(${x.n})`));
+      keys.append(key);
+      bar.append(mk(document, "span", "", `flex:${x.n} 1 0;background:${x.color}`));
+    }
+    box.replaceChildren(keys, bar);
+  };
+
   // ---- Redraw the board only when something changed ---------------------------------
   // Going over every card twice a second kept the browser busy on a board nobody touched. Now the
   // cards and totals are redrawn when the board's own page changes, one of our requests comes back,
@@ -9156,6 +9207,7 @@
     safely("cardView", cardView);         // the board's card view: key facts, tabs
     safely("plan", planTick);             // the planning queue's button, and the queue while it's open
     safely("byPerson", byPerson);         // the Sprint Planning page: stories by person
+    safely("pmHealth", pmHealth);         // the project page: the share of projects in each status
     safely("health", healthBadge);
   };
   if (OFF) {   // turned off in ⚙: only the way back on
@@ -9181,6 +9233,6 @@
   const timer = setInterval(() => {
     const now = W.__snSprintPlanLoaded;
     if (now !== VERSION && noStop(now)) { stopHere(); stepBack(now); return; }
-    if (++ticks <= 20 || ticks % 4 === 0 || window === window.top || boardFrame || isAgilePage || gf()) tick();
+    if (++ticks <= 20 || ticks % 4 === 0 || window === window.top || boardFrame || isAgilePage || isProjectPage || gf()) tick();
   }, 500);
 })();

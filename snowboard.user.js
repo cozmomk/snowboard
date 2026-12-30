@@ -430,7 +430,7 @@
       .spm-pm-keys{display:flex;flex-wrap:wrap;align-items:center;gap:4px 24px;margin-bottom:8px}.spm-pm-keys b{font-weight:700}
       .spm-pm-keys > .spm-pm-key.spm-pm-key{display:inline-flex;align-items:center;gap:6px;min-height:0;margin:0;padding:2px 4px;border:0;border-radius:4px;background:none;color:inherit;font:inherit;cursor:pointer}
       .spm-pm-keys > .spm-pm-key.spm-pm-key:hover{background:${SP.hover}}.spm-pm-keys button:focus-visible{outline:2px solid ${SP.link};outline-offset:1px}
-      .spm-pm-keys > button.spm-by-clear.spm-by-clear{margin:0}.spm-pm-hidden{display:none !important}
+      .spm-pm-keys > button.spm-by-clear.spm-by-clear{min-height:0;margin:0;padding:2px 4px;border:0;background:none;color:${SP.link}}.spm-pm-keys > .spm-by-dim{opacity:.65}.spm-pm-hidden{display:none !important}
       .spm-pm-keys i{width:10px;height:10px;border-radius:2px;flex:none}
       .spm-pm-bar{display:flex;gap:2px;height:18px;border-radius:3px;overflow:hidden}.spm-pm-bar > span{min-width:3px;cursor:pointer}.spm-pm-bar > span:hover{filter:brightness(1.08)}
       .spm-by-switch > div{display:inline-flex;border:1px solid ${SP.line2};border-radius:6px;overflow:hidden}

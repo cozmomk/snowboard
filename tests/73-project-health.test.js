@@ -3,7 +3,7 @@
 const { start } = require("./lib/harness");
 
 const HTML = `<!doctype html><body style="margin:0;font:14px Lato,Arial"><div id="sn-pm-home"><div class="home-cards">
-<div class="breadcrumb-container">Active = true</div><div class="home-card-container"></div></div></div><script>
+<style>body button:not(.x):not(.y){min-height:32px;padding:8px;border:1px solid #888}</style><div class="breadcrumb-container">Active = true</div><div class="home-card-container"></div></div></div><script>
   window.scope = { loaded: false, cards: [] };
   window.angular = { element: (n) => ({ scope: () => (n.id ? window.scope : { card: window.scope.cards[[...n.parentElement.children].indexOf(n)] }) }) };
   window.show = (statuses) => {
@@ -35,7 +35,9 @@ module.exports = async (check) => {
     const mixed = ["green", "", "red", "yellow", "no_status", "green"], pick = (k) => p.click(`.spm-pm-key[data-status=${k}]`);
     const all = "6 projects|Green 33% (2)|Yellow 17% (1)|Red 17% (1)|No status 33% (2)";
     await p.evaluate((s) => window.show(s), mixed); await is(all);
+    const top = () => p.evaluate(() => document.querySelector(".spm-pm-bar").getBoundingClientRect().top), was = await top();
     await pick("green");
+    check("the bar stays in place, whatever the page's own buttons look like", (await top()) === was, [was, await top()]);
     check("a click on a status shows only its projects, and the shares stay", (await visible()) === "green,green" && await is(all.replace("6 projects", "2 of 6 projects")), [await visible(), await keys()]);
     await pick("no_status");
     check("No status too, also those left empty", (await visible()) === ",no_status", await visible());

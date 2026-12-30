@@ -70,7 +70,7 @@ Click a story, in any view or in the backlog, and it opens in [the story view](#
 
 ## The project page
 
-**Project health bar:** above the cards on My Projects Space, the share of projects in each status (green, yellow, red, no status), with how many. It counts the projects the page shows, so it follows the page's filter. It reads nothing more from ServiceNow. Turn it off in ⚙ > Projects.
+**Project health bar:** above the cards on My Projects Space, the share of projects in each status (green, yellow, red, no status), with how many. It counts the projects the page shows, so it follows the page's filter. Click a status, or its piece of the bar, to show only those projects; click it again, or **Show all**, to see all of them. That lasts until you leave the page, and doesn't change the page's own filter. It reads nothing more from ServiceNow. Turn it off in ⚙ > Projects.
 
 ## Card styles
 

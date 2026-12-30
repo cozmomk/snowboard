@@ -14,7 +14,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.118.0";
+  const VERSION = "3.119.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   // Two different versions would draw over each other without end, so only one runs in a frame. From v3.109 the newest
@@ -239,7 +239,7 @@
     { section: "agile", key: "spPeople", label: "As cards and By person", hint: "On the Agile board's Sprint Planning page: a switch that shows each sprint's stories as cards, in your card style, or grouped by who they're assigned to, with their points against the capacity per person", def: true },
     { section: "agile", key: "spStates", label: "Points by state in the bars", hint: "By person, on the Agile board's Sprint Planning page: each capacity bar is split by state, and a click on a state shows only its stories. Off: one plain bar with how full it is, in percent", def: true },
     { section: "agile", key: "spStory", label: "Story view", hint: "On the Agile board's Sprint Planning page: a story opens in the story view, as on a board, with the same choices as Card view. Off: ServiceNow's story form", def: true },
-    { section: "projects", key: "pmHealth", label: "Project health bar", hint: "Above the cards on the project page (My Projects Space): the share of the projects shown there in each status, following the page's filter", def: true },
+    { section: "projects", key: "pmHealth", label: "Project health bar", hint: "Above the cards on the project page (My Projects Space): the share of the projects shown there in each status, following the page's filter. Click a status to show only its projects", def: true },
     { section: "form", key: "condensed", label: "Condensed story form", hint: "Main fields only (Show all fields still works)", def: true }
   ];
   // The planning queue's fields: [field, label, shown side by side ("each") or once for both, on by default]
@@ -409,8 +409,11 @@
       .spm-ui.spm-by-switch{display:inline-flex;align-items:center;gap:12px;margin-left:16px;font-family:inherit;color:${SP.text}}
       .spm-pm-health{padding:12px 16px 16px;font-family:inherit;font-size:14px;color:${SP.text}}
       .spm-pm-keys{display:flex;flex-wrap:wrap;align-items:center;gap:4px 24px;margin-bottom:8px}.spm-pm-keys b{font-weight:700}
-      .spm-pm-keys > span{display:inline-flex;align-items:center;gap:6px}.spm-pm-keys i{width:10px;height:10px;border-radius:2px;flex:none}
-      .spm-pm-bar{display:flex;gap:2px;height:18px;border-radius:3px;overflow:hidden}.spm-pm-bar > span{min-width:3px}
+      .spm-pm-keys > .spm-pm-key.spm-pm-key{display:inline-flex;align-items:center;gap:6px;min-height:0;margin:0;padding:2px 4px;border:0;border-radius:4px;background:none;color:inherit;font:inherit;cursor:pointer}
+      .spm-pm-keys > .spm-pm-key.spm-pm-key:hover{background:${SP.hover}}.spm-pm-keys button:focus-visible{outline:2px solid ${SP.link};outline-offset:1px}
+      .spm-pm-keys > button.spm-by-clear.spm-by-clear{margin:0}.spm-pm-hidden{display:none !important}
+      .spm-pm-keys i{width:10px;height:10px;border-radius:2px;flex:none}
+      .spm-pm-bar{display:flex;gap:2px;height:18px;border-radius:3px;overflow:hidden}.spm-pm-bar > span{min-width:3px;cursor:pointer}.spm-pm-bar > span:hover{filter:brightness(1.08)}
       .spm-by-switch > div{display:inline-flex;border:1px solid ${SP.line2};border-radius:6px;overflow:hidden}
       .spm-by-switch button{font-family:inherit;font-size:14px;font-weight:700;color:${SP.link};background:${SP.bg};border:0;height:30px;padding:0 12px;cursor:pointer;white-space:nowrap}
       .spm-by-switch button[aria-pressed=true]{background:${SP.link};color:${SP.bg}}
@@ -9089,7 +9092,16 @@
   // Counted from the cards the page itself holds, so it follows the page's filter and asks ServiceNow for nothing
   const isProjectPage = /^\/(\$|%24)?pmhome\.do$/i.test(location.pathname) && /[?&]sysparm_entity=project(&|$)/i.test(location.search);
   const PM_STATUSES = [["green", "Green", "#71e279"], ["yellow", "Yellow", "#fcc742"], ["red", "Red", "#f95050"]];   // the cards' own colours
-  const pmClear = () => document.querySelector(".spm-pm-health")?.remove();
+  let pmOnly = "";   // the one status whose projects show; for this visit only, and never the page's own filter
+  const pmKey = (c) => String(c.header.status || "").toLowerCase() || "no_status";
+  const pmHide = (root) => {
+    for (const n of root.querySelectorAll(".pm-home-card-wrpr")) {
+      const card = pmOnly && W.angular.element(n).scope()?.card, hide = !!card && pmKey(card) !== pmOnly;
+      if (n.classList.contains("spm-pm-hidden") !== hide) n.classList.toggle("spm-pm-hidden", hide);
+    }
+  };
+  const pmClear = () => { pmOnly = ""; document.querySelector(".spm-pm-health")?.remove(); document.querySelectorAll(".spm-pm-hidden").forEach((n) => n.classList.remove("spm-pm-hidden")); };
+  const pmPick = (key) => { pmOnly = pmOnly === key ? "" : key; safely("pmHealth", pmHealth); };
   CLEANUPS.pmHealth = pmClear;
   const pmHealth = () => {
     if (!isProjectPage) return;
@@ -9105,29 +9117,38 @@
     }
     if (!page.loaded) return;   // a new filter's projects are on their way
     if (!cards.length) { pmClear(); return; }
-    const by = new Map(PM_STATUSES.map(([key, name, color]) => [key, { name, color, n: 0 }])), none = { name: "No status", color: "#a9b7c1", n: 0 };
+    const by = new Map(PM_STATUSES.map(([key, name, color]) => [key, { key, name, color, n: 0 }])), none = { key: "no_status", name: "No status", color: "#a9b7c1", n: 0 };
     for (const c of cards) {
-      const key = String(c.header.status || "").toLowerCase();
-      if (!key || key === "no_status") { none.n++; continue; }
-      if (!by.has(key)) by.set(key, { name: squash((c.content || []).find((x) => x && x.internalValue === c.header.status)?.value || key), color: "#7db3ea", n: 0 });
+      const key = pmKey(c);
+      if (key === none.key) { none.n++; continue; }
+      if (!by.has(key)) by.set(key, { key, name: squash((c.content || []).find((x) => x && x.internalValue === c.header.status)?.value || key), color: "#7db3ea", n: 0 });
       by.get(key).n++;
     }
-    const list = [...by.values(), none].filter((x) => x.n), look = JSON.stringify(list);
+    const list = [...by.values(), none].filter((x) => x.n);
+    if (!list.some((x) => x.key === pmOnly)) pmOnly = "";   // the page's filter left none of those
+    pmHide(root);
+    const look = JSON.stringify([list, pmOnly]), only = list.find((x) => x.key === pmOnly);
     let box = root.querySelector(".spm-pm-health");
     if (box && box.pmSig === look) return;
     ensureStyles();
     if (!box) { box = mk(document, "div"); box.className = "spm-ui spm-pm-health"; box.setAttribute("role", "group"); box.setAttribute("aria-label", "Project health"); before.before(box); }
     box.pmSig = look;
     const keys = mk(document, "div"), bar = mk(document, "div"); keys.className = "spm-pm-keys"; bar.className = "spm-pm-bar"; bar.setAttribute("aria-hidden", "true");   // the line above says it all
-    keys.append(mk(document, "b", byCount(cards.length, "project")));
+    keys.append(mk(document, "b", only ? `${only.n} of ${byCount(cards.length, "project")}` : byCount(cards.length, "project")));
     for (const x of list) {
-      const key = mk(document, "span"), dot = mk(document, "i"), pct = Math.round(x.n / cards.length * 100);
-      dot.style.background = x.color;
+      const key = mk(document, "button"), piece = mk(document, "span", "", `flex:${x.n} 1 0;background:${x.color}`), dot = mk(document, "i"), pct = Math.round(x.n / cards.length * 100);
+      key.className = "spm-pm-key"; dot.style.background = x.color;
       key.append(dot, mk(document, "span", x.name), mk(document, "b", !pct ? "<1%" : pct === 100 && list.length > 1 ? ">99%" : `${pct}%`), mk(document, "span", `(${x.n})`));
+      key.type = "button"; key.dataset.status = x.key; key.setAttribute("aria-pressed", String(x === only));
+      key.title = piece.title = x === only ? "Show all projects" : `Show only ${x.name}`;
+      for (const n of [key, piece]) { n.classList.toggle("spm-by-dim", !!only && x !== only); n.addEventListener("click", () => pmPick(x.key)); }
       keys.append(key);
-      bar.append(mk(document, "span", "", `flex:${x.n} 1 0;background:${x.color}`));
+      bar.append(piece);
     }
+    if (only) { const all = mk(document, "button", "Show all"); all.type = "button"; all.className = "spm-by-clear"; all.addEventListener("click", () => pmPick(pmOnly)); keys.append(all); }
+    const focus = box.contains(document.activeElement) && document.activeElement.dataset.status;
     box.replaceChildren(keys, bar);
+    if (focus) [...keys.querySelectorAll("button")].find((n) => n.dataset.status === focus)?.focus();
   };
 
   // ---- Redraw the board only when something changed ---------------------------------

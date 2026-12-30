@@ -6,6 +6,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.119.0 | Project page: **click a status in the health bar to show only its projects**, No status too. The bar keeps everyone's shares. Click it again, or **Show all**, for all of them. Your page filter isn't changed |
 | 3.118.0 | Project page (My Projects Space): **a bar with the share of projects in each health status**, projects without a status included. It counts the projects the page shows, so it follows the filter. ⚙ > Projects turns it off |
 | 3.117.0 | Cards: **click a missing field's letter (E, T, P) to fill it in** right there: a small box with recent and team picks, and search. With several missing, its letters switch between them. The missing-fields circle opens it too, instead of the story |
 | 3.116.0 | Sprint Planning page, **By person**: the whole sprint's bar is **in the sprint's own row**, and takes the space that's free there. The row under it and its color key are gone: point at any piece for the names and points of every state |

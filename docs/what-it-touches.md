@@ -30,7 +30,7 @@ Checked against the v3.85.0 code. Names in brackets, such as `editPoints`, are f
 | `sys_audit` (**only with Time in step on in ⚙**) | For the stories on the board: when their **state** last changed (`documentkey`, `sys_created_on`; state changes only), for the time in this step | — |
 | `sys_history_set`, `sys_history_line` (**only with those same choices, and only if `sys_audit` can't be read**) | The record history the form's activity stream shows: each story's history set (`sys_id`, `id`), then its **state** lines (`set`, `update_time`; state only). A story with no history kept yet shows its age. If neither can be read, every card shows the story's age and ⚙ notes it | — |
 
-**The project page** (since v3.118.0): the bar above the cards counts the projects the page has already loaded. It sends no request and saves nothing.
+**The project page** (since v3.118.0): the bar above the cards counts the projects the page has already loaded, and can sort them on your screen (since v3.123.0). It sends no request and saves nothing.
 
 **The project page's compact cards** (since v3.121.0, only with **Compact cards** on in ⚙) save nothing. When the projects shown change, they read, for those projects: from `pm_project`, the priority and costs (`budget_cost`, `cost`, `work_cost`, `capex_cost`, `opex_cost`, `forecast_cost`); from `project_status`, the newest report's date, and the date and cost rating of reports from the last 60 days; and the **number** of active tasks (`pm_project_task`) and active stories. **On hover only**, once per project: its newest status report (`executive_summary`, `schedule`, `scope`, `cost`, `resources`, `u_next_milestone_date`), or its active tasks (`short_description`, `end_date`, `sys_updated_on`).
 

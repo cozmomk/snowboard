@@ -88,6 +88,22 @@ module.exports = async (check) => {
     await p.locator(".spm-pm-line").first().click();
     check("a click still opens the project", (await p.evaluate(() => window.opened.join())) === "0");
 
+    // Sorted by age, manager or budget: the cards say so. Made to stay in place here: only the text matters
+    await p.evaluate(() => { window.scope.$evalAsync = () => {}; });
+    const by = (k) => p.click(`[data-at="sort ${k}"]`), meta = async () => { const out = []; for (let i = 0; i < 8; i++) out.push((await text(i))[1].replace(/^.*(Executing|Pending|Complete) /, "")); return out; };
+    const back = (y, mo, d) => { const n = new Date(), x = new Date(n.getFullYear() - y, n.getMonth() - mo, Math.min(n.getDate(), 28) - d); return `${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}-${x.getFullYear()}`; };
+    const start0 = (value, displayName) => ({ value, displayName });
+    await p.evaluate((d) => d.forEach((x, i) => { window.scope.cards[i].header.dates[0] = x; }), [start0(`${back(1, 4, 0)} (A)`, "Actual start date"), start0(back(0, 2, 0), "Planned start date"), start0(ymd(-10).replace(/^(\d+)-(.*)$/, "$2-$1"), "Planned start date"), start0("", "Planned start date"), start0(`${back(2, 0, 0)} (A)`, "Actual start date")]);
+    await by("age");
+    const ages = await meta();
+    check("sorted by age: each card says its age, from the actual or planned start, in place of the due date", ages[0] === "Age 1 yr 4 mo" && ages[1] === "Age 2 mo" && ages[2] === "Starts in 10 days" && ages[3] === "No start date" && ages[4] === "Age 2 yr", ages);
+    await by("manager");
+    const named = await meta();
+    check("sorted by project manager: the name", named[0] === "Pat Doe" && named[3] === "No project manager", named);
+    await by("budget");
+    check("another sort: the due date again", (await meta())[0] === "Due Mar 27, 2027", await meta());
+    await by("budget"); await by("budget");
+
     const m = asked.length;
     await show([all[2], all[0]]);
     await h.until(async () => (await text(1))[5]?.includes("stories"), 4000, "new filter").catch(() => {});

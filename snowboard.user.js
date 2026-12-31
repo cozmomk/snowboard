@@ -2,7 +2,7 @@
 // @name         ServiceNow Sprint Plan Mode
 // @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.121.0
+// @version      3.121.1
 // @description  Plan the sprint, and see and edit more on the cards and in the story view, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -33,7 +33,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.121.0";
+  const VERSION = "3.121.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   // Two different versions would draw over each other without end, so only one runs in a frame. From v3.109 the newest
@@ -109,10 +109,24 @@
   const healthList = () => {
     try { return (window.top.__spmHealth = window.top.__spmHealth || []); } catch { return (window.__spmHealth = window.__spmHealth || []); }
   };
+  // Each frame marks its own when its page is left (left: true): the list outlives it, and what went
+  // wrong there isn't a problem on the page that comes next
+  const ownReports = [];
   const report = (key, msg, level) => {
-    const list = healthList();
-    if (!list.some((x) => x.key === key)) list.push({ key, msg, level, at: Date.now(), where: location.pathname });
+    const list = healthList(), at = list.findIndex((x) => x.key === key);
+    if (at >= 0 && !list[at].left) return;
+    if (at >= 0) list.splice(at, 1);
+    const x = { key, msg, level, at: Date.now(), where: location.pathname, left: false };
+    ownReports.push(x); list.push(x);
   };
+  window.addEventListener("pagehide", (e) => { if (!e.persisted) for (const x of ownReports) x.left = true; });
+  // It works again: the warning goes, and a next failure is reported anew
+  const worksAgain = (key) => {
+    warned.delete(key);
+    const list = healthList(), at = list.findIndex((x) => x.key === key);
+    if (at >= 0) list.splice(at, 1);
+  };
+  const problemsNow = () => healthList().filter((x) => x.level === "problem" && !x.left);
   const warnOnce = (key, msg) => {
     if (warned.has(key)) return;
     warned.add(key);
@@ -1308,7 +1322,7 @@
     if (window !== window.top) return;
     const gear = document.getElementById("sn-spm-gear");
     if (!gear) return;
-    const problems = healthList().filter((x) => x.level === "problem").length;
+    const problems = problemsNow().length;
     let dot = gear.querySelector(".spm-health-dot");
     if (!problems) { dot?.remove(); gear.title = "SNOWboard settings: choose what's shown"; return; }
     if (!dot) {
@@ -1502,26 +1516,27 @@
   };
   // Problems: one banner when there are any; Details opens the list with Copy details
   const healthSection = () => {
-    const list = healthList(), problems = list.filter((x) => x.level === "problem");
+    const list = healthList(), problems = problemsNow(), notes = list.filter((x) => x.level !== "problem" && !x.left).length;
+    const earlier = list.filter((x) => x.level === "problem" && x.left).length, count = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
     if (!list.length) return null;
     const box = el("div", "", problems.length
       ? "margin:0 12px 8px;background:#fff4d6;border:1px solid #f0d58a;color:#6b4700;border-radius:5px;padding:8px 12px;font-size:13px"
       : `margin:0 12px 8px;background:#f4f6f8;border:1px solid ${C.line};color:${C.muted};border-radius:5px;padding:8px 12px;font-size:13px`);
     box.className = "spm-health";
     const head = el("div", "", "display:flex;gap:6px;align-items:center");
-    head.append(el("span", problems.length ? `⚠ ${problems.length} problem${problems.length === 1 ? "" : "s"} on this page` : `ℹ ${list.length} note${list.length === 1 ? "" : "s"} on this page`, "flex:1"));
+    head.append(el("span", problems.length ? `⚠ ${count(problems.length, "problem")} on this page` : notes ? `ℹ ${count(notes, "note")} on this page` : `ℹ ${count(earlier || list.length, earlier ? "problem" : "note")} on an earlier page`, "flex:1"));
     const details = el("div", "", "display:none;margin-top:5px");
     const toggle = smallButton("Details", () => { const open = details.style.display === "none"; details.style.display = open ? "block" : "none"; toggle.textContent = open ? "Hide" : "Details"; });
     toggle.style.cssText = "border:0;background:none;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font-size:13px";
     head.append(toggle);
     for (const x of list) {
       const row = el("div", "", "display:flex;gap:6px;padding:2px 0;line-height:1.35");
-      row.append(el("span", x.level === "problem" ? "⚠" : "ℹ", "flex:0 0 auto"), el("span", x.msg));
+      row.append(el("span", x.level === "problem" ? "⚠" : "ℹ", "flex:0 0 auto"), el("span", x.left ? `Earlier page (${x.where}, ${hhmm(x.at)}): ${x.msg}` : x.msg));
       details.append(row);
     }
     const copy = smallButton("Copy details", () => {
       const text = [`SNOWboard v${VERSION}`, `Page: ${location.pathname}`, ...list.map((x) =>
-        `${x.level === "problem" ? "Problem" : "Note"} (${x.where}, ${new Date(x.at).toLocaleTimeString()}): ${x.msg}`)].join("\n");
+        `${x.level === "problem" ? "Problem" : "Note"} (${x.left ? "earlier page " : ""}${x.where}, ${new Date(x.at).toLocaleTimeString()}): ${x.msg}`)].join("\n");
       (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => { copy.textContent = "Copied"; }, () => { window.prompt("Copy these details:", text); });
     });
     copy.style.marginTop = "4px";
@@ -1593,7 +1608,7 @@
     for (const x of [...list].sort((a, b) => a.ok - b.ok)) box.append(el("div", `${x.ok ? "✓" : "⚠"} ${x.name}${x.ok || !x.use ? "" : `. Used for: ${x.use}`}`, `margin-top:4px;color:${x.ok ? C.muted : C.text}`));
     const copy = smallButton("Copy result", () => {
       const text = [`SNOWboard v${VERSION}, page check`, ...list.map((x) => `${x.ok ? "OK" : "MISSING"} ${x.name} (${x.count})`), ...(page.length ? [] : ["No known board or story on this page"]),
-        ...healthList().map((x) => `${x.level === "problem" ? "Problem" : "Note"}: ${x.msg}`)].join("\n");
+        ...healthList().map((x) => `${x.level === "problem" ? "Problem" : "Note"}${x.left ? ` (earlier page ${x.where})` : ""}: ${x.msg}`)].join("\n");
       (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => { copy.textContent = "Copied"; }, () => { window.prompt("Copy this result:", text); });
     });
     copy.style.marginTop = "8px";
@@ -1782,6 +1797,9 @@
       const err = tooSlow(e, wait);
       const n = (was ? was.n : 0) + 1;
       failedReads[path] = { n, error: err.message, until: n < 2 ? 0 : Date.now() + Math.min(5000 * 2 ** (n - 2), 3e5) };
+      // Leaving the page cuts its reads off, and says so just before the page goes: the same error as a
+      // dropped connection. A page that is left never gets past this wait, so nobody is told
+      if (err.name === "TypeError" || err.name === "AbortError") await new Promise((go) => setTimeout(go, 500));
       throw err;
     } finally { if (!own) boardChanged(true); }
   };
@@ -2306,6 +2324,7 @@
           if (changed) boardChanged(true);
         });
     })
+      .then(() => worksAgain("card-lookup"))
       .catch((err) => { boardChanged(); warnOnce("card-lookup", `Couldn't read the stories on the board (${err.message}); badges, icons and totals can't be filled in`); })
       .finally(() => { cardFetching = false; });
   };

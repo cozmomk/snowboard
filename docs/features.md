@@ -76,7 +76,14 @@ Click a story, in any view or in the backlog, and it opens in [the story view](#
 - **Combine:** pick Yellow, then choose **Phase**, and the bar shows which phases the yellow projects are in. One pick each for status, phase and state. Each shows as a tag, such as **Status: Yellow**; click it to remove it, or **Show all** to remove them all.
 - **What it counts:** the projects the page shows, so it follows the page's filter, which it never changes. Your picks last until you leave the page. It reads nothing more from ServiceNow.
 
-Turn it off in ⚙ > Projects.
+**Compact cards:** each project's card is about 40% shorter and shows what needs attention. A click still opens the project.
+
+- **Top:** the name, a **Critical** or **High** priority, and the project manager. Then its status, phase, due date and percent complete.
+- **Last report:** how long ago the last status report was. Amber after 14 days, red after 28. **None yet** is amber only while the project is Work in Progress, and closed projects aren't marked. Point at it for the summary, the report's ratings and the next milestone.
+- **Cost:** what's spent of the budget, in red when it's over. With no budget or nothing spent, it shows what there is, such as the planned cost, with the last report's cost rating. Point at it for every amount.
+- **Last line:** late tasks, issues, risks, actions and active stories, each only when there are any. Point at it for the late tasks, the next ones due, when the tasks were last updated, and a missed milestone.
+
+Turn either off in ⚙ > Projects.
 
 ## Card styles
 

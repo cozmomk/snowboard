@@ -14,7 +14,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.120.0";
+  const VERSION = "3.121.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   // Two different versions would draw over each other without end, so only one runs in a frame. From v3.109 the newest
@@ -108,7 +108,7 @@
   };
   // One feature failing must not stop the others: each runs on its own, and a failure is reported once
   const FEATURE_NAMES = { boardCards: "Board cards (badges, icons, card styles)", boardTotals: "Point totals, sprint total and capacity rings",
-    plan: "The planning queue", cardView: "The story view", processForm: "Story form helpers", storyWindow: "The story form's window and the status box", toggle: "The Sprint planning button", byPerson: "As cards and By person on the Sprint Planning page", agStory: "The story view on the Sprint Planning page", pmHealth: "The bar on the project page" };
+    plan: "The planning queue", cardView: "The story view", processForm: "Story form helpers", storyWindow: "The story form's window and the status box", toggle: "The Sprint planning button", byPerson: "As cards and By person on the Sprint Planning page", agStory: "The story view on the Sprint Planning page", pmHealth: "The bar on the project page", pmCards: "The compact cards on the project page" };
   // A part that keeps failing (5 passes in a row) is switched off until the page reloads, and what it
   // drew is taken away, so that ServiceNow's own page shows instead of a half-drawn one
   const failures = {}, partsOff = new Set(), CLEANUPS = {};   // CLEANUPS: part -> how to remove what it drew
@@ -240,6 +240,7 @@
     { section: "agile", key: "spStates", label: "Points by state in the bars", hint: "By person, on the Agile board's Sprint Planning page: each capacity bar is split by state, and a click on a state shows only its stories. Off: one plain bar with how full it is, in percent", def: true },
     { section: "agile", key: "spStory", label: "Story view", hint: "On the Agile board's Sprint Planning page: a story opens in the story view, as on a board, with the same choices as Card view. Off: ServiceNow's story form", def: true },
     { section: "projects", key: "pmHealth", label: "Status, phase and state bar", hint: "Above the cards on the project page (My Projects Space): the share of the projects shown there in each status, phase or state, following the page's filter. Click one to show only its projects; picks in all three combine", def: true },
+    { section: "projects", key: "pmCards", label: "Compact cards", hint: "On the project page (My Projects Space): shorter cards that also show the last status report (amber after 14 days, red after 28), the cost, a Critical or High priority, and active stories. Point at a line for more. Off: ServiceNow's cards", def: true },
     { section: "form", key: "condensed", label: "Condensed story form", hint: "Main fields only (Show all fields still works)", def: true }
   ];
   // The planning queue's fields: [field, label, shown side by side ("each") or once for both, on by default]
@@ -399,7 +400,7 @@
   // ServiceNow's own colours on the Sprint Planning page, from its theme, with the ones it has now to fall back on
   const themed = (name, rgb) => `rgb(var(--now-${name},${rgb}))`;
   const SP = { text: themed("color_text--primary", "23,43,49"), bg: themed("color_background--primary", "255,255,255"), soft: themed("color_background--secondary", "243,248,249"),
-    hover: themed("color_background--tertiary", "229,237,240"), line: themed("color_border--tertiary", "215,225,229"), line2: "rgb(177,195,201)", link: "rgb(0,104,132)" };
+    hover: themed("color_background--tertiary", "229,237,240"), line: themed("color_border--tertiary", "215,225,229"), line2: "rgb(177,195,201)", soft2: themed("color_text--secondary", "78,98,105"), link: "rgb(0,104,132)" };
   const ensureStyles = (doc = document) => {
     realBold(doc);   // first: the page's fonts may load after our stylesheet
     if (doc.getElementById("sn-spm-style")) return;
@@ -417,6 +418,22 @@
       .spm-pm-health .spm-pm-tag.spm-pm-b{padding:2px 8px;border-radius:12px;background:${SP.hover};font-size:13px}.spm-pm-health .spm-pm-tag.spm-pm-b:hover{background:${SP.line}}
       .spm-pm-health .spm-pm-all.spm-pm-b{color:${SP.link}}
       .spm-pm-keys{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin:0 0 8px -4px}.spm-pm-keys > .spm-by-dim{opacity:.65}.spm-pm-hidden{display:none !important}
+      #sn-pm-home .home-cards .card.spm-pm-on{height:auto;min-height:100%;box-sizing:border-box}#sn-pm-home .home-cards .card.spm-pm-on > :not(.spm-pm-card){display:none !important}.pm-home-card-wrpr .sn-tile.spm-pm-tile{height:calc(100% - 20px);min-height:0}
+      #sn-pm-home .home-cards .card.spm-pm-on.spm-pm-nost{border-top:4px solid #a9b7c1}
+      .spm-pm-card{box-sizing:border-box;width:100%;padding:12px 16px;display:flex;flex-direction:column;gap:8px;font-family:inherit;font-size:13px;line-height:20px;color:${SP.text};text-align:left}
+      #sn-pm-home .spm-pm-card *{line-height:20px}#sn-pm-home .spm-pm-card .spm-pm-meta *,#sn-pm-home .spm-pm-card .spm-pm-done *{line-height:18px}   /* the page has its own per tag */
+      .spm-pm-card b{font-weight:600}.spm-pm-card .spm-pm-soft{color:${SP.soft2}}
+      .spm-pm-head{display:flex;align-items:flex-start;gap:8px;min-height:28px}.spm-pm-name{flex:1;min-width:0;margin:0;padding-top:4px;font-size:14px;font-weight:700;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+      .spm-pm-head .spm-pm-pill{margin-top:4px}
+      .spm-pm-who{flex:none;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;overflow:hidden;background:${SP.hover};font-size:11px;font-weight:700}
+      .spm-pm-who img{width:100%;height:100%;object-fit:cover}.spm-pm-who.spm-pm-nobody{box-sizing:border-box;border:1px dashed ${SP.line2};background:none}
+      .spm-pm-meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px;line-height:18px;color:${SP.soft2}}.spm-pm-meta b{color:${SP.text}}
+      .spm-pm-done{display:flex;align-items:center;gap:8px;line-height:18px}.spm-pm-done > span{flex:1;height:6px;border-radius:3px;overflow:hidden;background:${SP.hover}}.spm-pm-done i{display:block;height:100%;background:${SP.link}}.spm-pm-done b{font-weight:700;min-width:32px;text-align:right}
+      .spm-pm-line{display:flex;gap:8px;margin:-2px -8px;padding:0 8px;border-radius:4px}.spm-pm-line > .spm-pm-soft:first-child{flex:none;width:76px}.spm-pm-line:hover,.spm-pm-line:focus-visible{background:${SP.soft}}
+      .spm-pm-line > span:last-child{display:flex;flex-wrap:wrap;gap:4px 6px;min-width:0}.spm-pm-line.spm-pm-counts{margin:0 -8px}
+      .spm-pm-pill{flex:none;padding:0 8px;border-radius:10px;font-size:13px;line-height:20px;font-weight:600;white-space:nowrap;background:${SP.hover};color:${SP.text}}
+      .spm-pm-pill.spm-pm-amber{background:#fff1cc;color:#6b4700}.spm-pm-pill.spm-pm-red{background:#fde3e3;color:#a11212}.spm-pm-pill.spm-pm-top1{background:${SP.text};color:${SP.bg}}
+      .spm-pm-row{display:flex;justify-content:space-between;gap:16px}.spm-pm-row > :last-child{flex:none}.spm-pm-more{margin-top:4px}
       .spm-pm-keys i{width:10px;height:10px;border-radius:2px;flex:none}
       .spm-pm-bar{display:flex;gap:2px;height:18px;border-radius:3px;overflow:hidden}.spm-pm-bar > span{min-width:3px;cursor:pointer}.spm-pm-bar > span:hover{filter:brightness(1.08)}
       .spm-by-switch > div{display:inline-flex;border:1px solid ${SP.line2};border-radius:6px;overflow:hidden}
@@ -1291,7 +1308,7 @@
   const SHORT = { sizeBar: "Story size bar", cvOn: "Restyle the card view", cvFacts: "Key facts strip", cvDetails: "Story details", cvSplit: "Story tabs",
     rollover: "⇥ Plan this story", wrapTitle: "Wrap long titles", wrapNote: "Wrap the note", ageColors: "Highlight overdue ages", totals: "Column and swimlane totals",
     sprintTotal: "Sprint total by the title", spPeople: "By person switch", spStates: "Points by state", spStory: "Story view", capacityRings: "Capacity rings on people",
-    condensed: "Condensed story form", pmHealth: "Status, phase and state bar" };
+    condensed: "Condensed story form", pmHealth: "Status, phase and state bar", pmCards: "Compact cards" };
   /** @type {{ id: string, title: string, groups: [title: string, keys: string[]][] }[]} */
   const TABS = [
     { id: "cards", title: "Cards", groups: [["Card style", ["cardStyle"]], ["Pick what to add", ["@picks"]], ["On every card", ["sizeBar", "rollover", "wrapTitle", "wrapNote", "ageColors"]]] },
@@ -1299,7 +1316,7 @@
     { id: "view", title: "Card view", groups: [["", ["cvOn"]], ["When you open a card", ["cvFacts", "cvDetails", "@order", "cvSplit"]]] },
     { id: "form", title: "Story form", groups: [["When you open a story's form", ["condensed"]]] },
     { id: "plan", title: "Plan", groups: [["Stories in the planning queue", ["planMine"]], ["Fields in the planning queue", PLAN_FIELDS.map(([f]) => `plan_${f}`)], ["Partly done", ["planOneNote", "planSubtract"]]] },
-    { id: "projects", title: "Projects", groups: [["On the project page", ["pmHealth"]]] }
+    { id: "projects", title: "Projects", groups: [["On the project page", ["pmHealth", "pmCards"]]] }
   ];
   // The options that do something on the cards as they are set now
   const inPanel = (k) => k === "sizeBar" ? shown("points") !== "off" : k === "wrapNote" ? shown("note") === "text" : k === "ageColors" ? shown("note") !== "off" || shown("step") !== "off" : true;
@@ -9181,6 +9198,195 @@
     if (focus) { const all = [...box.querySelectorAll("button")]; (all.find((n) => n.dataset.at === focus) || all.find((n) => n.dataset.at === `by ${by.id}`)).focus(); }   // a removed tag leaves it on Show by
   };
 
+  // ---- Project page: compact cards -------------------------------------------------
+  // Drawn inside ServiceNow's own card, whose parts are only hidden, so a click still opens the project.
+  // Most of it is what the page already holds. Dates of the last reports, costs, priority, tasks and stories
+  // are read once for all projects shown; what a hover adds is read when it's asked for
+  const PM_AMBER = 14, PM_RED = 28, dayMs = 864e5;
+  let pmVersion = 0, pmFor = "", /** @type {{ info: Map<string, any>, off: Set<string>, done: Set<string> }} */ pmData = { info: new Map(), off: new Set(), done: new Set() };
+  const pmMoreReads = new Map();   // project and kind -> its hover's read
+  const pmStat = (r) => r?.groupby_fields?.[0]?.value;
+  const pmLoad = (ids) => {
+    const data = pmData = { info: new Map(ids.map((id) => [id, {}])), off: new Set(), done: new Set() };
+    pmMoreReads.clear();
+    // Only answers about these projects count: ServiceNow ignores a condition it doesn't know
+    const read = (part, path, take) => inBatches(ids, 100, (some) => api(path(encodeURIComponent(some.join(","))), true).then((rows) => {
+      for (const r of Array.isArray(rows) ? rows : []) { const at = data.info.get(r.sys_id || uvVal(r.project) || pmStat(r)); if (at) take(at, r); }
+    })).catch((err) => { data.off.add(part); warnOnce(`pm-${part}`, `The project cards couldn't read ${part} (${err && err.message})`); })
+      .then(() => { data.done.add(part); if (data === pmData) { pmVersion++; safely("pmCards", pmCards); } });
+    const since = new Date(Date.now() - 60 * dayMs).toISOString().slice(0, 10);
+    read("costs", (q) => `/api/now/table/pm_project?sysparm_query=sys_idIN${q}&sysparm_fields=sys_id,priority,budget_cost,cost,work_cost,capex_cost,opex_cost,forecast_cost&sysparm_limit=1000`, (at, r) => { at.costs = r; });
+    read("reports", (q) => `/api/now/stats/project_status?sysparm_query=projectIN${q}&sysparm_max_fields=as_on&sysparm_group_by=project`, (at, r) => { at.report = String(r.stats?.max?.as_on || "").slice(0, 10); });
+    // the newest first, so the first one seen is the last report
+    read("ratings", (q) => `/api/now/table/project_status?sysparm_query=${encodeURIComponent(`as_on>=${since}^projectIN`)}${q}${encodeURIComponent("^ORDERBYDESCas_on^ORDERBYDESCsys_created_on")}&sysparm_fields=project,as_on,cost&sysparm_exclude_reference_link=true&sysparm_limit=2000`, (at, r) => { at.rating ??= { on: String(r.as_on || "").slice(0, 10), cost: r.cost || "" }; });
+    read("tasks", (q) => `/api/now/stats/pm_project_task?sysparm_query=${encodeURIComponent("active=true^top_taskIN")}${q}&sysparm_count=true&sysparm_group_by=top_task`, (at, r) => { at.tasks = +r.stats?.count || 0; });
+    read("stories", (q) => `/api/now/stats/${CFG.table}?sysparm_query=${encodeURIComponent("active=true^projectIN")}${q}&sysparm_count=true&sysparm_group_by=project`, (at, r) => { at.stories = +r.stats?.count || 0; });
+  };
+  const pmDay = (d) => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / dayMs);   // in the user's own time zone
+  const pmDaysSince = (ymd) => pmDay(new Date()) - Math.round(Date.parse(`${ymd}T00:00:00Z`) / dayMs);
+  const pmDate = (d, year = true) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(year ? { year: "numeric" } : {}) });
+  const pmYmd = (ymd) => pmDate(new Date(`${ymd}T12:00:00`));
+  // The card has its dates as text, in the user's format; one we can't read is shown as it is
+  const pmShownDate = (text) => {
+    const fmt = String(W.g_user_date_format || ""), t = String(text || "").trim(), at = {};
+    const parts = fmt.match(/yyyy|MM|dd/g) || [], nums = t.match(/\d+/g) || [];
+    if (parts.length !== 3 || nums.length !== 3) return t;
+    parts.forEach((k, i) => { at[k] = +nums[i]; });
+    const d = new Date(at.yyyy, at.MM - 1, at.dd);
+    return at.yyyy > 1900 && d.getMonth() === at.MM - 1 && d.getDate() === at.dd ? pmDate(d) : t;
+  };
+  const pmMoney = (n, sign) => `${sign}${new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 3 }).format(n)}`;
+  const pmWord = (v) => { const t = String(v || "").replace(/_/g, " "); return t.slice(0, 1).toUpperCase() + t.slice(1); };
+  const pmTone = (rating) => (/^red$/i.test(rating) ? "red" : /^yellow$/i.test(rating) ? "amber" : "");
+  const pmEl = (tag, cls, ...kids) => { const n = mk(document, tag); if (cls) n.className = cls; n.append(...kids); return n; };
+  const pmPill = (text, tone) => pmEl("span", `spm-pm-pill${tone ? ` spm-pm-${tone}` : ""}`, text);
+  // "3 Risks, 0 Issues, 0 Actions, 2 Delayed tasks" as counts, or null when it's worded differently
+  const PM_COUNTS = [[/delayed/i, "late task", "late tasks", "amber"], [/issue/i, "issue", "issues", "amber"], [/risk/i, "risk", "risks", ""], [/action/i, "action", "actions", ""]];
+  const pmCounts = (text) => {
+    const found = [...String(text || "").matchAll(/(\d+)\s+([^,]+)/g)], out = [];
+    for (const [re, one, many, tone] of /** @type {[RegExp, string, string, string][]} */ (PM_COUNTS)) {
+      const hit = found.find((m) => re.test(m[2]));
+      if (!hit) return null;
+      if (+hit[1]) out.push(pmPill(byCount(+hit[1], one, many), tone));
+    }
+    return out;
+  };
+  // A hover: rows of a name and a value, and plain lines. read: asked for once per project
+  const pmTip = (el, head, make, key = "", read = null) => hoverTip(el, () => {
+    const show = (parts) => {
+      const tip = openTip(el);
+      tip.style.minWidth = "240px";
+      tip.replaceChildren(mk(document, "div", head, "font-weight:600;margin-bottom:4px"), ...parts.map((x) => {
+        if (!Array.isArray(x)) return pmEl("div", "spm-pm-more", x);
+        return pmEl("div", "spm-pm-row", mk(document, "span", x[0]), mk(document, "span", x[1]));
+      }));
+      placeTip(el);
+    };
+    if (!read) { show(make()); return; }
+    let more = pmMoreReads.get(key);
+    if (!more) { more = read(); pmMoreReads.set(key, more); more.catch(() => pmMoreReads.delete(key)); }
+    show(["Loading…"]);
+    more.then((rows) => { if (noteTipFor === el) show(make(rows || [])); }, () => { if (noteTipFor === el) show(["Couldn't load the details. Point here again to retry"]); });
+  });
+  const pmPlain = (html) => squash(new DOMParser().parseFromString(String(html || "").replace(/<(br|\/p|\/li|\/div)\b[^>]*>/gi, " $&"), "text/html").body.textContent);
+  const pmReportTip = ([r]) => {
+    if (!r) return ["No status report yet"];
+    const text = pmPlain(r.executive_summary), days = pmDaysSince(String(r.as_on).slice(0, 10)), out = [];
+    if (text) out.push(text.length > 320 ? `${text.slice(0, 319).trimEnd()}…` : text);
+    for (const [f, name] of [["schedule", "Schedule"], ["scope", "Scope"], ["cost", "Cost"], ["resources", "Resources"]]) if (r[f]) out.push([name, pmWord(r[f])]);
+    if (/^\d{4}-\d\d-\d\d/.test(r.u_next_milestone_date || "")) out.push(["Next milestone", pmYmd(r.u_next_milestone_date.slice(0, 10))]);
+    if (days > PM_AMBER) out.push(`${byCount(days, "day")} old: more than ${days > PM_RED ? PM_RED : PM_AMBER} days`);
+    return out;
+  };
+  const pmTasksTip = (missed) => (rows) => {
+    const now = Date.now(), when = (t) => new Date(`${String(t.end_date).replace(" ", "T")}Z`), dated = rows.filter((t) => t.end_date && +when(t)).sort((a, b) => +when(a) - +when(b));
+    const late = dated.filter((t) => +when(t) < now), next = dated.filter((t) => +when(t) >= now), out = [];
+    const name = (t) => { const x = squash(t.short_description) || "No name"; return x.length > 44 ? `${x.slice(0, 43).trimEnd()}…` : x; };
+    for (const t of late.slice(0, 5)) out.push([name(t), `${byCount(Math.max(1, pmDay(new Date()) - pmDay(when(t))), "day")} late`]);
+    if (late.length > 5) out.push(`and ${late.length - 5} more late`);
+    if (!late.length) out.push(rows.length ? "No late tasks" : "No active tasks");
+    for (const t of next.slice(0, 2)) out.push([`Next: ${name(t)}`, pmDate(when(t), false)]);
+    const last = rows.map((t) => t.sys_updated_on || "").sort().pop();
+    if (last) { const d = pmDay(new Date()) - pmDay(new Date(`${last.replace(" ", "T")}Z`)); out.push(`Tasks last updated ${d < 1 ? "today" : `${byCount(d, "day")} ago`}`); }
+    if (missed) out.push(`Last missed milestone: ${missed}`);
+    return out;
+  };
+  const pmDraw = (box, card) => {
+    const id = card.projectId, head = card.header, at = pmData.info.get(id) || {}, sign = card.usersCurrencySymbol || "$";
+    const has = (part) => pmData.done.has(part) && !pmData.off.has(part), wait = (part) => mk(document, "span", pmData.off.has(part) ? "Couldn't load" : "…");
+    const [status, phase, state] = PM_BY.map((by) => { const [key, name] = by.read(card); return key ? squash(name || key) : ""; });
+    const wip = /^work in progress$/i.test(state), closed = /^closed/i.test(state), costs = at.costs || {}, num = (f) => +costs[f] || 0;
+    const line = (name, ...kids) => { const n = pmEl("div", "spm-pm-line", ...(name ? [pmEl("span", "spm-pm-soft", name)] : []), pmEl("span", "", ...kids)); return n; };
+    const soft = (text) => pmEl("span", "spm-pm-soft", text);
+
+    // Name, priority when it's Critical or High, project manager
+    const who = pmEl("span", `spm-pm-who${head.managerName ? "" : " spm-pm-nobody"}`), face = box.parentElement.querySelector(".header-user-img img, .header-user-img [style*='url(']");
+    if (face && face.tagName === "IMG") { const img = mk(document, "img"); img.src = face.src; img.alt = ""; who.append(img); }
+    else if (face) { who.style.background = `${getComputedStyle(face).backgroundImage} center/cover`; }
+    else who.textContent = head.managerName ? head.initials || "" : "?";
+    who.title = head.managerName ? `Project manager: ${head.managerName}` : "No project manager";
+    const name = pmEl("h3", "spm-pm-name", head.title || ""), top = pmEl("div", "spm-pm-head", name);
+    name.title = head.title || "";
+    if (["1", "2"].includes(String(costs.priority))) { const pill = +costs.priority === 1 ? pmPill("Critical", "top1") : pmPill("High", ""); pill.title = `Priority: ${pill.textContent}`; top.append(pill); }
+    top.append(who);
+
+    const dates = Array.isArray(head.dates) ? head.dates : [], end = dates[1] && squash(dates[1].value), ended = /\(A\)$/.test(end || "");
+    const due = mk(document, "span", end ? `${ended ? "Ended" : "Due"} ${pmShownDate(end.replace(/\s*\(A\)$/, ""))}` : "");
+    due.title = dates.filter((d) => d && d.value).map((d) => `${d.displayName}: ${d.value}`).join("\n");
+    const meta = pmEl("div", "spm-pm-meta", pmEl("span", "", pmEl("b", "", status || "No status"), [phase, wip ? "" : state].filter(Boolean).map((x) => ` · ${x}`).join("")), due);
+
+    const pct = Math.max(0, Math.min(100, parseFloat((card.content || []).find((x) => x && /percent/i.test(x.displayName || ""))?.internalValue) || 0)), fill = mk(document, "i", "", `width:${pct}%`);
+    const done = pmEl("div", "spm-pm-done", pmEl("span", "", fill), pmEl("b", "", `${pct > 99 && pct < 100 ? 99 : Math.round(pct)}%`));
+    done.title = "Percent complete";
+
+    // The last status report
+    const days = at.report ? pmDaysSince(at.report) : 0, ago = days < 1 ? "Today" : `${byCount(days, "day")} ago`;
+    const report = line("Last report", !has("reports") ? wait("reports")
+      : !at.report ? (wip ? pmPill("None yet", "amber") : soft("None yet"))
+      : days > PM_AMBER && !closed ? pmPill(ago, days > PM_RED ? "red" : "amber") : mk(document, "span", ago));
+    if (at.report) pmTip(report, `Status report, ${pmYmd(at.report)}`, pmReportTip, `${id} report`, () => api(`/api/now/table/project_status?sysparm_query=${encodeURIComponent(`project=${id}^ORDERBYDESCas_on^ORDERBYDESCsys_created_on`)}&sysparm_fields=as_on,executive_summary,schedule,scope,cost,resources,u_next_milestone_date&sysparm_limit=1`, true));
+
+    // Cost: spent of budget when both are known, else what there is and the last report's rating
+    const spent = num("work_cost"), budget = num("budget_cost"), planned = num("cost"), rating = at.rating && at.rating.on === at.report ? at.rating.cost : "";
+    const cost = line("Cost");
+    const say = cost.lastChild, money = (n) => pmMoney(n, sign);
+    if (!has("costs")) say.append(wait("costs"));
+    else if (!("cost" in costs) && !("budget_cost" in costs) && !("work_cost" in costs)) say.append(soft("Not available"));
+    else {
+      if (spent && budget) { say.append(mk(document, "span", `${money(spent)} spent of ${money(budget)}`)); if (spent > budget) say.append(pmPill(`${money(spent - budget)} over`, "red")); }
+      else {
+        say.append(spent ? mk(document, "span", planned ? `${money(spent)} spent, ${money(planned)} planned` : `${money(spent)} spent`) : planned ? mk(document, "span", `${money(planned)} planned`) : budget ? mk(document, "span", `${money(budget)} budget`) : soft("None entered"));
+        if (rating) say.append(pmTone(rating) ? pmPill(pmWord(rating), pmTone(rating)) : soft(`· ${pmWord(rating)}`));
+      }
+      pmTip(cost, "Cost", () => {
+        const rows = [["Budget", budget], ["Planned", planned], ["Planned capital", num("capex_cost")], ["Planned operating", num("opex_cost")], ["Spent to date", spent], ["Forecast at completion", num("forecast_cost")]].filter((x) => x[1]).map(([k, v]) => [k, money(v)]);
+        if (spent && budget && spent > budget) rows.push(["Over budget", `${money(spent - budget)} (${Math.max(1, Math.round((spent - budget) / budget * 100))}%)`]);
+        if (rating) rows.push(["Rating in the last report", pmWord(rating)]);
+        return rows.length ? rows : ["No costs entered in ServiceNow"];
+      });
+    }
+
+    // What needs attention, only what there is
+    const act = card.footer && card.footer.activity || [], updates = squash(act[0] && act[0].value), missed = squash(act[1] && act[1].value), counts = pmCounts(updates);
+    const list = counts || (updates ? [soft(updates)] : []);
+    if (at.stories) list.push(pmPill(byCount(at.stories, "story", "stories"), ""));
+    const tail = line("", ...(list.length ? list : [soft(has("tasks") && !at.tasks ? "No active tasks" : "Nothing late or at risk")]));
+    tail.classList.add("spm-pm-counts");
+    pmTip(tail, "Tasks", pmTasksTip(/^(no |$)/i.test(missed) ? "" : missed), `${id} tasks`, () => api(`/api/now/table/pm_project_task?sysparm_query=${encodeURIComponent(`active=true^top_task=${id}^ORDERBYend_date`)}&sysparm_fields=short_description,end_date,sys_updated_on&sysparm_limit=1000`, true));
+    box.replaceChildren(top, meta, done, report, cost, tail);
+  };
+  const pmCardsClear = () => {
+    if (noteTipFor?.closest?.(".spm-pm-card")) hideNoteTip();
+    document.querySelectorAll(".spm-pm-card").forEach((n) => n.remove());
+    document.querySelectorAll(".spm-pm-on").forEach((n) => n.classList.remove("spm-pm-on", "spm-pm-nost"));
+    document.querySelectorAll(".spm-pm-tile").forEach((n) => n.classList.remove("spm-pm-tile"));
+  };
+  CLEANUPS.pmCards = pmCardsClear;
+  const pmCards = () => {
+    if (!isProjectPage) return;
+    const root = document.getElementById("sn-pm-home");
+    if (!root || !settings().pmCards) { if (document.querySelector(".spm-pm-card")) pmCardsClear(); return; }
+    const tiles = [];
+    for (const n of root.querySelectorAll(".pm-home-card-wrpr")) {
+      const tile = n.querySelector(".sn-tile"), own = tile && tile.querySelector(".card"), card = own && W.angular?.element(n).scope()?.card;
+      if (card && card.projectId && card.header && "title" in card.header) tiles.push([tile, own, card]);
+      else if (own) { warnOnce("pm-cards", "The project page's cards aren't built as expected, so they stay as they are"); pmCardsClear(); return; }
+    }
+    if (!tiles.length) return;
+    const ids = [...new Set(tiles.map((x) => x[2].projectId))].filter((id) => /^[0-9a-f]{32}$/i.test(id)), key = ids.slice().sort().join();
+    if (key !== pmFor) { pmFor = key; pmVersion++; pmLoad(ids); }
+    ensureStyles();
+    for (const [tile, own, card] of tiles) {
+      let box = own.querySelector(":scope > .spm-pm-card");
+      if (box && box.pmCard === card && box.pmAt === pmVersion) continue;
+      if (!box) { box = pmEl("div", "spm-ui spm-pm-card"); own.append(box); }
+      if (noteTipFor && box.contains(noteTipFor)) hideNoteTip();
+      box.pmCard = card; box.pmAt = pmVersion;
+      pmDraw(box, card);
+      own.classList.add("spm-pm-on"); own.classList.toggle("spm-pm-nost", pmKey(PM_BY[0], card) === PM_NONE); tile.classList.add("spm-pm-tile");
+    }
+  };
+
   // ---- Redraw the board only when something changed ---------------------------------
   // Going over every card twice a second kept the browser busy on a board nobody touched. Now the
   // cards and totals are redrawn when the board's own page changes, one of our requests comes back,
@@ -9258,6 +9464,7 @@
     safely("cardView", cardView);         // the board's card view: key facts, tabs
     safely("plan", planTick);             // the planning queue's button, and the queue while it's open
     safely("byPerson", byPerson);         // the Sprint Planning page: stories by person
+    safely("pmCards", pmCards);           // the project page: compact cards
     safely("pmHealth", pmHealth);         // the project page: the projects by status, phase or state
     safely("health", healthBadge);
   };

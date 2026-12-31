@@ -35,7 +35,7 @@ On the Agile board's **Sprint Planning** tab, **As a list / As cards / By person
 Click a story, in any view or in the backlog, and it opens in [the story view](#the-story-view): the same key facts, tabs, fields and update box as on the board. The arrows at the top go through the stories around it. What you save shows in the page's lists at once.
 
 - **Story form**, at the top, opens ServiceNow's own form, for anything the story view doesn't have. So does the story number
-- **Only on the board:** labels, and starting a checklist. Once a checklist is there, you can tick and add items here too
+- **Only on the board:** labels
 - Prefer the form? Turn off ⚙ > **Totals** > **Story view**
 
 ### As cards
@@ -157,7 +157,7 @@ Click a card's number or its note line to open it. The switch at the top goes be
 
 ### Editing fields
 
-- **Side column:** Status, People, Planning, Classification and More fields, then the checklist, labels and attachments
+- **Side column:** Status, People, Planning, Classification and More fields, then the checklist, labels and attachments. Type a checklist's first item to start one
 - **Arrange the side column:** hover a section, hold the dots at its top left corner and drag. All sections shrink to their titles until you let go; Esc cancels. Without a mouse, Tab to the dots and press ↑ or ↓. The order applies to every story
 - **Click a value to edit it.** Enter or **Save** saves that one field, Esc cancels
 - **Linked fields** (sprint, project, assignee and so on) offer a short list first: the team's current and next sprints, its members, and what the group used lately. Type to search everything, by number or description

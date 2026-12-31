@@ -14,7 +14,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.121.1";
+  const VERSION = "3.122.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   // Two different versions would draw over each other without end, so only one runs in a frame. From v3.109 the newest
@@ -65,6 +65,7 @@
     notesNotExpected: /draft|ready|complete|closed|cancel/i,   // states where no work notes yet is fine (no nudge)
     relatedLimit: 10,
     cardViewRequired: ["acceptance_criteria"],    // card view: also shown in red when empty (mandatory on the story form)                             // card view, Related tab: how many other stories to list
+    checklistTable: "checklist",
     checklistItemTable: "checklist_item",         // checklist item names, for the boxes' tooltips (sketch only)
     // Tiny icons on board cards when these are empty (hover: "Missing …"); same states hidden as above
     cardMissingFields: [
@@ -872,7 +873,7 @@
       .vtb-card-details-modal.spm-uv-on .sn-aside-wrapper{overflow-y:auto}
       .vtb-card-details-modal.spm-uv-on:not(.spm-uv-native) .sn-aside-wrapper > :not(.spm-uv-side):not(.spm-uv-panels){display:none !important}
       .vtb-card-details-modal.spm-uv-on.spm-uv-native .sn-aside-wrapper > .spm-uv-side{display:none !important}
-      .spm-uv-native .spm-uv-panels{padding:0 12px 12px}
+      .spm-uv-native .spm-uv-panels{padding:8px 12px}.spm-uv-native .spm-uv-panels > .spm-uv-grp,.spm-ck-new #checklist-view{display:none}   /* or the board's panel gets no height */
       /* the sections sit in one column, whichever of the two boxes they are in, in the person's own order */
       .vtb-card-details-modal.spm-uv-on:not(.spm-uv-native) .sn-aside-wrapper{display:flex;flex-direction:column}
       .vtb-card-details-modal.spm-uv-on:not(.spm-uv-native) .sn-aside-wrapper::before{content:"";display:block;flex:0 0 var(--spm-pad, 12px);order:-1}
@@ -2961,6 +2962,26 @@
     headers: { Accept: "application/json", "Content-Type": "application/json", "X-UserToken": W.g_ck || "" },
     body: JSON.stringify({ checklist, name, order: String(order), complete: "false" })
   }).then(async (r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); const id = ((await answer(r)) || {}).sys_id; if (!id) throw new Error("HTTP 200, but without the new item"); return id; }).finally(boardChanged);
+  // A story's checklist, made when it has none, by the request the board's own panel sends. ServiceNow makes
+  // a second one if asked again, so it's looked for first (an empty one doesn't show in the items' read)
+  let ckStarted = "";   // the open story whose checklist was just started here: the board's panel doesn't know until it's opened again, and would start a second one
+  const ensureChecklist = async (id, num) => {
+    if (checkLists[id]) return checkLists[id];
+    const rows = await api(`/api/now/table/${CFG.checklistTable}?sysparm_query=${encodeURIComponent(`table=${CFG.table}^document=${id}^ORDERBYsys_created_on`)}&sysparm_fields=sys_id&sysparm_limit=1`);
+    let list = ((rows || [])[0] || {}).sys_id;
+    if (!list) {
+      const r = await fetch("/api/now/checklist", {
+        method: "POST", credentials: "same-origin",
+        headers: { Accept: "application/json", "Content-Type": "application/json", "X-UserToken": W.g_ck || "" },
+        body: JSON.stringify({ table: CFG.table, document: id })
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      ckStarted = num;
+      list = ((await answer(r)) || {}).id;
+    }
+    if (!/^\w+$/.test(list || "")) throw new Error("ServiceNow didn't name the new checklist");
+    return (checkLists[id] = list);
+  };
   let checksAt = 0, checksBusy = false, checksOff = false;
   // Tick or untick one checklist item from the card's drawer: one PATCH of its "complete" field,
   // as the user, the same change as ticking it on the story form
@@ -4193,6 +4214,12 @@
     const btn = modal.querySelector(`#${view}-view`);
     if (btn && !btn.classList.contains("state-active")) btn.click();
   };
+  // Back to the script's own boxes. The board has dropped its labels list for the view that was open: load it again
+  const leaveNative = (modal) => {
+    if (!modal.classList.contains("spm-uv-native")) return;
+    modal.classList.remove("spm-uv-native"); delete modal.dataset.spmLabelsFor;
+    boardChanged();
+  };
   // The paperclip: ServiceNow's own Attachments window, the one the story form's paperclip opens. The board has no
   // code for it, so it comes from ServiceNow's small attachments page, in a see-through frame over this one.
   // done(opened): the window was closed, or couldn't be opened
@@ -4244,7 +4271,7 @@
     const labels = card ? [...card.querySelectorAll(".sn-card-component_labels .sn-card-component-label")].map((e) => ({
       name: (e.getAttribute("aria-label") || e.getAttribute("data-original-title") || e.getAttribute("title") || "").trim(), bg: e.style.backgroundColor || getComputedStyle(e).backgroundColor })).filter((l) => l.name) : [];
     const native = modal.classList.contains("spm-uv-native");
-    const key = [items.map((i) => `${i.id}:${i.done ? 1 : 0}${checkSaving.has(i.id) ? "s" : ""}:${i.name}`).join(","), checkLists[info.id] || "", inStory("check"), labels.map((l) => l.name).join(","),
+    const key = [items.map((i) => `${i.id}:${i.done ? 1 : 0}${checkSaving.has(i.id) ? "s" : ""}:${i.name}`).join(","), info.id in checkInfo, checksOff, ckStarted, inStory("check"), labels.map((l) => l.name).join(","),
       nativeLabels(modal).map((l) => `${l.name}${l.active ? 1 : 0}`).join(","),
       Array.isArray(att) ? att.map((a) => a.id).join(",") : att && (att.error || "loading"), native].join("|");
     const /** @type {any} */ at = box.contains(document.activeElement) && document.activeElement.tagName === "INPUT" ? document.activeElement : null;
@@ -4275,30 +4302,32 @@
         list.append(row);
       }
       const add = mk(document, "div"); add.className = "spm-uv-ckadd";
-      if (checkLists[info.id]) {
-        const inp = mk(document, "input"); inp.type = "text"; inp.placeholder = "+ Add item"; inp.setAttribute("aria-label", "Add a checklist item");
+      if (info.id in checkInfo) {
+        const inp = mk(document, "input"); inp.type = "text"; inp.placeholder = items.length ? "+ Add item" : "+ Start a checklist"; inp.setAttribute("aria-label", items.length ? "Add a checklist item" : "Start a checklist: its first item");
         inp.addEventListener("keydown", (e) => {
           if (e.key === "Escape") { inp.value = ""; inp.blur(); }
           if (e.key !== "Enter" || !inp.value.trim()) return;
           e.preventDefault();
-          const name = inp.value.trim(), list = checkLists[info.id], order = Math.max(0, ...items.map((i) => i.order || 0)) + 100;
+          const name = inp.value.trim(), order = Math.max(0, ...items.map((i) => i.order || 0)) + 100;
           inp.disabled = true;
+          add.querySelector(".spm-uv-msg")?.remove();
           // after a dropped connection: the item may be there already
-          const there = (checkTried[info.id] || {}).name !== name ? Promise.resolve("") :
+          const there = (list) => (checkTried[info.id] || {}).name !== name ? "" :
             api(`/api/now/table/${CFG.checklistItemTable}?sysparm_query=${encodeURIComponent(`checklist=${list}`)}&sysparm_fields=sys_id,name&sysparm_limit=500`)
               .then((rows) => ((rows || []).find((r) => squash(r.name) === squash(name) && !checkTried[info.id].ids.includes(r.sys_id)) || {}).sys_id || "");
-          there.then((id) => id || addCheckItem(list, name, order)).then((sysId) => {
+          ensureChecklist(info.id, num).then(async (list) => await there(list) || addCheckItem(list, name, order)).then((sysId) => {
             delete checkTried[info.id];
             checkInfo[info.id] = [...(checkInfo[info.id] || []).filter((i) => i.id !== sysId), { id: sysId, name, done: false, order }]; checkEdited[info.id] = Date.now();
             logEvent(`${num} checklist item added in the card view`);
             inp.value = ""; inp.disabled = false; box.dataset.key = ""; drawPanels(side, modal, num, info);
             box.querySelector(".spm-uv-ckadd input")?.focus();
-          }).catch((err) => { if (dropped(err)) checkTried[info.id] = { ids: items.map((i) => i.id), ...checkTried[info.id], name }; inp.disabled = false; add.append(Object.assign(mk(document, "div", `Not added (${err.message}).`), { className: "spm-uv-msg" })); });
+          }).catch((err) => { if (dropped(err)) checkTried[info.id] = { ids: items.map((i) => i.id), ...checkTried[info.id], name }; inp.disabled = false; add.append(Object.assign(mk(document, "div", `Not added (${err.message.replace(/ for \/.*/, "")}).`), { className: "spm-uv-msg" })); });
         });
         if (draft) inp.value = draft;   // typed, not added yet
         add.append(inp);
-      } else if (agStory) { if (!items.length) add.append(Object.assign(mk(document, "span", "None. The board's card is where one is started."), { className: "spm-uv-none" })); }
-      else add.append(link(items.length ? "Add items in the board's panel" : "+ Start a checklist", () => { wantChecklist = { num, at: Date.now(), add: true }; nativeView(modal, "checklist"); }));
+      } else if (!checksOff) add.append(Object.assign(mk(document, "span", "Loading…"), { className: "spm-uv-none" }));
+      else if (agStory) add.append(Object.assign(mk(document, "span", "Can't be read here."), { className: "spm-uv-none" }));
+      else add.append(link("Open in the board's panel", () => { wantChecklist = { num, at: Date.now(), add: true }; nativeView(modal, "checklist"); }));
       const cg = grp("Checklist", items.length ? `${items.filter((i) => i.done).length} of ${items.length}` : "", list, add);
       cg.tabIndex = -1;
       parts.push(cg);
@@ -4368,11 +4397,11 @@
     if (agStory) { box.replaceChildren(...parts); if (ticked) box.querySelector(`input[data-item="${ticked}"]`)?.focus(); return; }
     // The board's own panel
     const more = mk(document, "div"); more.className = "spm-uv-native-bar";
-    more.append(mk(document, "span", native ? "The board's panel is open below." : "In the board's panel:"));
+    more.append(mk(document, "span", native ? "The board's panel" : "In the board's panel:"));
     const redraw = () => { box.dataset.key = ""; drawPanels(side, modal, num, info); };   // at once, so the links match what's shown
-    if (native) more.append(link("Back to details", () => { modal.classList.remove("spm-uv-native"); if (inStory("check")) fetchChecklists([info.id]); redraw(); }));
+    if (native) more.append(link("Back to details", () => { leaveNative(modal); if (inStory("check")) fetchChecklists([info.id]); redraw(); }));
     else for (const [view, text] of [["assignees", "People"], ["labels", "Edit labels"], ["attachments", "Attachments"], ["checklist", "Reorder checklist"]])
-      if (modal.querySelector(`#${view}-view`)) more.append(link(text, () => { nativeView(modal, view); redraw(); }));
+      if (modal.querySelector(`#${view}-view`) && !(ckStarted && view === "checklist")) more.append(link(text, () => { nativeView(modal, view); redraw(); }));
     parts.push(more);
     box.replaceChildren(...parts);
     if (ticked) box.querySelector(`input[data-item="${ticked}"]`)?.focus();
@@ -4403,14 +4432,15 @@
     log("opening the card view's checklist for", num);
     (card.querySelector(".sn-card-component_headline") || card).click();
   };
-  // From the key facts strip: the side panel moves to its Checklist (outlined for a moment), or with
-  // Story details off, or no checklist yet (add), the board's own Checklist tab
+  // From the key facts strip: the side panel moves to its Checklist (outlined for a moment; with add, the
+  // cursor in its new item), or with Story details off, the board's own Checklist tab
   const goToChecklist = (modal, num, add) => {
     hideNoteTip();
-    const box = modal.querySelector(".sn-aside-wrapper"), g = !add && modal.querySelector(".spm-uv-panels [data-grp='checklist']");
-    if (!g || !box) { wantChecklist = { num, at: Date.now(), add: !!add }; cardView(); return; }
+    const box = modal.querySelector(".sn-aside-wrapper"), g = modal.querySelector(".spm-uv-panels [data-grp='checklist']"), inp = add && g && g.querySelector(".spm-uv-ckadd input");
+    if (!g || !box || add && !inp) { wantChecklist = { num, at: Date.now(), add: !!add }; leaveNative(modal); cardView(); return; }
+    leaveNative(modal);
     scrollBox(box, { top: box.scrollTop + g.getBoundingClientRect().top - box.getBoundingClientRect().top - 12, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-    g.focus({ preventScroll: true });
+    (inp || g).focus({ preventScroll: true });
     g.classList.add("spm-uv-here");
     setTimeout(() => g.classList.remove("spm-uv-here"), 1600);
   };
@@ -4885,6 +4915,9 @@
   const cardView = () => {
     const modal = openCardView();
     for (const c of ["spm-cv-facts", "spm-cv-tabs", "spm-cv-empty"]) for (const n of [...document.getElementsByClassName(c)]) if (!modal || !modal.contains(n)) n.remove();
+    const openNum = modal ? squash(modal.querySelector(".modal-title a")?.textContent) : "";
+    if (openNum !== ckStarted) ckStarted = "";
+    modal?.classList.toggle("spm-ck-new", !!ckStarted);
     if (!modal) { if (cvNotesFor && cvNotesFor.seen) cvNotesFor = null; return; }
     // All fields / Board card: a switch in the top bar, both views named, beside the board's arrows
     const on = settings().cvOn !== false;
@@ -4909,20 +4942,20 @@
     // Opened from a card's add-checklist icon: switch the side panel to its Checklist tab and put the
     // cursor in "Add Item" (the board's own controls, clicked once)
     if (wantChecklist && Date.now() - wantChecklist.at > 8000) wantChecklist = null;
-    // With the story details, the side column's own Checklist when the story has one (wait until
-    // that's known); with no checklist yet, the board's panel, which starts one
+    // With the story details, the side column's own Checklist (wait until it's read), which also starts
+    // one; if it can't be read, the board's panel
     let waitCk = false;
-    if (wantChecklist && wantChecklist.num === num && settings().cvDetails !== false && info) {
-      if (!(info.id in checkInfo)) waitCk = true;
-      else if (checkLists[info.id]) {
+    if (wantChecklist && wantChecklist.num === num && settings().cvDetails !== false && info && inStory("check")) {
+      if (!(info.id in checkInfo)) waitCk = !checksOff;
+      else {
         const ours = modal.querySelector(".spm-uv-ckadd input");
         if (!ours) waitCk = true;
-        else { if (wantChecklist.add) ours.focus(); else ours.closest(".spm-uv-grp")?.scrollIntoView({ block: "nearest" }); wantChecklist = null; }
+        else { leaveNative(modal); if (wantChecklist.add) ours.focus(); else ours.closest(".spm-uv-grp")?.scrollIntoView({ block: "nearest" }); wantChecklist = null; }
       }
     }
     if (agStory && !waitCk) wantChecklist = null;   // the board's own panel isn't here
     if (!waitCk && wantChecklist && wantChecklist.num === num) {
-      if (settings().cvDetails !== false) modal.classList.add("spm-uv-native");   // no checklist yet: the board's own panel starts one
+      if (settings().cvDetails !== false) modal.classList.add("spm-uv-native");
       const btn = modal.querySelector("#checklist-view, .sn-navhub-btn[aria-label='Checklist']");
       if (btn) {
         if (!btn.classList.contains("state-active")) btn.click();
@@ -5024,7 +5057,7 @@
         } else if (ckOn && info.id in checkInfo && !agStory) {
           const add = mk(document, "button"); add.type = "button"; add.className = "spm-cv-addck"; add.setAttribute("aria-label", "Add a checklist");
           add.append(checklistPlusIcon());
-          hoverTip(add, () => showListTip(add, "Add a checklist", ["Opens the board's checklist panel"]));
+          hoverTip(add, () => showListTip(add, "Add a checklist", ["Type its first item"]));
           add.addEventListener("click", (e) => { e.preventDefault(); goToChecklist(modal, num, true); });
           parts.push(fact("Checklist", add));
         }

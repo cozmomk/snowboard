@@ -201,6 +201,7 @@ The end-of-sprint step (copy, close the copy, move the original) could become a 
 | `apiPatch` | Changes to one story. Used by the points badge, notes, story view and planning window | The user saving an edit |
 | `setCheckItem` | One checklist item, done or not done | Ticking it |
 | `addCheckItem` | One new checklist item | Typing it and pressing Enter |
+| `ensureChecklist` | A checklist for a story that has none | Typing its first item and pressing Enter |
 | `planMakeCopy` | ServiceNow's own Copy Story action | **Submit** in the planning window |
 | `planSubmit` | The order of saves for one planned story, through the two functions it calls | **Submit** |
 

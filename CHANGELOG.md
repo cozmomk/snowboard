@@ -6,6 +6,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.122.0 | Story view: **start a checklist right in its box**: type the first item and press Enter. The checklist icons at the top and on cards put the cursor there too. The board's own panel, when you open it, takes the whole column instead of a sliver at the bottom, and Labels no longer stay on "Loading…" after it. Works on the Sprint Planning page as well |
 | 3.121.1 | Leaving a board while its stories are being read **no longer shows a false "Couldn't read the stories" problem** on ⚙. After a real one, such as a dropped connection, the warning goes away once the stories can be read again. A problem from a page you've left is listed as from an earlier page, without the amber dot |
 | 3.121.0 | Project page: **compact cards**, about 40% shorter. Each shows its last status report (amber after 14 days, red after 28), its cost, a Critical or High priority, and only the late tasks, issues, risks, actions and active stories it has. Point at a line for the report, the costs, or the late and next tasks. ⚙ > Projects turns them off |
 | 3.120.0 | Project page: the bar **shows the projects by Status, Phase or State**. Click a piece in one, switch to another, and the picks combine, such as the phases your yellow projects are in. Each pick is a tag you can remove |

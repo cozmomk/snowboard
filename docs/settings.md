@@ -37,7 +37,7 @@ Click **⚙** at the bottom right of the board. Hover **ⓘ** beside an option f
 | | Assigned to (one for the work completed, one for the work remaining); Enhancement, Epic, Project, Theme, Product, Release, Description, Acceptance criteria (one for both) | off |
 | | Same update on both stories, when partly done (off: a box for each) | on |
 | | Take completed points off: the points remaining start at the story's points minus those completed (off: they repeat the points completed) | on for new users, off for anyone who used the script before v3.66.0 |
-| **Projects** | Project health bar, on the project page (My Projects Space) | on |
+| **Projects** | Status, phase and state bar, on the project page (My Projects Space) | on |
 
 ## Advanced: the `CFG` block
 

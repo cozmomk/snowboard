@@ -76,9 +76,9 @@ Click a story, in any view or in the backlog, and it opens in [the story view](#
 - **Combine:** pick Yellow, then choose **Phase**, and the bar shows which phases the yellow projects are in. One pick each for status, phase and state. Each shows as a tag, such as **Status: Yellow**; click it to remove it, or **Show all** to remove them all.
 - **Sort by**, on the right: click for the first order below, again to turn it around, and a third time for the page's own order. Projects without a value come last. It works together with your picks and, like them, lasts until you leave the page.
   - **Percent complete:** the most complete first.
-  - **Age:** the earliest start date first, the actual one or else the planned one, as the page has it.
+  - **Age:** the earliest start date first, the actual one or else the planned one, as the page has it. While sorted, each card shows it in place of the due date, such as **Age 1 yr 4 mo** or **Starts in 3 mo**; point at it for the dates.
   - **Budget:** the largest first. Where no budget is entered, the planned cost counts instead. Only with **Compact cards** on, which read the costs.
-  - **Project manager:** A to Z, by the name as ServiceNow shows it.
+  - **Project manager:** A to Z, by the name as ServiceNow shows it. While sorted, the name takes the due date's place.
 - **What it counts:** the projects the page shows, so it follows the page's filter, which it never changes. Your picks last until you leave the page. It reads nothing more from ServiceNow.
 
 **Compact cards:** each project's card is about 40% shorter and shows what needs attention. A click still opens the project.

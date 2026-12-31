@@ -2,7 +2,7 @@
 // @name         ServiceNow Sprint Plan Mode
 // @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.124.1
+// @version      3.125.0
 // @description  Plan the sprint, and see and edit more on the cards and in the story view, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -33,7 +33,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.124.1";
+  const VERSION = "3.125.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   // Two different versions would draw over each other without end, so only one runs in a frame. From v3.109 the newest
@@ -9208,11 +9208,15 @@
   // Sort by: the first click's direction (-1 the most first), then the other way, then the page's own order.
   // The page's list itself is put in order, so its cards, and the Tab key, follow; asked of ServiceNow: nothing
   // read: what to sort by, NaN or empty when there's none, which comes last either way
+  const pmStart = (c) => {
+    const at = (Array.isArray(c.header.dates) ? c.header.dates : []).find((x) => x && /start/i.test(x.displayName || ""));
+    return at ? pmReadDate(at.value) : null;
+  };
   /** @type {{ id: string, label: string, first: number, down: string, up: string, read: (c: any) => any }[]} */
   const PM_SORTS = [
     { id: "percent", label: "Percent complete", first: -1, down: "most first", up: "least first", read: (c) => parseFloat((c.content || []).find((x) => x && /percent/i.test(x.displayName || ""))?.internalValue) },
     { id: "age", label: "Age", first: -1, down: "earliest start date first", up: "latest start date first",
-      read: (c) => { const at = (Array.isArray(c.header.dates) ? c.header.dates : []).find((x) => x && /start/i.test(x.displayName || "")), d = at && pmReadDate(at.value); return d ? -d : NaN; } },
+      read: (c) => { const day = pmStart(c); return day ? -day : NaN; } },
     { id: "budget", label: "Budget", first: -1, down: "largest first (planned cost where there's no budget)", up: "smallest first (planned cost where there's no budget)",
       read: (c) => { const x = settings().pmCards && pmData.info.get(c.projectId)?.costs; return x ? +x.budget_cost || +x.cost || NaN : NaN; } },   // the compact cards' read
     { id: "manager", label: "Project manager", first: 1, down: "Z to A", up: "A to Z", read: (c) => squash(c.header.managerName || "") }
@@ -9232,6 +9236,7 @@
     if (want.some((c, i) => c !== list[i])) page.$evalAsync(() => { list.splice(0, list.length, ...want); });
   };
   const pmClear = () => {
+    if (pmSort) pmVersion++;   // the cards say what they're sorted by
     if (pmOwn) { pmSort = ""; try { pmOrder(W.angular.element(document.getElementById("sn-pm-home")).scope()); } catch {} }
     pmSort = ""; pmOwn = null; pmPicks = {}; document.querySelector(".spm-pm-health")?.remove(); document.querySelectorAll(".spm-pm-hidden").forEach((n) => n.classList.remove("spm-pm-hidden"));
   };
@@ -9289,7 +9294,7 @@
       all.setAttribute("role", "group"); all.setAttribute("aria-label", "Sort by");
       for (const x of sorts) {
         const dir = pmSort === x.id ? pmDir : 0, next = !dir ? x.first : dir === x.first ? -dir : 0, say = (d) => (d < 0 ? x.down : x.up);
-        const b = button("spm-pm-b", `sort ${x.id}`, () => { pmSort = next ? x.id : ""; pmDir = next; safely("pmHealth", pmHealth); }, x.label);
+        const b = button("spm-pm-b", `sort ${x.id}`, () => { pmSort = next ? x.id : ""; pmDir = next; pmVersion++; safely("pmCards", pmCards); safely("pmHealth", pmHealth); }, x.label);
         if (dir) { const arrow = mk(document, "span", dir < 0 ? "▼" : "▲"); arrow.setAttribute("aria-hidden", "true"); b.append(arrow); }
         b.setAttribute("aria-pressed", String(!!dir));
         b.setAttribute("aria-label", `Sort by ${x.label.toLowerCase()}${dir ? `, ${say(dir)}` : ""}`);
@@ -9354,6 +9359,19 @@
     return at.yyyy > 1900 && d.getMonth() === at.MM - 1 && d.getDate() === at.dd ? d : null;
   };
   const pmShownDate = (text) => { const d = pmReadDate(text); return d ? pmDate(d) : String(text || "").trim(); };
+  // How long between two days, in the two largest units: "1 yr 4 mo", "5 mo", "12 days"
+  const pmSpan = (from, to) => {
+    let months = (to.getFullYear() - from.getFullYear()) * 12 + to.getMonth() - from.getMonth();
+    if (to.getDate() < from.getDate()) months--;
+    const y = Math.floor(months / 12), m = months % 12;
+    return months < 1 ? byCount(pmDay(to) - pmDay(from), "day") : [y ? `${y} yr` : "", m ? `${m} mo` : ""].filter(Boolean).join(" ");
+  };
+  const pmAge = (card) => {
+    const day = pmStart(card), now = new Date();
+    if (!day) return "No start date";
+    const days = pmDay(now) - pmDay(day);
+    return days < 0 ? `Starts in ${pmSpan(now, day)}` : `Age ${pmSpan(day, now)}`;
+  };
   const pmMoney = (n, sign) => `${sign}${new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 3 }).format(n)}`;
   const pmWord = (v) => { const t = String(v || "").replace(/_/g, " "); return t.slice(0, 1).toUpperCase() + t.slice(1); };
   const pmTone = (rating) => (/^red$/i.test(rating) ? "red" : /^yellow$/i.test(rating) ? "amber" : "");
@@ -9453,6 +9471,9 @@
     const dates = Array.isArray(head.dates) ? head.dates : [], end = dates[1] && squash(dates[1].value), ended = /\(A\)$/.test(end || "");
     const due = mk(document, "span", end ? `${ended ? "Ended" : "Due"} ${pmShownDate(end.replace(/\s*\(A\)$/, ""))}` : "");
     due.title = dates.filter((d) => d && d.value).map((d) => `${d.displayName}: ${d.value}`).join("\n");
+    // While sorted by age or project manager, that takes the due date's place, so the order can be seen
+    if (pmSort === "age") { due.replaceChildren(pmEl("b", "", pmAge(card))); due.title = `Age counts from the start date: the actual one, or else the planned one\n${due.title}`; }
+    else if (pmSort === "manager") due.replaceChildren(pmEl("b", "", squash(head.managerName || "") || "No project manager"));
     const meta = pmEl("div", "spm-pm-meta", pmEl("span", "", pmEl("b", "", status || "No status"), [phase, wip ? "" : state].filter(Boolean).map((x) => ` · ${x}`).join("")), due);
 
     const pct = Math.max(0, Math.min(100, parseFloat((card.content || []).find((x) => x && /percent/i.test(x.displayName || ""))?.internalValue) || 0)), fill = mk(document, "i", "", `width:${pct}%`);
@@ -9474,7 +9495,7 @@
     else {
       if (spent && budget) { say.append(mk(document, "span", `${money(spent)} spent of ${money(budget)}`)); if (spent > budget) say.append(pmPill(`${money(spent - budget)} over`, "red")); }
       else {
-        say.append(spent ? mk(document, "span", planned ? `${money(spent)} spent, ${money(planned)} planned` : `${money(spent)} spent`) : planned ? mk(document, "span", `${money(planned)} planned`) : budget ? mk(document, "span", `${money(budget)} budget`) : soft("None entered"));
+        say.append(spent ? mk(document, "span", planned ? `${money(spent)} spent, ${money(planned)} planned` : `${money(spent)} spent`) : pmSort === "budget" && budget && planned ? mk(document, "span", `${money(budget)} budget, ${money(planned)} planned`) : planned ? mk(document, "span", `${money(planned)} planned`) : budget ? mk(document, "span", `${money(budget)} budget`) : soft("None entered"));
         if (rating) say.append(pmTone(rating) ? pmPill(pmWord(rating), pmTone(rating)) : soft(`· ${pmWord(rating)}`));
       }
       pmTip(cost, "Cost", () => {

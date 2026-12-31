@@ -892,7 +892,7 @@
       .vtb-card-details-modal.spm-uv-on .sn-aside-wrapper{overflow-y:auto}
       .vtb-card-details-modal.spm-uv-on:not(.spm-uv-native) .sn-aside-wrapper > :not(.spm-uv-side):not(.spm-uv-panels){display:none !important}
       .vtb-card-details-modal.spm-uv-on.spm-uv-native .sn-aside-wrapper > .spm-uv-side{display:none !important}
-      .spm-uv-native .spm-uv-panels{padding:8px 12px}.spm-uv-native .spm-uv-panels > .spm-uv-grp{display:none}   /* or the board's panel gets no height */
+      .spm-uv-native .spm-uv-panels{padding:8px 12px}.spm-uv-native .spm-uv-panels > .spm-uv-grp,.spm-ck-new #checklist-view{display:none}   /* or the board's panel gets no height */
       /* the sections sit in one column, whichever of the two boxes they are in, in the person's own order */
       .vtb-card-details-modal.spm-uv-on:not(.spm-uv-native) .sn-aside-wrapper{display:flex;flex-direction:column}
       .vtb-card-details-modal.spm-uv-on:not(.spm-uv-native) .sn-aside-wrapper::before{content:"";display:block;flex:0 0 var(--spm-pad, 12px);order:-1}
@@ -2983,7 +2983,8 @@
   }).then(async (r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); const id = ((await answer(r)) || {}).sys_id; if (!id) throw new Error("HTTP 200, but without the new item"); return id; }).finally(boardChanged);
   // A story's checklist, made when it has none, by the request the board's own panel sends. ServiceNow makes
   // a second one if asked again, so it's looked for first (an empty one doesn't show in the items' read)
-  const ensureChecklist = async (id) => {
+  let ckStarted = "";   // the open story whose checklist was just started here: the board's panel doesn't know until it's opened again, and would start a second one
+  const ensureChecklist = async (id, num) => {
     if (checkLists[id]) return checkLists[id];
     const rows = await api(`/api/now/table/${CFG.checklistTable}?sysparm_query=${encodeURIComponent(`table=${CFG.table}^document=${id}^ORDERBYsys_created_on`)}&sysparm_fields=sys_id&sysparm_limit=1`);
     let list = ((rows || [])[0] || {}).sys_id;
@@ -2994,6 +2995,7 @@
         body: JSON.stringify({ table: CFG.table, document: id })
       });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      ckStarted = num;
       list = ((await answer(r)) || {}).id;
     }
     if (!/^\w+$/.test(list || "")) throw new Error("ServiceNow didn't name the new checklist");
@@ -4288,7 +4290,7 @@
     const labels = card ? [...card.querySelectorAll(".sn-card-component_labels .sn-card-component-label")].map((e) => ({
       name: (e.getAttribute("aria-label") || e.getAttribute("data-original-title") || e.getAttribute("title") || "").trim(), bg: e.style.backgroundColor || getComputedStyle(e).backgroundColor })).filter((l) => l.name) : [];
     const native = modal.classList.contains("spm-uv-native");
-    const key = [items.map((i) => `${i.id}:${i.done ? 1 : 0}${checkSaving.has(i.id) ? "s" : ""}:${i.name}`).join(","), info.id in checkInfo, checksOff, inStory("check"), labels.map((l) => l.name).join(","),
+    const key = [items.map((i) => `${i.id}:${i.done ? 1 : 0}${checkSaving.has(i.id) ? "s" : ""}:${i.name}`).join(","), info.id in checkInfo, checksOff, ckStarted, inStory("check"), labels.map((l) => l.name).join(","),
       nativeLabels(modal).map((l) => `${l.name}${l.active ? 1 : 0}`).join(","),
       Array.isArray(att) ? att.map((a) => a.id).join(",") : att && (att.error || "loading"), native].join("|");
     const /** @type {any} */ at = box.contains(document.activeElement) && document.activeElement.tagName === "INPUT" ? document.activeElement : null;
@@ -4332,7 +4334,7 @@
           const there = (list) => (checkTried[info.id] || {}).name !== name ? "" :
             api(`/api/now/table/${CFG.checklistItemTable}?sysparm_query=${encodeURIComponent(`checklist=${list}`)}&sysparm_fields=sys_id,name&sysparm_limit=500`)
               .then((rows) => ((rows || []).find((r) => squash(r.name) === squash(name) && !checkTried[info.id].ids.includes(r.sys_id)) || {}).sys_id || "");
-          ensureChecklist(info.id).then(async (list) => await there(list) || addCheckItem(list, name, order)).then((sysId) => {
+          ensureChecklist(info.id, num).then(async (list) => await there(list) || addCheckItem(list, name, order)).then((sysId) => {
             delete checkTried[info.id];
             checkInfo[info.id] = [...(checkInfo[info.id] || []).filter((i) => i.id !== sysId), { id: sysId, name, done: false, order }]; checkEdited[info.id] = Date.now();
             logEvent(`${num} checklist item added in the card view`);
@@ -4418,7 +4420,7 @@
     const redraw = () => { box.dataset.key = ""; drawPanels(side, modal, num, info); };   // at once, so the links match what's shown
     if (native) more.append(link("Back to details", () => { leaveNative(modal); if (inStory("check")) fetchChecklists([info.id]); redraw(); }));
     else for (const [view, text] of [["assignees", "People"], ["labels", "Edit labels"], ["attachments", "Attachments"], ["checklist", "Reorder checklist"]])
-      if (modal.querySelector(`#${view}-view`)) more.append(link(text, () => { nativeView(modal, view); redraw(); }));
+      if (modal.querySelector(`#${view}-view`) && !(ckStarted && view === "checklist")) more.append(link(text, () => { nativeView(modal, view); redraw(); }));
     parts.push(more);
     box.replaceChildren(...parts);
     if (ticked) box.querySelector(`input[data-item="${ticked}"]`)?.focus();
@@ -4932,6 +4934,9 @@
   const cardView = () => {
     const modal = openCardView();
     for (const c of ["spm-cv-facts", "spm-cv-tabs", "spm-cv-empty"]) for (const n of [...document.getElementsByClassName(c)]) if (!modal || !modal.contains(n)) n.remove();
+    const shown = modal ? squash(modal.querySelector(".modal-title a")?.textContent) : "";
+    if (shown !== ckStarted) ckStarted = "";
+    modal?.classList.toggle("spm-ck-new", !!ckStarted);
     if (!modal) { if (cvNotesFor && cvNotesFor.seen) cvNotesFor = null; return; }
     // All fields / Board card: a switch in the top bar, both views named, beside the board's arrows
     const on = settings().cvOn !== false;

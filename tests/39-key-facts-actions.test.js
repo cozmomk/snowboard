@@ -97,6 +97,12 @@ module.exports = async (check) => {
       h2.log.checkAdds.map((a) => `${a.checklist} ${a.name}`).join("|") === "CL_STRY0000002 First item|CL_STRY0000002 Second item" && await typing(), { s: h2.log.checkStarts, a: h2.log.checkAdds });
     await h2.until(() => b.evaluate((s) => /0 of 2/.test(document.querySelector(`${s} .spm-cv-ck`)?.textContent || ""), STRIP), 4000, "strip").catch(() => {});
     check("…and the strip counts them", await b.evaluate((s) => /0 of 2/.test(document.querySelector(`${s} .spm-cv-ck`)?.textContent || ""), STRIP));
+    const reorder = () => b.evaluate(() => [...document.querySelectorAll(".spm-uv-native-bar .spm-uv-link")].some((x) => x.textContent === "Reorder checklist") && getComputedStyle(document.querySelector("#checklist-view")).display !== "none");
+    const before = await reorder();
+    await b.evaluate(() => document.querySelector(".vtb-card-details-modal").remove());   // closed, and opened again
+    await h2.wait(1500);
+    await open(h2, "STRY0000002", (s) => !!document.querySelector(`${s} .spm-cv-ck`));
+    check("the board's panel, which doesn't know the new checklist yet, can't start a second one until the story is opened again", !before && await reorder(), { before, after: await reorder() });
     h2.db.STRY0000002.items.pop();
     await b.evaluate(() => [...document.querySelectorAll(".spm-uv-native-bar .spm-uv-link")].filter((x) => x.textContent === "Reorder checklist").forEach((x) => { x.focus(); x.click(); }));   // the item is removed in the board's panel
     await h2.wait(300);

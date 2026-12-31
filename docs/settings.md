@@ -6,7 +6,7 @@ Click **⚙** at the bottom right of the board. Hover **ⓘ** beside an option f
 
 - **Script on**, at the top, turns everything off and back on. Off is plain ServiceNow: nothing is read, the Alt+Shift+S shortcut does nothing, and only a grey ⚙ stays. The page reloads, your other settings are kept, and other open ServiceNow tabs follow when you reload them.
 - **Settings are saved in this browser**, separately for each ServiceNow instance.
-- **If something on the page didn't work**, a banner at the top says so. **Details** lists it, and **Copy details** gives you text to report.
+- **If something on the page didn't work**, a banner at the top says so. **Details** lists it, and **Copy details** gives you text to report. A problem from a page you've since left is listed as from an earlier page.
 
 | Tab | Setting | Default |
 | --- | --- | --- |

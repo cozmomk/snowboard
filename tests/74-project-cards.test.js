@@ -14,6 +14,7 @@ const HTML = `<!doctype html><body style="margin:0;font:13px Lato,Arial"><style>
 </script></body>`;
 const id = (n) => String(n).padStart(32, "0");
 const ymd = (ago) => { const d = new Date(); d.setDate(d.getDate() - ago); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const ago = (days) => new Date(Date.now() - days * 864e5).toISOString().slice(0, 19).replace("T", " ");
 const card = (n, o = {}) => ({ projectId: id(n), className: "pm_project", usersCurrencySymbol: "$",
   header: { title: `Project ${n}`, status: "green", state: "Work in Progress", managerName: "Pat Doe", initials: "PD", avtar: "", dates: [{ value: "02-02-2026 (A)", displayName: "Actual start date" }, { value: "03-27-2027", displayName: "Planned end date" }], ...o.header },
   content: [{ displayName: "Status", value: "Green", internalValue: "green" }, { displayName: "Percent complete", value: "61.93%", internalValue: "61.93" }, { displayName: "Phase", value: "Executing", internalValue: "executing" }],
@@ -22,12 +23,14 @@ const card = (n, o = {}) => ({ projectId: id(n), className: "pm_project", usersC
 module.exports = async (check) => {
   const h = await start();
   try {
-    const p = h.page, asked = [], refuse = new Set();
+    const p = h.page, noted = [], asked = [], refuse = new Set();
     const costs = { 1: ["3", 480000, 500000, 310000], 2: ["2", 0, 1234000, 0], 3: ["1", 480000, 495000, 524000], 4: ["4", 0, 0, 0], 5: ["4", 0, 75000, 0], 6: ["4", 90000, 0, 0], 7: ["4", 0, 100000, 40000] };
     const reports = { 1: [14, "green"], 2: [15, "yellow"], 3: [29, "red"], 5: [100, ""], 6: [0, "green"], 7: [40, "green"] };
     const answer = (u) => {
       const q = u.searchParams.get("sysparm_query") || "", table = u.pathname.split("/").pop(), stats = u.pathname.includes("/stats/");
       const group = (o) => Object.entries(o).map(([k, s]) => ({ stats: s, groupby_fields: [{ field: "x", value: id(k) }] }));
+      if (table === "sys_journal_field") return group({ 1: { count: "2", max: { sys_created_on: ago(6.5) } }, 2: { count: "1", max: { sys_created_on: ago(40.5) } }, 99: { count: "1", max: {} } });
+      if (table === "pm_project" && /work_notes/.test(u.search)) { noted.push(q); return [{ sys_id: id(1), work_notes: "12-25-2026 10:34:54 - Ana Lopez (Work Notes (Internal Only))\nVendor <b>signed</b> the contract, and the second delivery is planned for the middle of January\n\n11-05-2026 13:49:45 - Bo Li (Work Notes (Internal Only))\nOlder one\n\n" }]; }
       if (table === "pm_project") return Object.entries(costs).map(([k, [priority, b, c, w]]) => ({ sys_id: id(k), priority, budget_cost: String(b), cost: String(c), work_cost: String(w), capex_cost: "0", opex_cost: "0", forecast_cost: "0" }));
       if (table === "project_status" && stats) return group({ ...Object.fromEntries(Object.entries(reports).map(([k, [d]]) => [k, { max: { as_on: `${ymd(d)} 00:00:00` } }])), 99: { max: { as_on: ymd(1) } } });
       if (table === "project_status" && /^project=/.test(q)) return [{ as_on: ymd(15), executive_summary: "<p>Two rooms are done.</p><p>The third <b>waits</b>.</p><img src=x onerror='window.bad=1'>", schedule: "yellow", scope: "green", cost: "yellow", resources: "green", u_next_milestone_date: "2027-01-22" }];
@@ -42,7 +45,7 @@ module.exports = async (check) => {
       return group({ 1: { count: "3" }, 2: { count: "1" } });
     };
     await p.context().route(/pmhome\.do/, (r) => r.fulfill({ contentType: "text/html", body: HTML }));
-    await p.context().route(/\/api\/now\/(table|stats)\/(pm_project|project_status|pm_project_task|rm_story|risk|issue|project_action)\?/, (r) => {
+    await p.context().route(/\/api\/now\/(table|stats)\/(pm_project|project_status|pm_project_task|rm_story|risk|issue|project_action|sys_journal_field)\?/, (r) => {
       const u = new URL(r.request().url()); if (!/pmhome/.test(r.request().frame().url())) return r.fallback();
       const name = u.pathname.replace("/api/now/", ""); asked.push(name);
       return refuse.has(name) ? r.fulfill({ status: 403, json: { error: {} } }) : r.fulfill({ json: { result: answer(u) } });
@@ -58,8 +61,8 @@ module.exports = async (check) => {
     await show(all);
     await h.until(async () => (await text(0))[5]?.includes("stories") && (await text(1)).join().includes("Yellow") && (await text(3)).join().includes("No active"), 6000, "cards").catch(() => {});
     const is = async (i, want) => JSON.stringify(await text(i)) === JSON.stringify(want);
-    check("a healthy project: spent of budget, 14 days isn't late, counts only when there are any", await is(0, ["Project 1 PD", "Green · Executing Due Mar 27, 2027", "62%", "Last report 14 days ago", "Cost $310K spent of $480K", "1 risk 3 stories"]) && await tone(0, "14 days ago") === undefined, await text(0));
-    check("15 days is amber, High priority, planned cost with the last report's rating", await is(1, ["Project 2 High PD", "Green · Executing Due Mar 27, 2027", "62%", "Last report 15 days ago", "Cost $1.23M planned Yellow", "2 late tasks 1 issue 2 actions 1 story"]) && await tone(1, "15 days ago") === "spm-pm-amber" && await tone(1, "Yellow") === "spm-pm-amber", await text(1));
+    check("a healthy project: spent of budget, 14 days isn't late, counts only when there are any", await is(0, ["Project 1 PD", "Green · Executing Due Mar 27, 2027", "62%", "Last report 14 days ago", "Cost $310K spent of $480K", "1 risk 3 stories", "6d “Vendor signed the contract, and the second delivery is planned for the middle of January” – AL"]) && await tone(0, "14 days ago") === undefined, await text(0));
+    check("15 days is amber, High priority, planned cost with the last report's rating", await is(1, ["Project 2 High PD", "Green · Executing Due Mar 27, 2027", "62%", "Last report 15 days ago", "Cost $1.23M planned Yellow", "2 late tasks 1 issue 2 actions 1 story", "40d Latest work note"]) && await tone(1, "15 days ago") === "spm-pm-amber" && await tone(1, "Yellow") === "spm-pm-amber", await text(1));
     check("over budget and past 28 days are red, Critical priority, a name is only text", (await text(2))[4] === "Cost $524K spent of $480K $44K over" && await tone(2, "$44K over") === "spm-pm-red" && await tone(2, "29 days ago") === "spm-pm-red" && (await text(2))[0].startsWith("<b>A long name</b>") && (await text(2))[0].endsWith("Critical PD"), await text(2));
     check("a lot missing: said plainly", await is(3, ["Project 4 ?", "No status · Executing Due Mar 27, 2027", "62%", "Last report None yet", "Cost None entered", "No active tasks"]) && await tone(3, "None yet") === "spm-pm-amber", await text(3));
     check("no rating from a report too old to have been read, and another state is named", (await text(4))[1].startsWith("Green · Executing · Pending") && (await text(4))[4] === "Cost $75K planned", await text(4));
@@ -69,7 +72,7 @@ module.exports = async (check) => {
     check("no report on a pending project is only grey; updates worded otherwise stay as they are", await tone(7, "None yet") === undefined && (await text(7))[5] === "Something else", await text(7));
     const size = await p.evaluate(() => ({ native: [...document.querySelectorAll(".native")].filter((n) => n.offsetParent).length, h: [...document.querySelectorAll(".card")].map((n) => n.offsetHeight), tiles: [...document.querySelectorAll(".sn-tile")].map((n) => n.offsetHeight) }));
     check("ServiceNow's parts are hidden and the card is shorter, as tall as its neighbours", !size.native && size.h[0] < 230 && size.h.slice(0, 2).every((x) => x === size.h[0]), size);
-    check("read once for all projects: five reads", asked.length === 5 && new Set(asked).size === 5, asked);
+    check("read once for all projects: seven reads, notes only where there are any", asked.length === 7 && noted.length === 1 && !noted[0].includes(id(3)) && noted[0].includes(id(2)), asked);
 
     const t1 = await tip(1, 0, /Schedule/);
     check("hover: the report's text without its markup, its ratings and the next milestone", /Two rooms are done\. The third waits\. ?Schedule ?Yellow/.test(t1) && /Next milestone ?Jan 22, 2027/.test(t1) && /15 days old/.test(t1) && !(await p.evaluate(() => window.bad)), t1);
@@ -81,6 +84,8 @@ module.exports = async (check) => {
     check("hover on the issues, actions and stories: each its own", /^Issues ?Login fails ?High · due Jan 5, 2027$/.test(issues) && /^Actions ?Action 0 ?Low.*Action 5 ?Low ?and 2 more$/.test(actions) && /^Active stories ?Build the form ?Work in progress$/.test(stories), [issues, actions, stories]);
     const bar = await over(0, ".spm-pm-done", /Coming up/);
     check("hover on percent complete: the tasks, late or not", /^Percent complete: 61\.93% ?Late 12/.test(bar), bar);
+    const wn = await over(0, ".spm-pm-note", /Vendor/), one = await p.evaluate(() => { const q = document.querySelector(".spm-pm-quote"), c = q.closest(".spm-pm-card"); return q.offsetHeight < 25 && q.scrollWidth > q.clientWidth && c.scrollWidth <= c.clientWidth; });
+    check("the latest work note: one line on the card, the whole on hover with who and when", one && /^Work note by Ana Lopez, \w+ \d+, \d{4} ?Vendor signed the contract.*January$/.test(wn), [one, wn]);
     const t3 = await over(1, "[data-kind=tasks]", /Late 12/);
     check("hover: late tasks, oldest first, the next one, last update, missed milestone", /Late 12 ?12 days late.*Late 2 ?2 days late and 1 more late ?Next: Coming up.*Tasks last updated 2 days ago ?Last missed milestone: Vendor sign-off/.test(t3), t3);
     const n = asked.length; await tip(1, 0, /Schedule/);
@@ -107,7 +112,7 @@ module.exports = async (check) => {
     const m = asked.length;
     await show([all[2], all[0]]);
     await h.until(async () => (await text(1))[5]?.includes("stories"), 4000, "new filter").catch(() => {});
-    check("a new filter: its own cards", (await text(0))[0].includes("A long name") && (await text(1))[0] === "Project 1 PD" && asked.length === m + 5, [await text(1), asked.length]);
+    check("a new filter: its own cards", (await text(0))[0].includes("A long name") && (await text(1))[0] === "Project 1 PD" && asked.length === m + 7, [await text(1), asked.length]);
     refuse.add("table/pm_project"); refuse.add("stats/project_status");
     await show([all[0]]);
     await h.until(async () => (await text(0))[4]?.includes("Couldn't"), 4000, "refused").catch(() => {});

@@ -6,6 +6,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.127.0 | Project cards: **write a work note right on the card**: click the speech bubble, type, and Save (or Ctrl/⌘+Enter). It works on projects without a note too |
 | 3.126.0 | Project cards: **the latest work note**, as on the board's cards: how old it is, its text and who wrote it. Point at it to read more. Projects without one show nothing |
 | 3.125.0 | Project cards **show what they're sorted by**: sorted by age, each project's age takes the due date's place; by project manager, the name does; by budget, a budget shows even when nothing is spent yet |
 | 3.124.1 | Project cards: **each count shows its own list when you point at it**: risks, issues, actions and stories showed the project's tasks. The tasks are now behind late tasks and percent complete |

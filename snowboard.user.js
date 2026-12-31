@@ -2,7 +2,7 @@
 // @name         ServiceNow Sprint Plan Mode
 // @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.126.0
+// @version      3.127.0
 // @description  Plan the sprint, and see and edit more on the cards and in the story view, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -33,7 +33,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.126.0";
+  const VERSION = "3.127.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   // Two different versions would draw over each other without end, so only one runs in a frame. From v3.109 the newest
@@ -464,7 +464,11 @@
       .spm-pm-meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px;line-height:18px;color:${SP.soft2}}.spm-pm-meta b{color:${SP.text}}
       .spm-pm-done{display:flex;align-items:center;gap:8px;line-height:18px}.spm-pm-done > span{flex:1;height:6px;border-radius:3px;overflow:hidden;background:${SP.hover}}.spm-pm-done i{display:block;height:100%;background:${SP.link}}.spm-pm-done b{font-weight:700;min-width:32px;text-align:right}
       .spm-pm-line{display:flex;gap:8px;margin:-2px -8px;padding:0 8px;border-radius:4px}.spm-pm-line > .spm-pm-soft:first-child{flex:none;width:76px}.spm-pm-line:hover,.spm-pm-line:focus-visible{background:${SP.soft}}
-      .spm-pm-line > span:last-child{display:flex;flex-wrap:wrap;gap:4px 6px;min-width:0}.spm-pm-line.spm-pm-note{margin:0 -8px}.spm-pm-note > .spm-pm-soft{flex:none}.spm-pm-line.spm-pm-note > .spm-pm-quote{display:block;flex:0 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.spm-pm-line.spm-pm-counts{margin:0 -8px}.spm-pm-line.spm-pm-counts:hover{background:none}.spm-pm-counts .spm-pm-pill:hover{filter:brightness(.95)}
+      .spm-pm-line > span:last-child:not(.spm-pm-write),.spm-pm-counts > span:not(.spm-pm-write){display:flex;flex-wrap:wrap;gap:4px 6px;min-width:0}.spm-pm-notes:empty{display:none}.spm-pm-noteline{display:flex;align-items:center;gap:8px}.spm-pm-line.spm-pm-note{flex:0 1 auto;min-width:0;margin:0 0 0 -8px}
+      .spm-pm-write{flex:none;display:inline-flex;align-items:center;margin-left:auto;padding:2px 3px;border-radius:4px;color:${SP.soft2};opacity:.6;cursor:pointer}.spm-pm-write:hover,.spm-pm-write:focus-visible,.spm-sk-writing .spm-pm-write{opacity:1;color:${SP.link};background:${SP.hover}}
+      #sn-pm-home .spm-pm-card .spm-sk-composer{margin:8px 0 0;gap:8px;cursor:auto}#sn-pm-home .spm-pm-card .spm-sk-composer textarea{box-sizing:border-box;min-height:64px;padding:4px 8px;border-radius:4px;color:${SP.text}}
+      #sn-pm-home .spm-pm-card button.spm-sk-compbtn{min-height:0;margin:0;padding:2px 12px;border:1px solid ${SP.line2};border-radius:4px;background:none;color:${SP.text};font-size:13px;font-weight:600}#sn-pm-home .spm-pm-card button.spm-sk-compsave{border-color:${SP.link};background:${SP.link};color:${SP.bg}}
+      .spm-pm-note > .spm-pm-soft{flex:none}.spm-pm-line.spm-pm-note > .spm-pm-quote{display:block;flex:0 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.spm-pm-line.spm-pm-counts{margin:0 -8px}.spm-pm-line.spm-pm-counts:hover{background:none}.spm-pm-counts .spm-pm-pill:hover{filter:brightness(.95)}
       .spm-pm-pill{flex:none;padding:0 8px;border-radius:10px;font-size:13px;line-height:20px;font-weight:600;white-space:nowrap;background:${SP.hover};color:${SP.text}}
       .spm-pm-pill.spm-pm-amber{background:#fff1cc;color:#6b4700}.spm-pm-pill.spm-pm-red{background:#fde3e3;color:#a11212}.spm-pm-pill.spm-pm-top1{background:${SP.text};color:${SP.bg}}
       .spm-pm-row{display:flex;justify-content:space-between;gap:16px}.spm-pm-row > :last-child{flex:none}.spm-pm-more{margin-top:4px}
@@ -3165,7 +3169,8 @@
   // Writing a work note on the card itself (Quiet): the speech bubble opens a box under the note
   // line. Only Save writes, to the story's Work notes field (the same field the form saves, as
   // you); Cancel or Esc closes it and writes nothing.
-  const openComposer = (box, num) => {
+  // to: another record than a story on the board, such as a project ({ id, table, name, saved })
+  const openComposer = (box, num, to = null) => {
     let comp = box.querySelector(".spm-sk-composer");
     if (comp) { comp.querySelector("textarea").focus(); return; }
     hideNoteTip();
@@ -3176,7 +3181,7 @@
     const ta = mk(document, "textarea");
     ta.rows = 2;
     ta.placeholder = "Add a work note…";
-    ta.setAttribute("aria-label", `Work note for ${num}`);
+    ta.setAttribute("aria-label", `Work note for ${to ? to.name : num}`);
     const bar = mk(document, "div"); bar.className = "spm-sk-compbar";
     const msg = mk(document, "span", "Saves to Work notes"); msg.className = "spm-sk-compmsg";
     const cancel = mk(document, "button", "Cancel"); cancel.type = "button"; cancel.className = "spm-sk-compbtn";
@@ -3192,13 +3197,19 @@
       const text = ta.value.trim();
       if (save.disabled) return;
       if (!text) { ta.focus(); return; }
-      const info = cardInfo[num];
+      const info = to || cardInfo[num], table = to ? to.table : CFG.table;
       if (!info || !info.id) { msg.textContent = "Not saved: the story isn't known yet. Try again in a moment."; msg.classList.add("spm-sk-comperr"); return; }
       busy(true);
       msg.classList.remove("spm-sk-comperr");
       msg.textContent = "Saving…";
       const at = Date.now();
-      try { if (!tried || !(await noteLanded(info.id, text, tried))) await apiPatch(info.id, { [CFG.notesField]: text }); } catch (err) {
+      try {
+        if (!tried || !(await noteLanded(info.id, text, tried, table))) {
+          await apiPatch(info.id, { [CFG.notesField]: text }, table);
+          // ServiceNow says "OK" too when you may not write notes there, which is likelier on a project than on a story
+          if (to && !(await noteLanded(info.id, text, at, table).catch(() => true))) throw new Error("ServiceNow said OK, but the note doesn't show there; check the project before you try again");
+        }
+      } catch (err) {
         if (dropped(err)) tried = tried || at;
         busy(false);
         msg.textContent = `Not saved (${err.message}). Your text is still here; try again.`;
@@ -3206,6 +3217,7 @@
         ta.focus();
         return;
       }
+      if (to) { logEvent(`Work note added to a project from its card (${text.length} characters)`); close(); to.saved(text); return; }
       const ni = noteInfo[info.id] || { count: 0, last: 0 };
       noteInfo[info.id] = { count: ni.count + 1, last: Date.now() };
       // Shown at once; re-read on the next pass for the name and text as the story has them
@@ -9529,17 +9541,28 @@
     const tasksTip = (el, head) => pmTip(el, head, pmTasksTip(/^(no |$)/i.test(missed) ? "" : missed), `${id} tasks`, () => api(`/api/now/table/pm_project_task?sysparm_query=${encodeURIComponent(`active=true^top_task=${id}^ORDERBYend_date`)}&sysparm_fields=short_description,end_date,sys_updated_on&sysparm_limit=1000`, true));
     tasksTip(done, `Percent complete: ${pct}%`);
     for (const n of list) if (PM_LISTS[n.dataset.kind]) pmListTip(n, n.dataset.kind, id); else tasksTip(n, "Tasks");
-    // The latest work note, as on the board's cards: its age, its text on one line, who wrote it. Nothing when there is none
-    const note = at.note, notes = [];
+    // The latest work note, as on the board's cards: its age, its text on one line, who wrote it, and the speech bubble to
+    // write one. With no note yet, the bubble is at the end of the line above
+    const note = at.note, notes = pmEl("div", "spm-pm-notes"), write = pmEl("span", "spm-pm-write", speechPlusIcon());
+    write.setAttribute("role", "button"); write.setAttribute("aria-label", `Write a work note on ${head.title || "this project"}`);
+    hoverTip(write, () => showListTip(write, "Write a work note", ["Right here on the card"]));
+    stopCardEvents(write);
+    const compose = (e) => { e.preventDefault(); e.stopPropagation(); openComposer(notes, "", { id, table: "pm_project", name: head.title || "this project", saved: (text) => {
+      const now = pmData.info.get(id);
+      if (now) now.note = { last: Date.now(), text, by: "You" };
+      pmVersion++; safely("pmCards", pmCards);
+    } }); };
+    write.addEventListener("click", compose);
+    write.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") compose(e); });
     if (note) {
       const age = daysSince(note.last), row = pmEl("div", "spm-pm-line spm-pm-note"), text = squash(note.text);
       if (age !== null) row.append(pmPill(age < 1 ? "today" : `${age}d`, ""));
       row.append(pmEl("span", "spm-pm-quote", text ? `“${text}”` : "Latest work note"));
       if (note.by) row.append(pmEl("span", "spm-pm-soft", `– ${initials(note.by)}`));
-      pmTip(row, `Work note${note.by ? ` by ${note.by}` : ""}${note.last ? `, ${pmDate(new Date(note.last))}` : ""}`, () => [text ? (note.text.length > 400 ? `${note.text.slice(0, 399).trimEnd()}…` : note.text) : "Its text couldn't be read"]);
-      notes.push(row);
-    }
-    box.replaceChildren(top, meta, done, report, cost, tail, ...notes);
+      pmTip(row, `Work note${note.by ? ` by ${note.by === "You" ? "you" : note.by}` : ""}${note.last ? `, ${pmDate(new Date(note.last))}` : ""}`, () => [text ? (note.text.length > 400 ? `${note.text.slice(0, 399).trimEnd()}…` : note.text) : "Its text couldn't be read"]);
+      notes.append(pmEl("div", "spm-pm-noteline", row, write));
+    } else tail.append(write);
+    box.replaceChildren(top, meta, done, report, cost, tail, notes);
   };
   const pmCardsClear = () => {
     if (noteTipFor?.closest?.(".spm-pm-card")) hideNoteTip();
@@ -9565,6 +9588,7 @@
     for (const [tile, own, card] of tiles) {
       let box = own.querySelector(":scope > .spm-pm-card");
       if (box && box.pmCard === card && box.pmAt === pmVersion) continue;
+      if (box && box.pmCard.projectId === card.projectId && box.querySelector(".spm-sk-writing")) continue;   // a note is being written: drawn again once it's closed
       if (!box) { box = pmEl("div", "spm-ui spm-pm-card"); own.append(box); }
       if (noteTipFor && box.contains(noteTipFor)) hideNoteTip();
       box.pmCard = card; box.pmAt = pmVersion;

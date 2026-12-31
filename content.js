@@ -9389,12 +9389,12 @@
     if (days > PM_AMBER) out.push(`${byCount(days, "day")} old: more than ${days > PM_RED ? PM_RED : PM_AMBER} days`);
     return out;
   };
-  const pmShort = (text) => { const x = squash(text) || "No name"; return x.length > 44 ? `${x.slice(0, 43).trimEnd()}…` : x; };
+  const pmShort = (text, most = 44) => { const x = squash(text) || "No name"; return x.length > most ? `${x.slice(0, most - 1).trimEnd()}…` : x; };
   const pmListTip = (el, kind, id) => {
     const l = PM_LISTS[kind];
     pmTip(el, l.head, (rows) => {
       // ServiceNow ignores a condition it doesn't know, so only this project's count
-      const own = rows.filter((r) => uvVal(r[l.link]) === id).sort((a, b) => l.rank(a) - l.rank(b)), out = own.slice(0, 6).map((r) => [pmShort(uvDisp(r.short_description)), l.say(r).filter(Boolean).join(" · ")]);
+      const own = rows.filter((r) => uvVal(r[l.link]) === id).sort((a, b) => l.rank(a) - l.rank(b)), out = own.slice(0, 6).map((r) => [pmShort(uvDisp(r.short_description), 100), l.say(r).filter(Boolean).join(" · ")]);
       if (own.length > 6) out.push(`and ${own.length - 6} more`);
       return own.length ? out : ["Nothing here that you can see"];
     }, `${id} ${kind}`, () => api(`/api/now/table/${l.table}?sysparm_query=${encodeURIComponent(`${l.open ? "active=true^" : ""}${l.link}=${id}`)}&sysparm_fields=short_description,${l.link},${l.fields}&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=200`, true));

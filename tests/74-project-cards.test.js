@@ -23,7 +23,7 @@ const card = (n, o = {}) => ({ projectId: id(n), className: "pm_project", usersC
 module.exports = async (check) => {
   const h = await start();
   try {
-    const p = h.page, noted = [], asked = [], refuse = new Set();
+    const p = h.page, saves = [], noted = [], asked = [], refuse = new Set();
     const costs = { 1: ["3", 480000, 500000, 310000], 2: ["2", 0, 1234000, 0], 3: ["1", 480000, 495000, 524000], 4: ["4", 0, 0, 0], 5: ["4", 0, 75000, 0], 6: ["4", 90000, 0, 0], 7: ["4", 0, 100000, 40000] };
     const reports = { 1: [14, "green"], 2: [15, "yellow"], 3: [29, "red"], 5: [100, ""], 6: [0, "green"], 7: [40, "green"] };
     const answer = (u) => {
@@ -51,7 +51,7 @@ module.exports = async (check) => {
       return refuse.has(name) ? r.fulfill({ status: 403, json: { error: {} } }) : r.fulfill({ json: { result: answer(u) } });
     });
     const url = (q) => new URL(`/$pmhome.do?${q}`, p.url()).href;
-    const text = (i) => p.evaluate((k) => { const n = document.querySelectorAll(".pm-home-card-wrpr")[k]?.querySelector(".spm-pm-card"); return n ? [...n.children].map((x) => x.innerText.replace(/\s+/g, " ").trim()) : []; }, i);
+    const text = (i) => p.evaluate((k) => { const n = document.querySelectorAll(".pm-home-card-wrpr")[k]?.querySelector(".spm-pm-card"); return n ? [...n.children].filter((x) => x.childNodes.length).map((x) => x.innerText.replace(/\s+/g, " ").trim()) : []; }, i);
     const tone = (i, t) => p.evaluate(([k, t]) => [...document.querySelectorAll(".pm-home-card-wrpr")[k].querySelectorAll(".spm-pm-pill")].find((n) => n.textContent === t)?.className.replace(/spm-pm-pill ?/, ""), [i, t]);
     const tip = async (i, nth, want) => { await p.mouse.move(2, 700); await p.locator(".pm-home-card-wrpr").nth(i).locator(".spm-pm-line").nth(nth).hover(); const get = () => p.evaluate(() => document.querySelector(".spm-note-tip")?.innerText.replace(/\s+/g, " ")); await h.until(async () => want.test(await get()), 4000, "tip").catch(() => {}); return (await get()) || ""; };
     const show = (cards) => p.evaluate((c) => window.show(c), cards);
@@ -88,6 +88,37 @@ module.exports = async (check) => {
     check("the latest work note: one line on the card, the whole on hover with who and when", one && /^Work note by Ana Lopez, \w+ \d+, \d{4} ?Vendor signed the contract.*January$/.test(wn), [one, wn]);
     const t3 = await over(1, "[data-kind=tasks]", /Late 12/);
     check("hover: late tasks, oldest first, the next one, last update, missed milestone", /Late 12 ?12 days late.*Late 2 ?2 days late and 1 more late ?Next: Coming up.*Tasks last updated 2 days ago ?Last missed milestone: Vendor sign-off/.test(t3), t3);
+    // Writing a work note on the card
+    let mode = "ok", stored = [];
+    await p.context().route(/\/api\/now\/table\/(pm_project\/|sys_journal_field)/, (r) => {
+      const q = r.request();
+      if (q.method() === "PATCH") {
+        const text = q.postDataJSON().work_notes; saves.push([new URL(q.url()).pathname.split("/").slice(-2).join("/"), Object.keys(q.postDataJSON()).join(), text]);
+        if (mode === "refused") return r.fulfill({ status: 403, json: { error: { message: "No" } } });
+        if (mode !== "ignored") stored.unshift(text);
+        return mode === "lost" ? r.abort() : r.fulfill({ json: { result: { sys_id: "x", work_notes: "" } } });
+      }
+      return /sys_journal_field/.test(q.url()) ? r.fulfill({ json: { result: stored.map((value) => ({ value, sys_created_on: ago(0) })) } }) : r.fulfill({ json: { result: { work_notes: "" } } });
+    });
+    const at = (i, sel) => p.locator(".pm-home-card-wrpr").nth(i).locator(sel), msg = (i) => at(i, ".spm-sk-compmsg").textContent({ timeout: 500 }).catch(() => "");
+    const lineOf = (i) => at(i, ".spm-pm-noteline").innerText({ timeout: 500 }).then((x) => x.replace(/\s+/g, " ").trim(), () => "");
+    const openedWas = await p.evaluate(() => window.opened.length);
+    check("the speech bubble is on every card, with a note or without", await p.locator(".spm-pm-write").count() === 8 && await at(0, ".spm-pm-noteline .spm-pm-write").count() === 1 && await at(3, ".spm-pm-counts .spm-pm-write").count() === 1);
+    await at(3, ".spm-pm-write").click(); await p.keyboard.type("First note, with spaces"); await at(0, ".spm-pm-write").focus(); await p.keyboard.press("Enter"); await p.keyboard.type("Half a note");
+    await p.evaluate(() => { const c = window.scope.cards; c[3] = { ...c[3] }; }); await h.wait(900);
+    check("a redraw keeps what's being typed", await at(3, "textarea").inputValue() === "First note, with spaces" && await at(0, "textarea").inputValue() === "Half a note" && !saves.length);
+    await p.keyboard.press("Escape");
+    check("Esc closes it and saves nothing", !(await at(0, "textarea").count()) && !saves.length);
+    mode = "refused"; await at(3, ".spm-sk-compsave").click(); await h.until(async () => /403/.test(await msg(3)), 3000, "refused").catch(() => {});
+    check("refused: it says so and keeps the text", /Not saved.*403/.test(await msg(3)) && await at(3, "textarea").inputValue() === "First note, with spaces", await msg(3));
+    mode = "ignored"; await at(3, ".spm-sk-compsave").click(); await h.until(async () => /doesn't show/.test(await msg(3)), 3000, "ignored").catch(() => {});
+    check("ServiceNow says OK but keeps no note: not shown as saved", /doesn't show/.test(await msg(3)), await msg(3));
+    mode = "lost"; await at(3, ".spm-sk-compsave").click(); await h.until(async () => /Not saved/.test(await msg(3)) && !(await at(3, ".spm-sk-compsave").isDisabled()) && stored.length, 3000, "lost").catch(() => {});
+    mode = "ok"; const before = saves.length; await at(3, ".spm-sk-compsave").click(); await h.until(async () => /First note/.test(await lineOf(3)), 3000, "saved").catch(() => {});
+    check("after a lost answer, a retry finds the note and doesn't post it twice", saves.length === before && stored.length === 1 && await lineOf(3) === "today “First note, with spaces” – you", [saves, await lineOf(3)]);
+    await at(0, ".spm-pm-write").click(); await p.keyboard.type("All good"); await p.keyboard.press("Control+Enter"); await h.until(async () => /All good/.test(await lineOf(0)), 3000, "saved").catch(() => {});
+    check("Ctrl+Enter saves only the work note, to that project, and the card shows it", JSON.stringify(saves.at(-1)) === JSON.stringify([`pm_project/${id(1)}`, "work_notes", "All good"]) && await lineOf(0) === "today “All good” – you", [saves.at(-1), await lineOf(0)]);
+    check("none of it opened a project", await p.evaluate(() => window.opened.length) === openedWas);
     const n = asked.length; await tip(1, 0, /Schedule/);
     check("a second hover asks nothing", asked.length === n, asked);
     await p.locator(".spm-pm-line").first().click();

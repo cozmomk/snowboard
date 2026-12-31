@@ -101,11 +101,14 @@ module.exports = async (check) => {
     await b.evaluate(() => [...document.querySelectorAll(".spm-uv-native-bar .spm-uv-link")].filter((x) => x.textContent === "Reorder checklist").forEach((x) => { x.focus(); x.click(); }));   // the item is removed in the board's panel
     await h2.wait(300);
     const labels = () => b.evaluate(() => document.querySelector("[data-grp='labels']").textContent);
-    const during = await labels();
+    check("the board's panel has the column to itself", await b.evaluate(() => { const m = document.querySelector(".vtb-card-details-modal");
+      return !!m.querySelector(".aside-checklist").getClientRects().length && ![...m.querySelectorAll(".spm-uv-panels .spm-uv-grp")].some((g) => g.getClientRects().length); }));
     await h2.until(() => b.evaluate((s) => /0 of 1/.test(document.querySelector(`${s} .spm-cv-ck`)?.textContent || ""), STRIP), 8000, "picked up").catch(() => {});
     check("what changes in the board's panel shows in the strip and the side column, without a reload", await b.evaluate((s) => /0 of 1/.test(document.querySelector(`${s} .spm-cv-ck`)?.textContent || "") &&
       document.querySelector(".spm-uv-cklist").textContent === "First item", STRIP));
     await h2.wait(5500);   // read again while the board's panel is open
+    await b.click(`${STRIP} .spm-cv-ck`);   // the strip's checklist: back to the side column's own
+    await h2.until(() => b.evaluate(() => !!document.querySelector(".spm-uv-cklist input")?.getClientRects().length), 3000, "back").catch(() => {});
     await b.click(".spm-uv-cklist input");
     const done = () => b.evaluate((s) => [document.querySelector(`${s} .spm-cv-ck`)?.textContent, document.querySelector(".spm-uv-panels [data-grp='checklist'] .spm-uv-count")?.textContent,
       document.querySelector(".spm-uv-cklist input")?.checked, document.activeElement?.matches(".spm-uv-cklist input")].join("|"), STRIP);
@@ -113,9 +116,8 @@ module.exports = async (check) => {
     check("ticking it then shows as done in the strip and the side column, and the checkbox keeps the focus", await done() === "1 of 1|1 of 1|true|true", await done());
     await h2.wait(5500);
     check("…and still does after the next read", await done() === "1 of 1|1 of 1|true|true", await done());
-    await b.evaluate(() => [...document.querySelectorAll(".spm-uv-native-bar .spm-uv-link")].find((x) => x.textContent === "Back to details").click());
     await h2.until(async () => /of 3/.test(await labels()), 4000, "labels").catch(() => {});
-    check("the labels don't stay on Loading… after the board's panel", !/Loading/.test(during) && /of 3/.test(await labels()), { during, after: await labels() });
+    check("the labels don't stay on Loading… after the board's panel", /of 3/.test(await labels()), await labels());
   } finally { await h2.close(); }
 
   // A checklist that was started and left empty is used, not doubled

@@ -6,7 +6,7 @@ Last updated: 28 December 2026. It covers the Chrome extension and the userscrip
 
 **SNOWboard's developer receives no data from it.** It has no server, analytics, ads or AI service. It talks only to the ServiceNow site you have open.
 
-**What it reads.** On ServiceNow pages, it uses your signed-in session to read what it shows you: stories and the records linked to them, such as sprints, projects, work notes, checklists, attachment names, and the names of assigned people and team members. [The full list](docs/what-it-touches.md)
+**What it reads.** On ServiceNow pages, it uses your signed-in session to read what it shows you: stories and the records linked to them, such as sprints, projects with their costs and status reports, work notes, checklists, attachment names, and the names of assigned people and team members. [The full list](docs/what-it-touches.md)
 
 **What it does with it.** It displays it on the page, and saves the changes you make. Those requests go to your own ServiceNow site, over the page's own connection and with your own permissions. Your organization controls the data stored there.
 

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SNOWboard for ServiceNow",
-  "version": "3.121.0",
+  "version": "3.122.0",
   "description": "Points, notes and sprint planning on ServiceNow Agile boards. Independent project, not affiliated with ServiceNow.",
   "homepage_url": "https://github.com/cozmomk/snowboard",
   "minimum_chrome_version": "111",

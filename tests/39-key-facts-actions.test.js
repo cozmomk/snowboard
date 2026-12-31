@@ -1,6 +1,6 @@
 // The key facts strip can be worked from: the sprint is a list of the team's next sprints (any other
 // through the search), the checklist shows its items on hover and a click takes the side panel to it,
-// and a story without a checklist gets the cards' add icon, unless ⚙ Checklists is off.
+// and a story without a checklist gets the cards' add icon, which starts one right there, unless ⚙ Checklists is off.
 const { start } = require("./lib/harness");
 const { seedDb } = require("./lib/mock");
 
@@ -81,12 +81,30 @@ module.exports = async (check) => {
     const tip = await tipText(b);
     check("no checklist: the cards' add icon in the strip, with its tooltip", /^Add a checklist\|/.test(tip), tip);
     await b.click(`${STRIP} .spm-cv-addck`);
-    await h2.until(() => b.evaluate(() => !!document.activeElement?.closest(".aside-checklist")), 4000, "add item").catch(() => {});
-    check("…a click opens the board's checklist panel with the cursor in its new item", await b.evaluate(() => !!document.activeElement?.closest(".aside-checklist")));
-    h2.db.STRY0000002.items = [["First item", false]];   // typed in the board's panel, which saves it
-    await h2.until(() => b.evaluate((s) => /0 of 1/.test(document.querySelector(`${s} .spm-cv-ck`)?.textContent || "") && /First item/.test(document.querySelector(".spm-uv-cklist")?.textContent || ""), STRIP), 8000, "picked up").catch(() => {});
-    check("a checklist started in the board's panel shows in the strip and the side column, without a reload", await b.evaluate((s) => /0 of 1/.test(document.querySelector(`${s} .spm-cv-ck`)?.textContent || "") &&
-      /First item/.test(document.querySelector(".spm-uv-cklist")?.textContent || ""), STRIP));
+    const typing = () => b.evaluate(() => !!document.activeElement?.closest(".spm-uv-ckadd") && !document.querySelector(".vtb-card-details-modal").classList.contains("spm-uv-native"));
+    await h2.until(typing, 4000, "add item").catch(() => {});
+    check("…a click puts the cursor in the side column's Checklist, without the board's panel", await typing() && !h2.log.checkStarts);
+    const box = ".spm-uv-ckadd input", add = async (name, n) => { await b.fill(box, name); await b.press(box, "Enter");
+      await h2.until(() => b.evaluate((n) => document.querySelectorAll(".spm-uv-cklist .spm-sk-ckrow").length === n, n), 4000, name).catch(() => {}); };
+    h2.db.checklistWriteDenied = true;
+    await add("First item", 0);
+    await h2.until(() => b.evaluate(() => /Not added/.test(document.querySelector(".spm-uv-ckadd").textContent)), 4000, "refused").catch(() => {});
+    check("a refusal says so and keeps the text", await b.evaluate((q) => /Not added \(HTTP 403\)/.test(document.querySelector(".spm-uv-ckadd").textContent) && document.querySelector(q).value === "First item", box));
+    delete h2.db.checklistWriteDenied; h2.log.checkStarts = [];
+    await add("First item", 1);
+    await add("Second item", 2);
+    check("the first item starts the checklist, the next one goes on it", JSON.stringify(h2.log.checkStarts) === '[{"table":"rm_story","document":"STRY0000002_id"}]' &&
+      h2.log.checkAdds.map((a) => `${a.checklist} ${a.name}`).join("|") === "CL_STRY0000002 First item|CL_STRY0000002 Second item" && await typing(), { s: h2.log.checkStarts, a: h2.log.checkAdds });
+    await h2.until(() => b.evaluate((s) => /0 of 2/.test(document.querySelector(`${s} .spm-cv-ck`)?.textContent || ""), STRIP), 4000, "strip").catch(() => {});
+    check("…and the strip counts them", await b.evaluate((s) => /0 of 2/.test(document.querySelector(`${s} .spm-cv-ck`)?.textContent || ""), STRIP));
+    h2.db.STRY0000002.items.pop();
+    await b.evaluate(() => [...document.querySelectorAll(".spm-uv-native-bar .spm-uv-link")].filter((x) => x.textContent === "Reorder checklist").forEach((x) => { x.focus(); x.click(); }));   // the item is removed in the board's panel
+    await h2.wait(300);
+    const labels = () => b.evaluate(() => document.querySelector("[data-grp='labels']").textContent);
+    const during = await labels();
+    await h2.until(() => b.evaluate((s) => /0 of 1/.test(document.querySelector(`${s} .spm-cv-ck`)?.textContent || ""), STRIP), 8000, "picked up").catch(() => {});
+    check("what changes in the board's panel shows in the strip and the side column, without a reload", await b.evaluate((s) => /0 of 1/.test(document.querySelector(`${s} .spm-cv-ck`)?.textContent || "") &&
+      document.querySelector(".spm-uv-cklist").textContent === "First item", STRIP));
     await h2.wait(5500);   // read again while the board's panel is open
     await b.click(".spm-uv-cklist input");
     const done = () => b.evaluate((s) => [document.querySelector(`${s} .spm-cv-ck`)?.textContent, document.querySelector(".spm-uv-panels [data-grp='checklist'] .spm-uv-count")?.textContent,
@@ -95,7 +113,20 @@ module.exports = async (check) => {
     check("ticking it then shows as done in the strip and the side column, and the checkbox keeps the focus", await done() === "1 of 1|1 of 1|true|true", await done());
     await h2.wait(5500);
     check("…and still does after the next read", await done() === "1 of 1|1 of 1|true|true", await done());
+    await b.evaluate(() => [...document.querySelectorAll(".spm-uv-native-bar .spm-uv-link")].find((x) => x.textContent === "Back to details").click());
+    await h2.until(async () => /of 3/.test(await labels()), 4000, "labels").catch(() => {});
+    check("the labels don't stay on Loading… after the board's panel", !/Loading/.test(during) && /of 3/.test(await labels()), { during, after: await labels() });
   } finally { await h2.close(); }
+
+  // A checklist that was started and left empty is used, not doubled
+  const h5 = await start({ seed: Object.assign(seed(), {}), settings: { cardStyle: "quiet" } });
+  try {
+    h5.db.STRY0000002.items = [];
+    const b = await open(h5, "STRY0000002", () => !!document.querySelector(".spm-uv-ckadd input"));
+    await b.fill(".spm-uv-ckadd input", "Only item"); await b.press(".spm-uv-ckadd input", "Enter");
+    await h5.until(() => (h5.log.checkAdds || []).length === 1, 4000, "added").catch(() => {});
+    check("an empty checklist already there is used, not a second one made", !h5.log.checkStarts && h5.log.checkAdds?.[0].checklist === "CL_STRY0000002", h5.log.checkStarts);
+  } finally { await h5.close(); }
 
   // Story details off: the strip still works, through the board's own panel
   const h3 = await start({ seed: seed(), settings: { cardStyle: "quiet", cvDetails: false } });

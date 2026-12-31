@@ -6,6 +6,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.122.0 | Story view: **start a checklist right in its box**: type the first item and press Enter. The checklist icons at the top and on cards put the cursor there too. The board's own panel, when you open it, scrolls into view, and Labels no longer stay on "Loading…" after it. Works on the Sprint Planning page as well |
 | 3.121.0 | Project page: **compact cards**, about 40% shorter. Each shows its last status report (amber after 14 days, red after 28), its cost, a Critical or High priority, and only the late tasks, issues, risks, actions and active stories it has. Point at a line for the report, the costs, or the late and next tasks. ⚙ > Projects turns them off |
 | 3.120.0 | Project page: the bar **shows the projects by Status, Phase or State**. Click a piece in one, switch to another, and the picks combine, such as the phases your yellow projects are in. Each pick is a tag you can remove |
 | 3.119.0 | Project page: **click a status in the health bar to show only its projects**, No status too. The bar keeps everyone's shares. Click it again, or **Show all**, for all of them. Your page filter isn't changed |

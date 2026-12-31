@@ -605,6 +605,17 @@ function attach(page, db, log) {
       return json(ids.flatMap((id) => ((db[id.replace("_id", "")] || {}).items || []).map(([name, done], i) =>
         ({ sys_id: `ck_${id.replace("_id", "")}_${i}`, checklist: `CL_${id.replace("_id", "")}`, "checklist.document": id, name, complete: String(done), order: String(i * 100) }))));
     }
+    // Finding a story's checklist, and starting one, as the board's own panel does; an empty one is db[n].items = []
+    if (p === "/api/now/table/checklist") {
+      const n = ((/document=(\w+)/.exec(u.searchParams.get("sysparm_query") || "") || [])[1] || "").replace("_id", "");
+      return json(db[n] && db[n].items ? [{ sys_id: `CL_${n}` }] : []);
+    }
+    if (p === "/api/now/checklist" && req.method() === "POST") {
+      const body = JSON.parse(req.postData() || "{}"); (log.checkStarts = log.checkStarts || []).push(body);
+      if (db.checklistWriteDenied) return route.fulfill({ status: 403, contentType: "application/json", body: '{"error":{"message":"denied"}}' });
+      const n = String(body.document || "").replace("_id", ""); db[n].items = [];
+      return route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ result: { id: `CL_${n}`, items: [] } }) });
+    }
     // Adding an item to a story's checklist (the story view's side column)
     if (p === "/api/now/table/checklist_item" && req.method() === "POST") {
       const body = JSON.parse(req.postData() || "{}"); (log.checkAdds = log.checkAdds || []).push(body);

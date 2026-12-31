@@ -38,6 +38,7 @@ Click **⚙** at the bottom right of the board. Hover **ⓘ** beside an option f
 | | Same update on both stories, when partly done (off: a box for each) | on |
 | | Take completed points off: the points remaining start at the story's points minus those completed (off: they repeat the points completed) | on for new users, off for anyone who used the script before v3.66.0 |
 | **Projects** | Status, phase and state bar, on the project page (My Projects Space) | on |
+| | Compact cards, on the project page | on |
 
 ## Advanced: the `CFG` block
 

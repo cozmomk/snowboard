@@ -70,7 +70,13 @@ Click a story, in any view or in the backlog, and it opens in [the story view](#
 
 ## The project page
 
-**Project health bar:** above the cards on My Projects Space, the share of projects in each status (green, yellow, red, no status), with how many. It counts the projects the page shows, so it follows the page's filter. Click a status, or its piece of the bar, to show only those projects; click it again, or **Show all**, to see all of them. That lasts until you leave the page, and doesn't change the page's own filter. It reads nothing more from ServiceNow. Turn it off in ⚙ > Projects.
+**Status, phase and state bar:** above the cards on My Projects Space, the share of projects in each status, with how many. **Show by** switches it to phase or state. Projects without one are a share of their own.
+
+- **Show only some:** click a name, or its piece of the bar. Click it again to undo it.
+- **Combine:** pick Yellow, then choose **Phase**, and the bar shows which phases the yellow projects are in. One pick each for status, phase and state. Each shows as a tag, such as **Status: Yellow**; click it to remove it, or **Show all** to remove them all.
+- **What it counts:** the projects the page shows, so it follows the page's filter, which it never changes. Your picks last until you leave the page. It reads nothing more from ServiceNow.
+
+Turn it off in ⚙ > Projects.
 
 ## Card styles
 

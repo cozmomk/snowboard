@@ -6,6 +6,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.124.0 | The project page: **sort by age, budget or project manager** too, beside percent complete. Age counts from the start date; budget is the planned cost where no budget is entered |
 | 3.123.0 | The project page: **sort the projects by percent complete**, with **Sort by** above the cards. Click for the most complete first, again for the least, and a third time for the page's own order |
 | 3.122.0 | Story view: **start a checklist right in its box**: type the first item and press Enter. The checklist icons at the top and on cards put the cursor there too. The board's own panel, when you open it, takes the whole column instead of a sliver at the bottom, and Labels no longer stay on "Loading…" after it. Works on the Sprint Planning page as well |
 | 3.121.1 | Leaving a board while its stories are being read **no longer shows a false "Couldn't read the stories" problem** on ⚙. After a real one, such as a dropped connection, the warning goes away once the stories can be read again. A problem from a page you've left is listed as from an earlier page, without the amber dot |

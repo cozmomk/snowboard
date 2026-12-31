@@ -418,9 +418,10 @@
       .spm-pm-health .spm-pm-tag.spm-pm-b{padding:2px 8px;border-radius:12px;background:${SP.hover};font-size:13px}.spm-pm-health .spm-pm-tag.spm-pm-b:hover{background:${SP.line}}
       .spm-pm-health .spm-pm-all.spm-pm-b{color:${SP.link}}
       .spm-pm-keys{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin:0 0 8px -4px}.spm-pm-keys > .spm-by-dim{opacity:.65}.spm-pm-hidden{display:none !important}
-      .pm-home-card-wrpr .card.spm-pm-on{height:auto;min-height:100%;box-sizing:border-box}.pm-home-card-wrpr .card.spm-pm-on > :not(.spm-pm-card){display:none !important}.pm-home-card-wrpr .sn-tile.spm-pm-tile{height:calc(100% - 20px);min-height:0}
-      .pm-home-card-wrpr .card.spm-pm-on.spm-pm-nost{border-top:4px solid #a9b7c1}
+      #sn-pm-home .home-cards .card.spm-pm-on{height:auto;min-height:100%;box-sizing:border-box}#sn-pm-home .home-cards .card.spm-pm-on > :not(.spm-pm-card){display:none !important}.pm-home-card-wrpr .sn-tile.spm-pm-tile{height:calc(100% - 20px);min-height:0}
+      #sn-pm-home .home-cards .card.spm-pm-on.spm-pm-nost{border-top:4px solid #a9b7c1}
       .spm-pm-card{box-sizing:border-box;width:100%;padding:12px 16px;display:flex;flex-direction:column;gap:8px;font-family:inherit;font-size:13px;line-height:20px;color:${SP.text};text-align:left}
+      #sn-pm-home .spm-pm-card *{line-height:20px}#sn-pm-home .spm-pm-card .spm-pm-meta *,#sn-pm-home .spm-pm-card .spm-pm-done *{line-height:18px}   /* the page has its own per tag */
       .spm-pm-card b{font-weight:600}.spm-pm-card .spm-pm-soft{color:${SP.soft2}}
       .spm-pm-head{display:flex;align-items:flex-start;gap:8px;min-height:28px}.spm-pm-name{flex:1;min-width:0;margin:0;padding-top:4px;font-size:14px;font-weight:700;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
       .spm-pm-head .spm-pm-pill{margin-top:4px}
@@ -9299,7 +9300,7 @@
     const soft = (text) => pmEl("span", "spm-pm-soft", text);
 
     // Name, priority when it's Critical or High, project manager
-    const who = pmEl("span", `spm-pm-who${head.managerName ? "" : " spm-pm-nobody"}`), face = box.parentElement.querySelector(".header-user-img img, .header-user-img [style*='background-image']");
+    const who = pmEl("span", `spm-pm-who${head.managerName ? "" : " spm-pm-nobody"}`), face = box.parentElement.querySelector(".header-user-img img, .header-user-img [style*='url(']");
     if (face && face.tagName === "IMG") { const img = mk(document, "img"); img.src = face.src; img.alt = ""; who.append(img); }
     else if (face) { who.style.background = `${getComputedStyle(face).backgroundImage} center/cover`; }
     else who.textContent = head.managerName ? head.initials || "" : "?";

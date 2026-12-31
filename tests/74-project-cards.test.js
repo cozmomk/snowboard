@@ -1,14 +1,14 @@
 // The project page's compact cards: drawn inside ServiceNow's own, from the page's data and a few reads.
 const { start } = require("./lib/harness");
 
-const HTML = `<!doctype html><body style="margin:0;font:13px Lato,Arial"><style>.home-card-container{display:flex;flex-wrap:wrap}.pm-home-card-wrpr{width:360px}.sn-tile{margin:0 12px 20px;height:332px}.card{height:330px;border:1px solid #ddd;border-top:4px solid #71e279}</style>
+const HTML = `<!doctype html><body style="margin:0;font:13px Lato,Arial"><style>.home-card-container{display:flex;flex-wrap:wrap}.pm-home-card-wrpr{width:360px}.sn-tile{margin:0 12px 20px;height:332px}#sn-pm-home .home-cards .card{height:330px;border:1px solid #ddd;border-top:4px solid #71e279}</style>
 <div id="sn-pm-home"><div class="home-cards"><div class="home-card-container"></div></div></div><script>
   window.g_ck = "t"; window.g_user_date_format = "MM-dd-yyyy"; window.opened = [];
   window.scope = { loaded: false, cards: [] };
   window.angular = { element: (n) => ({ scope: () => (n.id ? window.scope : { card: window.scope.cards[[...n.parentElement.children].indexOf(n)] }) }) };
   window.show = (cards) => {
     window.scope = { loaded: true, cards };
-    document.querySelector(".home-card-container").innerHTML = cards.map(() => '<div class="pm-home-card-wrpr"><div class="sn-tile"><div class="card" role="button" tabindex="0"><div class="card-block native"><div class="header-user-img"><span>AB</span></div></div><div class="footer card-block native">x</div></div></div></div>').join("");
+    document.querySelector(".home-card-container").innerHTML = cards.map((c, i) => '<div class="pm-home-card-wrpr"><div class="sn-tile"><div class="card" role="button" tabindex="0"><div class="card-block native"><div class="header-user-img">' + (i === 5 ? '<span style="background:url(face.iix) center no-repeat"></span>' : "<span>AB</span>") + '</div></div><div class="footer card-block native">x</div></div></div></div>').join("");
     document.querySelectorAll(".card").forEach((n, i) => n.addEventListener("click", () => window.opened.push(i)));
   };
 </script></body>`;
@@ -59,6 +59,7 @@ module.exports = async (check) => {
     check("a lot missing: said plainly", await is(3, ["Project 4 ?", "No status · Executing Due Mar 27, 2027", "62%", "Last report None yet", "Cost None entered", "No active tasks"]) && await tone(3, "None yet") === "spm-pm-amber", await text(3));
     check("no rating from a report too old to have been read, and another state is named", (await text(4))[1].startsWith("Green · Executing · Pending") && (await text(4))[4] === "Cost $75K planned", await text(4));
     check("a report from today, only a budget", (await text(5))[3] === "Last report Today" && (await text(5))[4] === "Cost $90K budget · Green", await text(5));
+    check("a manager's photo in place of the initials", (await text(5))[0] === "Project 6" && await p.evaluate(() => /face\.iix/.test(document.querySelectorAll(".spm-pm-who")[5].style.background)), await text(5));
     check("a closed project isn't marked late", (await text(6))[1].endsWith("Ended Dec 1, 2026") && (await text(6))[3] === "Last report 40 days ago" && await tone(6, "40 days ago") === undefined && (await text(6))[4] === "Cost $40K spent, $100K planned · Green", await text(6));
     check("no report on a pending project is only grey; updates worded otherwise stay as they are", await tone(7, "None yet") === undefined && (await text(7))[5] === "Something else", await text(7));
     const size = await p.evaluate(() => ({ native: [...document.querySelectorAll(".native")].filter((n) => n.offsetParent).length, h: [...document.querySelectorAll(".card")].map((n) => n.offsetHeight), tiles: [...document.querySelectorAll(".sn-tile")].map((n) => n.offsetHeight) }));

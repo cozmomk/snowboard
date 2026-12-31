@@ -87,6 +87,7 @@ Click a story, in any view or in the backlog, and it opens in [the story view](#
 - **Last report:** how long ago the last status report was. Amber after 14 days, red after 28. **None yet** is amber only while the project is Work in Progress, and closed projects aren't marked. Point at it for the summary, the report's ratings and the next milestone.
 - **Cost:** what's spent of the budget, in red when it's over. With no budget or nothing spent, it shows what there is, such as the planned cost, with the last report's cost rating. Point at it for every amount.
 - **Last line:** late tasks, issues, risks, actions and active stories, each only when there are any. Point at one for its own list: risks with their rating and state (every risk, closed ones too, as ServiceNow counts them), open issues and actions with their priority and due date, or stories with their state.
+- **Latest work note:** its age, its text on one line and the writer's initials, as on the board's cards. Point at it to read more. Projects without a work note have no such line.
 - **Tasks:** point at late tasks, or at percent complete, for the late tasks, the next ones due, when they were last updated, and a missed milestone.
 
 Turn either off in ⚙ > Projects.

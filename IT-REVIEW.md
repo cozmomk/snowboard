@@ -56,10 +56,10 @@ Power users often have **more access** than others, so a bad update or a bug cou
 | **Whose access does it use?** | The signed-in user's. It uses the page's own session token and never stores it |
 | **What can it change?** | Story fields, work notes and checklist items, when the user edits them. It can also make a copy of a story, with ServiceNow's own **Copy Story**. Labels, attachments and new enhancements go through ServiceNow's own controls |
 | **What does it save on its own?** | Nothing. A new enhancement it fills in on the story form stays unsaved until the user clicks **Save** or **Update** |
-| **What's the most sensitive thing it reads?** | Work-note text for stories on the board, and when each story changed state (`sys_audit`, or the record history if that's refused). On the project page (since 3.121.0), project costs and, on hover, the text of the last status report. It shows only what the signed-in user can already open |
+| **What's the most sensitive thing it reads?** | Work-note text for stories on the board, and when each story changed state (`sys_audit`, or the record history if that's refused). On the project page (since 3.121.0), project costs, work notes and, on hover, the text of the last status report. It shows only what the signed-in user can already open |
 | **What does it keep?** | Settings and recent steps, in the browser. No story text. One on/off cookie |
 | **Does it run code from the page?** | No. It uses no `eval`, and never inserts text as HTML |
-| **How much load does it add?** | One batched read of the board's stories about every 20 seconds, plus smaller reads for the parts that are switched on. The project page: five reads for up to 100 projects when it opens or its filter changes, plus one per hover. None while **Script on** is off |
+| **How much load does it add?** | One batched read of the board's stories about every 20 seconds, plus smaller reads for the parts that are switched on. The project page: seven reads for up to 100 projects when it opens or its filter changes, plus one per hover. None while **Script on** is off |
 | **Where does it run?** | On any `service-now.com` or `servicenowservices.com` site. It acts only where it finds a board or a story |
 
 The full list, table by table: [What it touches](docs/what-it-touches.md).

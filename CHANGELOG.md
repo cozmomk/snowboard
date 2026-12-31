@@ -6,6 +6,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.126.0 | Project cards: **the latest work note**, as on the board's cards: how old it is, its text and who wrote it. Point at it to read more. Projects without one show nothing |
 | 3.125.0 | Project cards **show what they're sorted by**: sorted by age, each project's age takes the due date's place; by project manager, the name does; by budget, a budget shows even when nothing is spent yet |
 | 3.124.1 | Project cards: **each count shows its own list when you point at it**: risks, issues, actions and stories showed the project's tasks. The tasks are now behind late tasks and percent complete |
 | 3.124.0 | The project page: **sort by age, budget or project manager** too, beside percent complete. Age counts from the start date; budget is the planned cost where no budget is entered |

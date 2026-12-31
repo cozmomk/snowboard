@@ -14,7 +14,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.125.0";
+  const VERSION = "3.126.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   // Two different versions would draw over each other without end, so only one runs in a frame. From v3.109 the newest
@@ -255,7 +255,7 @@
     { section: "agile", key: "spStates", label: "Points by state in the bars", hint: "By person, on the Agile board's Sprint Planning page: each capacity bar is split by state, and a click on a state shows only its stories. Off: one plain bar with how full it is, in percent", def: true },
     { section: "agile", key: "spStory", label: "Story view", hint: "On the Agile board's Sprint Planning page: a story opens in the story view, as on a board, with the same choices as Card view. Off: ServiceNow's story form", def: true },
     { section: "projects", key: "pmHealth", label: "Status, phase and state bar", hint: "Above the cards on the project page (My Projects Space): the share of the projects shown there in each status, phase or state, following the page's filter. Click one to show only its projects; picks in all three combine. Also sorts the cards by percent complete, age, budget or project manager", def: true },
-    { section: "projects", key: "pmCards", label: "Compact cards", hint: "On the project page (My Projects Space): shorter cards that also show the last status report (amber after 14 days, red after 28), the cost, a Critical or High priority, and active stories. Point at a line for more. Off: ServiceNow's cards", def: true },
+    { section: "projects", key: "pmCards", label: "Compact cards", hint: "On the project page (My Projects Space): shorter cards that also show the last status report (amber after 14 days, red after 28), the cost, a Critical or High priority, active stories, and the latest work note. Point at a line for more. Off: ServiceNow's cards", def: true },
     { section: "form", key: "condensed", label: "Condensed story form", hint: "Main fields only (Show all fields still works)", def: true }
   ];
   // The planning queue's fields: [field, label, shown side by side ("each") or once for both, on by default]
@@ -445,7 +445,7 @@
       .spm-pm-meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px;line-height:18px;color:${SP.soft2}}.spm-pm-meta b{color:${SP.text}}
       .spm-pm-done{display:flex;align-items:center;gap:8px;line-height:18px}.spm-pm-done > span{flex:1;height:6px;border-radius:3px;overflow:hidden;background:${SP.hover}}.spm-pm-done i{display:block;height:100%;background:${SP.link}}.spm-pm-done b{font-weight:700;min-width:32px;text-align:right}
       .spm-pm-line{display:flex;gap:8px;margin:-2px -8px;padding:0 8px;border-radius:4px}.spm-pm-line > .spm-pm-soft:first-child{flex:none;width:76px}.spm-pm-line:hover,.spm-pm-line:focus-visible{background:${SP.soft}}
-      .spm-pm-line > span:last-child{display:flex;flex-wrap:wrap;gap:4px 6px;min-width:0}.spm-pm-line.spm-pm-counts{margin:0 -8px}.spm-pm-line.spm-pm-counts:hover{background:none}.spm-pm-counts .spm-pm-pill:hover{filter:brightness(.95)}
+      .spm-pm-line > span:last-child{display:flex;flex-wrap:wrap;gap:4px 6px;min-width:0}.spm-pm-line.spm-pm-note{margin:0 -8px}.spm-pm-note > .spm-pm-soft{flex:none}.spm-pm-line.spm-pm-note > .spm-pm-quote{display:block;flex:0 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.spm-pm-line.spm-pm-counts{margin:0 -8px}.spm-pm-line.spm-pm-counts:hover{background:none}.spm-pm-counts .spm-pm-pill:hover{filter:brightness(.95)}
       .spm-pm-pill{flex:none;padding:0 8px;border-radius:10px;font-size:13px;line-height:20px;font-weight:600;white-space:nowrap;background:${SP.hover};color:${SP.text}}
       .spm-pm-pill.spm-pm-amber{background:#fff1cc;color:#6b4700}.spm-pm-pill.spm-pm-red{background:#fde3e3;color:#a11212}.spm-pm-pill.spm-pm-top1{background:${SP.text};color:${SP.bg}}
       .spm-pm-row{display:flex;justify-content:space-between;gap:16px}.spm-pm-row > :last-child{flex:none}.spm-pm-more{margin-top:4px}
@@ -9325,6 +9325,18 @@
     read("ratings", (q) => `/api/now/table/project_status?sysparm_query=${encodeURIComponent(`as_on>=${since}^projectIN`)}${q}${encodeURIComponent("^ORDERBYDESCas_on^ORDERBYDESCsys_created_on")}&sysparm_fields=project,as_on,cost&sysparm_exclude_reference_link=true&sysparm_limit=2000`, (at, r) => { at.rating ??= { on: String(r.as_on || "").slice(0, 10), cost: r.cost || "" }; });
     read("tasks", (q) => `/api/now/stats/pm_project_task?sysparm_query=${encodeURIComponent("active=true^top_taskIN")}${q}&sysparm_count=true&sysparm_group_by=top_task`, (at, r) => { at.tasks = +r.stats?.count || 0; });
     read("stories", (q) => `/api/now/stats/${CFG.table}?sysparm_query=${encodeURIComponent("active=true^projectIN")}${q}&sysparm_count=true&sysparm_group_by=project`, (at, r) => { at.stories = +r.stats?.count || 0; });
+    // The latest work note: how many and when first, then the text for the projects that have one, from their own Work
+    // notes field, as on the board's cards (journal rows aren't always readable)
+    read("work notes", (q) => `/api/now/stats/${CFG.journalTable}?sysparm_query=${encodeURIComponent(`element=${CFG.notesField}^element_idIN`)}${q}&sysparm_count=true&sysparm_group_by=element_id&sysparm_max_fields=sys_created_on`,
+      (at, r) => { if (+r.stats?.count) at.note = { last: parseUtc(r.stats.max?.sys_created_on), text: "", by: "" }; })
+      .then(() => {
+        const some = ids.filter((id) => data.info.get(id).note);
+        if (!some.length || data !== pmData) return null;
+        return inBatches(some, 50, (part) => api(`/api/now/table/pm_project?sysparm_query=sys_idIN${encodeURIComponent(part.join(","))}&sysparm_fields=sys_id,${CFG.notesField}&sysparm_display_value=true&sysparm_exclude_reference_link=true&sysparm_limit=${part.length}`, true).then((rows) => {
+          for (const r of rows || []) { const note = data.info.get(r.sys_id)?.note, e = newestJournalEntry(r[CFG.notesField]); if (note && e) Object.assign(note, { text: e.text, by: e.by }); }
+        })).catch((err) => noteOnce("pm-note-texts", `Couldn't read the projects' latest work notes (${err.message}); the cards show their age only`))
+          .then(() => { if (data === pmData) { pmVersion++; safely("pmCards", pmCards); } });
+      });
   };
   const pmDay = (d) => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / dayMs);   // in the user's own time zone
   const pmDaysSince = (ymd) => pmDay(new Date()) - Math.round(Date.parse(`${ymd}T00:00:00Z`) / dayMs);
@@ -9498,7 +9510,17 @@
     const tasksTip = (el, head) => pmTip(el, head, pmTasksTip(/^(no |$)/i.test(missed) ? "" : missed), `${id} tasks`, () => api(`/api/now/table/pm_project_task?sysparm_query=${encodeURIComponent(`active=true^top_task=${id}^ORDERBYend_date`)}&sysparm_fields=short_description,end_date,sys_updated_on&sysparm_limit=1000`, true));
     tasksTip(done, `Percent complete: ${pct}%`);
     for (const n of list) if (PM_LISTS[n.dataset.kind]) pmListTip(n, n.dataset.kind, id); else tasksTip(n, "Tasks");
-    box.replaceChildren(top, meta, done, report, cost, tail);
+    // The latest work note, as on the board's cards: its age, its text on one line, who wrote it. Nothing when there is none
+    const note = at.note, notes = [];
+    if (note) {
+      const age = daysSince(note.last), row = pmEl("div", "spm-pm-line spm-pm-note"), text = squash(note.text);
+      if (age !== null) row.append(pmPill(age < 1 ? "today" : `${age}d`, ""));
+      row.append(pmEl("span", "spm-pm-quote", text ? `“${text}”` : "Latest work note"));
+      if (note.by) row.append(pmEl("span", "spm-pm-soft", `– ${initials(note.by)}`));
+      pmTip(row, `Work note${note.by ? ` by ${note.by}` : ""}${note.last ? `, ${pmDate(new Date(note.last))}` : ""}`, () => [text ? (note.text.length > 400 ? `${note.text.slice(0, 399).trimEnd()}…` : note.text) : "Its text couldn't be read"]);
+      notes.push(row);
+    }
+    box.replaceChildren(top, meta, done, report, cost, tail, ...notes);
   };
   const pmCardsClear = () => {
     if (noteTipFor?.closest?.(".spm-pm-card")) hideNoteTip();

@@ -94,6 +94,38 @@ module.exports = async (check) => {
     await p.click(".spm-pm-all");
     check("Show all removes every pick", !(await tags()) && (await shows()) === "0,1,2,3,4" && await is("5 projects|Green 40% (2)|Yellow 40% (2)|No status 20% (1)"), await keys());
 
+    // Sort by percent complete. The page's own list is reordered, and its cards follow, as Angular does it
+    const done = (list) => p.evaluate((c) => {
+      const draw = () => { document.querySelector(".home-card-container").innerHTML = window.scope.cards.map(() => '<div class="pm-home-card-wrpr"></div>').join(""); };
+      window.scope = { loaded: true, $evalAsync: (fn) => { window.sorts = (window.sorts || 0) + 1; fn(); draw(); }, cards: c.map(([name, pct, status]) => ({ name, header: { status, state: "Open" }, content: [{ displayName: "Percent complete", value: `${pct}%`, internalValue: pct }] })) };
+      draw();
+    }, list);
+    const order = () => p.evaluate(() => [...document.querySelectorAll(".pm-home-card-wrpr")].flatMap((n, i) => (getComputedStyle(n).display !== "none" ? [window.scope.cards[i].name] : [])).join(""));
+    const sort = "[data-at=sort]", arrow = () => p.textContent(sort);
+    await done([["a", "5", "green"], ["b", "", "red"], ["c", "100", "green"], ["d", "40.5", "red"], ["e", "5", "green"], ["f", "0", "green"]]);
+    await is("6 projects|Green 67% (4)|Red 33% (2)");
+    check("not sorted until asked", (await order()) === "abcdef" && (await arrow()) === "Percent complete" && !(await p.evaluate(() => window.sorts)), await order());
+    await p.focus(sort); await p.keyboard.press("Enter");
+    check("sort by percent complete: most first, as numbers, ties as they were, none known last", (await order()) === "cdaefb" && (await arrow()) === "Percent complete▼", [await order(), await arrow()]);
+    check("...the focus stays on it", await p.evaluate(() => document.activeElement.dataset.at === "sort"));
+    await pick("green");
+    check("...with a pick, only those, still sorted", (await order()) === "caef", await order());
+    await p.click(".spm-pm-all");
+    await p.click(sort);
+    check("a second click: least first, none known still last", (await order()) === "faedcb" && (await arrow()) === "Percent complete▲", await order());
+    const sorts = await p.evaluate(() => window.sorts); await h.wait(1200);
+    check("sorted once, not over and over", (await p.evaluate(() => window.sorts)) === sorts);
+    await done([["x", "70", "green"], ["y", "20", "red"], ["z", "30", "red"]]);
+    await is("3 projects|Green 33% (1)|Red 67% (2)");
+    check("a new page filter stays sorted", (await order()) === "yzx", await order());
+    await p.click(sort);
+    check("a third click: the page's own order", (await order()) === "xyz" && (await arrow()) === "Percent complete", await order());
+    await p.click(sort);
+    await p.evaluate(() => localStorage.setItem("sn_spm_settings", '{"pmHealth":false}'));
+    await h.until(async () => !(await keys()).length, 4000, "off").catch(() => {});
+    check("switched off in ⚙ while sorted: the page's own order is back", (await order()) === "xyz", await order());
+    await p.evaluate(() => localStorage.setItem("sn_spm_settings", "{}"));
+
     await p.goto(url("sysparm_entity=program"));
     await p.evaluate(() => window.show(["green"]));
     await h.wait(1200);

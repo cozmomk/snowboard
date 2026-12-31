@@ -2,7 +2,7 @@
 // @name         ServiceNow Sprint Plan Mode
 // @name:en      SNOWboard
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.122.0
+// @version      3.123.0
 // @description  Plan the sprint, and see and edit more on the cards and in the story view, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -33,7 +33,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.122.0";
+  const VERSION = "3.123.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   // Two different versions would draw over each other without end, so only one runs in a frame. From v3.109 the newest
@@ -273,7 +273,7 @@
     { section: "agile", key: "spPeople", label: "As cards and By person", hint: "On the Agile board's Sprint Planning page: a switch that shows each sprint's stories as cards, in your card style, or grouped by who they're assigned to, with their points against the capacity per person", def: true },
     { section: "agile", key: "spStates", label: "Points by state in the bars", hint: "By person, on the Agile board's Sprint Planning page: each capacity bar is split by state, and a click on a state shows only its stories. Off: one plain bar with how full it is, in percent", def: true },
     { section: "agile", key: "spStory", label: "Story view", hint: "On the Agile board's Sprint Planning page: a story opens in the story view, as on a board, with the same choices as Card view. Off: ServiceNow's story form", def: true },
-    { section: "projects", key: "pmHealth", label: "Status, phase and state bar", hint: "Above the cards on the project page (My Projects Space): the share of the projects shown there in each status, phase or state, following the page's filter. Click one to show only its projects; picks in all three combine", def: true },
+    { section: "projects", key: "pmHealth", label: "Status, phase and state bar", hint: "Above the cards on the project page (My Projects Space): the share of the projects shown there in each status, phase or state, following the page's filter. Click one to show only its projects; picks in all three combine. Also sorts the cards by percent complete", def: true },
     { section: "projects", key: "pmCards", label: "Compact cards", hint: "On the project page (My Projects Space): shorter cards that also show the last status report (amber after 14 days, red after 28), the cost, a Critical or High priority, and active stories. Point at a line for more. Off: ServiceNow's cards", def: true },
     { section: "form", key: "condensed", label: "Condensed story form", hint: "Main fields only (Show all fields still works)", def: true }
   ];
@@ -445,7 +445,7 @@
       .spm-pm-health{padding:12px 16px 16px;font-family:inherit;font-size:14px;color:${SP.text}}.spm-pm-health b{font-weight:700}
       .spm-pm-health .spm-pm-b.spm-pm-b{display:inline-flex;align-items:center;gap:6px;min-height:0;margin:0;padding:2px 4px;border:0;border-radius:4px;background:none;color:inherit;font:inherit;line-height:20px;white-space:nowrap;cursor:pointer}   /* the page has its own for buttons */
       .spm-pm-health .spm-pm-b.spm-pm-b:hover{background:${SP.hover}}.spm-pm-health .spm-pm-b.spm-pm-b:focus-visible{outline:2px solid ${SP.link};outline-offset:1px}
-      .spm-pm-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:30px;margin-bottom:8px}.spm-pm-count{margin:0 4px 0 16px}
+      .spm-pm-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:30px;margin-bottom:8px}.spm-pm-count{margin:0 4px 0 16px}.spm-pm-sort{display:flex;align-items:center;gap:8px;margin-left:auto}
       .spm-pm-by{display:inline-flex;border:1px solid ${SP.line2};border-radius:6px;overflow:hidden}
       .spm-pm-health .spm-pm-by .spm-pm-b.spm-pm-b{padding:4px 12px;border-radius:0;font-weight:600;color:${SP.link}}.spm-pm-health .spm-pm-by .spm-pm-b.spm-pm-b:focus-visible{outline-offset:-3px}
       .spm-pm-health .spm-pm-by .spm-pm-b[aria-pressed=true]{background:${SP.link};color:${SP.bg}}.spm-pm-health .spm-pm-by .spm-pm-b[aria-pressed=true]:focus-visible{outline-color:${SP.bg}}
@@ -9205,7 +9205,25 @@
       if (n.classList.contains("spm-pm-hidden") !== hide) n.classList.toggle("spm-pm-hidden", hide);
     }
   };
-  const pmClear = () => { pmPicks = {}; document.querySelector(".spm-pm-health")?.remove(); document.querySelectorAll(".spm-pm-hidden").forEach((n) => n.classList.remove("spm-pm-hidden")); };
+  // Sort by percent complete: -1 most first, 1 least first, 0 the page's own order. The page's list itself is
+  // put in order, so its cards, and the Tab key, follow; asked of ServiceNow: nothing
+  let pmSort = 0, /** @type {{ list: any[], was: any[] } | null} */ pmOwn = null;   // the page's order, while ours is on
+  const pmPercent = (c) => parseFloat((c.content || []).find((x) => x && /percent/i.test(x.displayName || ""))?.internalValue);
+  const pmOrder = (page) => {
+    const list = page && page.cards;
+    if (!Array.isArray(list)) { pmOwn = null; return; }
+    if (pmOwn && pmOwn.list !== list) pmOwn = null;   // a new filter's projects, in the page's order
+    if (!pmSort && !pmOwn) return;
+    pmOwn = pmOwn || { list, was: list.slice() };
+    const has = new Set(list), known = new Set(pmOwn.was), was = pmOwn.was = [...pmOwn.was.filter((c) => has.has(c)), ...list.filter((c) => !known.has(c))];
+    const want = !pmSort ? was : was.map((c) => ({ c, n: pmPercent(c) })).sort((a, b) => +isNaN(a.n) - +isNaN(b.n) || (a.n - b.n) * pmSort || 0).map((x) => x.c);   // none known: last either way
+    if (!pmSort) pmOwn = null;
+    if (want.some((c, i) => c !== list[i])) page.$evalAsync(() => { list.splice(0, list.length, ...want); });
+  };
+  const pmClear = () => {
+    if (pmOwn) { pmSort = 0; try { pmOrder(W.angular.element(document.getElementById("sn-pm-home")).scope()); } catch {} }
+    pmSort = 0; pmOwn = null; pmPicks = {}; document.querySelector(".spm-pm-health")?.remove(); document.querySelectorAll(".spm-pm-hidden").forEach((n) => n.classList.remove("spm-pm-hidden"));
+  };
   const pmPick = (id, key) => { const { [id]: was, ...rest } = pmPicks; pmPicks = was === key ? rest : { ...rest, [id]: key }; safely("pmHealth", pmHealth); };
   // Every value the cards have, in order, with its colour: from all of them, so a colour stays the same while picking
   const pmValues = (by, cards) => {
@@ -9231,13 +9249,15 @@
     }
     if (!page.loaded) return;   // a new filter's projects are on their way
     if (!cards.length) { pmClear(); return; }
+    const canSort = cards.some((c) => !isNaN(pmPercent(c)));
     const bys = PM_BY.filter((by) => by.id === "status" || cards.some((c) => pmKey(by, c) !== PM_NONE)), by = bys.find((x) => x.id === pmBy) || bys[0];
     if (!cards.some((c) => pmMatch(c))) pmPicks = {};   // the page's filter left none of those
+    pmOrder(page);
     pmHide(root);
     const base = cards.filter((c) => pmMatch(c, by.id)), left = cards.filter((c) => pmMatch(c)).length;   // the bar ignores the pick in what it shows
     const list = pmValues(by, cards).map((x) => ({ ...x, n: base.filter((c) => pmKey(by, c) === x.key).length })).filter((x) => x.n);
     const tags = bys.filter((x) => pmPicks[x.id]).map((x) => ({ id: x.id, key: pmPicks[x.id], text: `${x.label}: ${pmValues(x, cards).find((v) => v.key === pmPicks[x.id])?.name}` }));
-    const look = JSON.stringify([list, tags, by.id, bys.map((x) => x.id), cards.length, left]);
+    const look = JSON.stringify([list, tags, by.id, bys.map((x) => x.id), cards.length, left, canSort && pmSort, canSort]);
     let box = root.querySelector(".spm-pm-health");
     if (box && box.pmSig === look) return;
     ensureStyles();
@@ -9252,6 +9272,16 @@
     top.append(mk(document, "span", "Show by"), pick, count);
     for (const t of tags) { const b = button("spm-pm-b spm-pm-tag", `tag ${t.id}`, () => pmPick(t.id, t.key), t.text, mk(document, "span", "✕")); b.setAttribute("aria-label", `Remove ${t.text}`); top.append(b); }
     if (tags.length) top.append(button("spm-pm-b spm-pm-all", "all", () => { pmPicks = {}; safely("pmHealth", pmHealth); }, "Show all"));
+    if (canSort) {
+      const next = pmSort === 0 ? -1 : pmSort < 0 ? 1 : 0, sort = button("spm-pm-b", "sort", () => { pmSort = next; safely("pmHealth", pmHealth); }, "Percent complete"), wrap = mk(document, "div");
+      if (pmSort) { const arrow = mk(document, "span", pmSort < 0 ? "▼" : "▲"); arrow.setAttribute("aria-hidden", "true"); sort.append(arrow); }
+      sort.setAttribute("aria-pressed", String(!!pmSort));
+      sort.setAttribute("aria-label", `Sort by percent complete${pmSort ? `, ${pmSort < 0 ? "most" : "least"} first` : ""}`);
+      sort.title = next < 0 ? "Sort by percent complete, most first" : next ? "Least complete first" : "Back to the page's order";
+      const by = mk(document, "div"); by.className = "spm-pm-by"; by.append(sort);
+      wrap.className = "spm-pm-sort"; wrap.append(mk(document, "span", "Sort by"), by);
+      top.append(wrap);
+    }
     const only = list.find((x) => x.key === pmPicks[by.id]);
     for (const x of list) {
       const dot = mk(document, "i"), piece = mk(document, "span", "", `flex:${x.n} 1 0;background:${x.color}`), pct = Math.round(x.n / base.length * 100), click = () => pmPick(by.id, x.key);

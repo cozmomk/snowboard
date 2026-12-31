@@ -14,7 +14,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.124.0";
+  const VERSION = "3.124.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   // Two different versions would draw over each other without end, so only one runs in a frame. From v3.109 the newest
@@ -445,7 +445,7 @@
       .spm-pm-meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px;line-height:18px;color:${SP.soft2}}.spm-pm-meta b{color:${SP.text}}
       .spm-pm-done{display:flex;align-items:center;gap:8px;line-height:18px}.spm-pm-done > span{flex:1;height:6px;border-radius:3px;overflow:hidden;background:${SP.hover}}.spm-pm-done i{display:block;height:100%;background:${SP.link}}.spm-pm-done b{font-weight:700;min-width:32px;text-align:right}
       .spm-pm-line{display:flex;gap:8px;margin:-2px -8px;padding:0 8px;border-radius:4px}.spm-pm-line > .spm-pm-soft:first-child{flex:none;width:76px}.spm-pm-line:hover,.spm-pm-line:focus-visible{background:${SP.soft}}
-      .spm-pm-line > span:last-child{display:flex;flex-wrap:wrap;gap:4px 6px;min-width:0}.spm-pm-line.spm-pm-counts{margin:0 -8px}
+      .spm-pm-line > span:last-child{display:flex;flex-wrap:wrap;gap:4px 6px;min-width:0}.spm-pm-line.spm-pm-counts{margin:0 -8px}.spm-pm-line.spm-pm-counts:hover{background:none}.spm-pm-counts .spm-pm-pill:hover{filter:brightness(.95)}
       .spm-pm-pill{flex:none;padding:0 8px;border-radius:10px;font-size:13px;line-height:20px;font-weight:600;white-space:nowrap;background:${SP.hover};color:${SP.text}}
       .spm-pm-pill.spm-pm-amber{background:#fff1cc;color:#6b4700}.spm-pm-pill.spm-pm-red{background:#fde3e3;color:#a11212}.spm-pm-pill.spm-pm-top1{background:${SP.text};color:${SP.bg}}
       .spm-pm-row{display:flex;justify-content:space-between;gap:16px}.spm-pm-row > :last-child{flex:none}.spm-pm-more{margin-top:4px}
@@ -9341,13 +9341,24 @@
   const pmEl = (tag, cls, ...kids) => { const n = mk(document, tag); if (cls) n.className = cls; n.append(...kids); return n; };
   const pmPill = (text, tone) => pmEl("span", `spm-pm-pill${tone ? ` spm-pm-${tone}` : ""}`, text);
   // "3 Risks, 0 Issues, 0 Actions, 2 Delayed tasks" as counts, or null when it's worded differently
-  const PM_COUNTS = [[/delayed/i, "late task", "late tasks", "amber"], [/issue/i, "issue", "issues", "amber"], [/risk/i, "risk", "risks", ""], [/action/i, "action", "actions", ""]];
+  const PM_COUNTS = [[/delayed/i, "late task", "late tasks", "amber", "tasks"], [/issue/i, "issue", "issues", "amber", "issues"], [/risk/i, "risk", "risks", "", "risks"], [/action/i, "action", "actions", "", "actions"]];
+  // What each count's hover lists: the records ServiceNow counts (every risk; open issues and actions), its fields, how
+  // they're ordered, and what's said of each. link: the field that names the project
+  const pmRank = (f) => (r) => +uvVal(r[f]) || 99, pmLabel = (x) => uvDisp(x).replace(/^\d+ - /, "");
+  const pmDue = (r) => { const d = String(uvVal(r.due_date)).slice(0, 10); return /^\d{4}-\d\d-\d\d$/.test(d) ? `due ${pmYmd(d)}` : ""; };
+  /** @type {Record<string, { head: string, table: string, link: string, open: boolean, fields: string, rank: (r: any) => number, say: (r: any) => string[] }>} */
+  const PM_LISTS = {
+    risks: { head: "Risks", table: "risk", link: "task", open: false, fields: "risk_value,state", rank: pmRank("risk_value"), say: (r) => [pmLabel(r.risk_value), uvDisp(r.state)] },
+    issues: { head: "Issues", table: "issue", link: "top_task", open: true, fields: "priority,due_date", rank: pmRank("priority"), say: (r) => [pmLabel(r.priority), pmDue(r)] },
+    actions: { head: "Actions", table: "project_action", link: "parent", open: true, fields: "priority,due_date", rank: pmRank("priority"), say: (r) => [pmLabel(r.priority), pmDue(r)] },
+    stories: { head: "Active stories", table: CFG.table, link: "project", open: true, fields: "state", rank: () => 0, say: (r) => [uvDisp(r.state)] }
+  };
   const pmCounts = (text) => {
     const found = [...String(text || "").matchAll(/(\d+)\s+([^,]+)/g)], out = [];
-    for (const [re, one, many, tone] of /** @type {[RegExp, string, string, string][]} */ (PM_COUNTS)) {
+    for (const [re, one, many, tone, kind] of /** @type {[RegExp, string, string, string, string][]} */ (PM_COUNTS)) {
       const hit = found.find((m) => re.test(m[2]));
       if (!hit) return null;
-      if (+hit[1]) out.push(pmPill(byCount(+hit[1], one, many), tone));
+      if (+hit[1]) { const pill = pmPill(byCount(+hit[1], one, many), tone); pill.dataset.kind = kind; out.push(pill); }
     }
     return out;
   };
@@ -9378,10 +9389,20 @@
     if (days > PM_AMBER) out.push(`${byCount(days, "day")} old: more than ${days > PM_RED ? PM_RED : PM_AMBER} days`);
     return out;
   };
+  const pmShort = (text, most = 44) => { const x = squash(text) || "No name"; return x.length > most ? `${x.slice(0, most - 1).trimEnd()}…` : x; };
+  const pmListTip = (el, kind, id) => {
+    const l = PM_LISTS[kind];
+    pmTip(el, l.head, (rows) => {
+      // ServiceNow ignores a condition it doesn't know, so only this project's count
+      const own = rows.filter((r) => uvVal(r[l.link]) === id).sort((a, b) => l.rank(a) - l.rank(b)), out = own.slice(0, 6).map((r) => [pmShort(uvDisp(r.short_description), 100), l.say(r).filter(Boolean).join(" · ")]);
+      if (own.length > 6) out.push(`and ${own.length - 6} more`);
+      return own.length ? out : ["Nothing here that you can see"];
+    }, `${id} ${kind}`, () => api(`/api/now/table/${l.table}?sysparm_query=${encodeURIComponent(`${l.open ? "active=true^" : ""}${l.link}=${id}`)}&sysparm_fields=short_description,${l.link},${l.fields}&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=200`, true));
+  };
   const pmTasksTip = (missed) => (rows) => {
     const now = Date.now(), when = (t) => new Date(`${String(t.end_date).replace(" ", "T")}Z`), dated = rows.filter((t) => t.end_date && +when(t)).sort((a, b) => +when(a) - +when(b));
     const late = dated.filter((t) => +when(t) < now), next = dated.filter((t) => +when(t) >= now), out = [];
-    const name = (t) => { const x = squash(t.short_description) || "No name"; return x.length > 44 ? `${x.slice(0, 43).trimEnd()}…` : x; };
+    const name = (t) => pmShort(t.short_description);
     for (const t of late.slice(0, 5)) out.push([name(t), `${byCount(Math.max(1, pmDay(new Date()) - pmDay(when(t))), "day")} late`]);
     if (late.length > 5) out.push(`and ${late.length - 5} more late`);
     if (!late.length) out.push(rows.length ? "No late tasks" : "No active tasks");
@@ -9417,7 +9438,6 @@
 
     const pct = Math.max(0, Math.min(100, parseFloat((card.content || []).find((x) => x && /percent/i.test(x.displayName || ""))?.internalValue) || 0)), fill = mk(document, "i", "", `width:${pct}%`);
     const done = pmEl("div", "spm-pm-done", pmEl("span", "", fill), pmEl("b", "", `${pct > 99 && pct < 100 ? 99 : Math.round(pct)}%`));
-    done.title = "Percent complete";
 
     // The last status report
     const days = at.report ? pmDaysSince(at.report) : 0, ago = days < 1 ? "Today" : `${byCount(days, "day")} ago`;
@@ -9449,10 +9469,14 @@
     // What needs attention, only what there is
     const act = card.footer && card.footer.activity || [], updates = squash(act[0] && act[0].value), missed = squash(act[1] && act[1].value), counts = pmCounts(updates);
     const list = counts || (updates ? [soft(updates)] : []);
-    if (at.stories) list.push(pmPill(byCount(at.stories, "story", "stories"), ""));
-    const tail = line("", ...(list.length ? list : [soft(has("tasks") && !at.tasks ? "No active tasks" : "Nothing late or at risk")]));
+    if (at.stories) { const pill = pmPill(byCount(at.stories, "story", "stories"), ""); pill.dataset.kind = "stories"; list.push(pill); }
+    if (!list.length) list.push(soft(has("tasks") && !at.tasks ? "No active tasks" : "Nothing late or at risk"));
+    const tail = line("", ...list);
     tail.classList.add("spm-pm-counts");
-    pmTip(tail, "Tasks", pmTasksTip(/^(no |$)/i.test(missed) ? "" : missed), `${id} tasks`, () => api(`/api/now/table/pm_project_task?sysparm_query=${encodeURIComponent(`active=true^top_task=${id}^ORDERBYend_date`)}&sysparm_fields=short_description,end_date,sys_updated_on&sysparm_limit=1000`, true));
+    // Each count lists its own. The tasks are behind the late ones, and always behind percent complete
+    const tasksTip = (el, head) => pmTip(el, head, pmTasksTip(/^(no |$)/i.test(missed) ? "" : missed), `${id} tasks`, () => api(`/api/now/table/pm_project_task?sysparm_query=${encodeURIComponent(`active=true^top_task=${id}^ORDERBYend_date`)}&sysparm_fields=short_description,end_date,sys_updated_on&sysparm_limit=1000`, true));
+    tasksTip(done, `Percent complete: ${pct}%`);
+    for (const n of list) if (PM_LISTS[n.dataset.kind]) pmListTip(n, n.dataset.kind, id); else tasksTip(n, "Tasks");
     box.replaceChildren(top, meta, done, report, cost, tail);
   };
   const pmCardsClear = () => {

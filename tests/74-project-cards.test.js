@@ -34,10 +34,15 @@ module.exports = async (check) => {
       if (table === "project_status") return Object.entries(reports).filter(([, [d]]) => d < 60).flatMap(([k, [d, cost]]) => [{ project: id(k), as_on: ymd(d), cost }, { project: id(k), as_on: ymd(d + 14), cost: "red" }]);
       if (table === "pm_project_task" && stats) return group({ 1: { count: "3" }, 2: { count: "9" }, 3: { count: "9" }, 5: { count: "1" }, 6: { count: "1" }, 7: { count: "1" } });
       if (table === "pm_project_task") return [...[12, 8, 5, 3, 2, 1].map((d) => ({ short_description: `Late ${d}`, end_date: `${ymd(d)} 12:00:00`, sys_updated_on: `${ymd(3)} 12:00:00` })), { short_description: "Coming up", end_date: `${ymd(-20)} 12:00:00`, sys_updated_on: `${ymd(2)} 12:00:00` }, { short_description: "No date", end_date: "", sys_updated_on: `${ymd(9)} 12:00:00` }];
+      const v = (value, display_value = value) => ({ value, display_value }), rec = (link, to, name, o) => ({ short_description: v(name), [link]: v(id(to)), ...o });
+      if (table === "risk") return [rec("task", 1, "Slow vendor", { risk_value: v("3", "3 - Low"), state: v("accept", "Accept") }), rec("task", 1, "Key person leaves", { risk_value: v("2", "2 - Medium"), state: v("mitigate", "Mitigate") }), rec("task", 9, "Another project's", { risk_value: v("1", "1 - High"), state: v("x") })];
+      if (table === "issue") return [rec("top_task", 2, "Login fails", { priority: v("2", "2 - High"), due_date: v("2027-01-05") })];
+      if (table === "project_action") return Array.from({ length: 8 }, (_, i) => rec("parent", 2, `Action ${i}`, { priority: v("4", "4 - Low"), due_date: v("") }));
+      if (table === "rm_story" && !stats) return [rec("project", 2, "Build the form", { state: v("2", "Work in progress") })];
       return group({ 1: { count: "3" }, 2: { count: "1" } });
     };
     await p.context().route(/pmhome\.do/, (r) => r.fulfill({ contentType: "text/html", body: HTML }));
-    await p.context().route(/\/api\/now\/(table|stats)\/(pm_project|project_status|pm_project_task|rm_story)\?/, (r) => {
+    await p.context().route(/\/api\/now\/(table|stats)\/(pm_project|project_status|pm_project_task|rm_story|risk|issue|project_action)\?/, (r) => {
       const u = new URL(r.request().url()); if (!/pmhome/.test(r.request().frame().url())) return r.fallback();
       const name = u.pathname.replace("/api/now/", ""); asked.push(name);
       return refuse.has(name) ? r.fulfill({ status: 403, json: { error: {} } }) : r.fulfill({ json: { result: answer(u) } });
@@ -70,7 +75,13 @@ module.exports = async (check) => {
     check("hover: the report's text without its markup, its ratings and the next milestone", /Two rooms are done\. The third waits\. ?Schedule ?Yellow/.test(t1) && /Next milestone ?Jan 22, 2027/.test(t1) && /15 days old/.test(t1) && !(await p.evaluate(() => window.bad)), t1);
     const t2 = await tip(2, 1, /Over budget/);
     check("hover: every cost there is, with the last report's rating", /Budget ?\$480K ?Planned ?\$495K ?Spent to date ?\$524K ?Over budget ?\$44K \(9%\) ?Rating in the last report ?Red/.test(t2), t2);
-    const t3 = await tip(1, 2, /Late 12/);
+    const over = async (i, sel, want) => { await p.mouse.move(2, 700); await p.locator(".pm-home-card-wrpr").nth(i).locator(sel).hover(); const get = () => p.evaluate(() => document.querySelector(".spm-note-tip")?.innerText.replace(/\s+/g, " ")); await h.until(async () => want.test(await get()), 4000, "tip").catch(() => {}); return (await get()) || ""; };
+    const risks = await over(0, "[data-kind=risks]", /Medium/), issues = await over(1, "[data-kind=issues]", /Login/), actions = await over(1, "[data-kind=actions]", /Action 5/), stories = await over(1, "[data-kind=stories]", /Build/);
+    check("hover on the risks: this project's risks, highest first, not its tasks", /^Risks ?Key person leaves ?Medium · Mitigate ?Slow vendor ?Low · Accept$/.test(risks), risks);
+    check("hover on the issues, actions and stories: each its own", /^Issues ?Login fails ?High · due Jan 5, 2027$/.test(issues) && /^Actions ?Action 0 ?Low.*Action 5 ?Low ?and 2 more$/.test(actions) && /^Active stories ?Build the form ?Work in progress$/.test(stories), [issues, actions, stories]);
+    const bar = await over(0, ".spm-pm-done", /Coming up/);
+    check("hover on percent complete: the tasks, late or not", /^Percent complete: 61\.93% ?Late 12/.test(bar), bar);
+    const t3 = await over(1, "[data-kind=tasks]", /Late 12/);
     check("hover: late tasks, oldest first, the next one, last update, missed milestone", /Late 12 ?12 days late.*Late 2 ?2 days late and 1 more late ?Next: Coming up.*Tasks last updated 2 days ago ?Last missed milestone: Vendor sign-off/.test(t3), t3);
     const n = asked.length; await tip(1, 0, /Schedule/);
     check("a second hover asks nothing", asked.length === n, asked);

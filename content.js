@@ -4915,8 +4915,8 @@
   const cardView = () => {
     const modal = openCardView();
     for (const c of ["spm-cv-facts", "spm-cv-tabs", "spm-cv-empty"]) for (const n of [...document.getElementsByClassName(c)]) if (!modal || !modal.contains(n)) n.remove();
-    const shown = modal ? squash(modal.querySelector(".modal-title a")?.textContent) : "";
-    if (shown !== ckStarted) ckStarted = "";
+    const openNum = modal ? squash(modal.querySelector(".modal-title a")?.textContent) : "";
+    if (openNum !== ckStarted) ckStarted = "";
     modal?.classList.toggle("spm-ck-new", !!ckStarted);
     if (!modal) { if (cvNotesFor && cvNotesFor.seen) cvNotesFor = null; return; }
     // All fields / Board card: a switch in the top bar, both views named, beside the board's arrows

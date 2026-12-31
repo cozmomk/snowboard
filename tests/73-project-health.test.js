@@ -101,13 +101,13 @@ module.exports = async (check) => {
       draw();
     }, list);
     const order = () => p.evaluate(() => [...document.querySelectorAll(".pm-home-card-wrpr")].flatMap((n, i) => (getComputedStyle(n).display !== "none" ? [window.scope.cards[i].name] : [])).join(""));
-    const sort = "[data-at=sort]", arrow = () => p.textContent(sort);
+    const sort = "[data-at='sort percent']", arrow = () => p.textContent(sort);
     await done([["a", "5", "green"], ["b", "", "red"], ["c", "100", "green"], ["d", "40.5", "red"], ["e", "5", "green"], ["f", "0", "green"]]);
     await is("6 projects|Green 67% (4)|Red 33% (2)");
     check("not sorted until asked", (await order()) === "abcdef" && (await arrow()) === "Percent complete" && !(await p.evaluate(() => window.sorts)), await order());
     await p.focus(sort); await p.keyboard.press("Enter");
     check("sort by percent complete: most first, as numbers, ties as they were, none known last", (await order()) === "cdaefb" && (await arrow()) === "Percent complete▼", [await order(), await arrow()]);
-    check("...the focus stays on it", await p.evaluate(() => document.activeElement.dataset.at === "sort"));
+    check("...the focus stays on it", await p.evaluate(() => document.activeElement.dataset.at === "sort percent"));
     await pick("green");
     check("...with a pick, only those, still sorted", (await order()) === "caef", await order());
     await p.click(".spm-pm-all");
@@ -125,6 +125,46 @@ module.exports = async (check) => {
     await h.until(async () => !(await keys()).length, 4000, "off").catch(() => {});
     check("switched off in ⚙ while sorted: the page's own order is back", (await order()) === "xyz", await order());
     await p.evaluate(() => localStorage.setItem("sn_spm_settings", "{}"));
+
+    // Age, budget and project manager
+    const id = (n) => String(n + 1).padStart(32, "0"), by2 = (k) => p.click(`[data-at="sort ${k}"]`), names = () => p.evaluate(() => [...document.querySelectorAll("[data-at^='sort ']")].map((n) => n.textContent).join());
+    let refuse = false;
+    const money = [["500", "9000"], ["0", "700"], ["", ""], ["1000", "0"], ["0", "20"]];
+    await p.context().route(/\/api\/now\/(table|stats)\/(pm_project|project_status|pm_project_task|rm_story)\?/, (r) => {
+      if (!/pmhome/.test(r.request().frame().url())) return r.fallback();
+      if (!/table\/pm_project\?/.test(r.request().url())) return r.fulfill({ json: { result: [] } });
+      return refuse ? r.fulfill({ status: 403, json: { error: {} } }) : r.fulfill({ json: { result: money.map(([b, c], i) => ({ sys_id: id(i), priority: "4", budget_cost: b, cost: c, work_cost: "0" })) } });
+    });
+    const full = async (list) => { await done(list.map(([n]) => [n, "5", "green"])); await p.evaluate((l) => {
+      window.g_user_date_format = "MM-dd-yyyy"; window.g_ck = "t";
+      window.scope.cards.forEach((c, i) => { c.projectId = l[i][3]; Object.assign(c.header, { title: c.name, managerName: l[i][1], dates: [{ displayName: l[i][2].includes("A") ? "Actual start date" : "Planned start date", value: l[i][2] }, { displayName: "Planned end date", value: "01-01-2020" }] }); });
+      const drawn = window.scope.$evalAsync; window.scope.$evalAsync = (fn) => { drawn(fn); window.fill(); };
+      window.fill = () => document.querySelectorAll(".pm-home-card-wrpr").forEach((n) => { n.innerHTML = '<div class="sn-tile"><div class="card"></div></div>'; }); window.fill();
+    }, list.map((x, i) => [...x, id(i)])); };
+    const five = [["a", "Sam Lee", "03-01-2026 (A)"], ["b", "ana Diaz", "12-15-2025"], ["c", "", "02-10-2027"], ["d", "Sam Lee", ""], ["e", "Émile Roy", "03-01-2026"]];
+    const goes = async (want) => { await h.until(async () => (await order()) === want, 4000, want).catch(() => {}); return (await order()) === want; };
+    await full(five);
+    await h.until(async () => (await names()) === "Percent complete,Age,Budget,Project manager", 4000, "sorts").catch(() => {});
+    check("four sorts to choose from", (await names()) === "Percent complete,Age,Budget,Project manager", await names());
+    await by2("age");
+    check("age: the earliest start first, by date and not as text; not started yet after, no date last", await goes("baecd") && (await names()).includes("Age▼"), await order());
+    await by2("age");
+    check("...turned around, no date still last", await goes("caebd"), await order());
+    await by2("budget");
+    check("budget: the largest first, planned cost where there's none, neither last", await goes("dbaec") && (await names()) === "Percent complete,Age,Budget▼,Project manager", [await order(), await names()]);
+    await by2("budget"); check("...and the smallest first", await goes("eabdc"), await order());
+    await by2("manager");
+    check("project manager: A to Z whatever the case or accent, the same one together, none last", await goes("beadc") && (await names()).endsWith("manager▲"), [await order(), await names()]);
+    await by2("manager"); check("...and Z to A", await goes("adebc"), await order());
+    await by2("manager"); check("...and the page's own order", await goes("abcde"), await order());
+    await by2("budget"); await goes("dbaec");
+    await full(five.slice(0, 2));
+    check("a new page filter: sorted by budget once its costs are read", await goes("ba"), await order());
+    await by2("budget"); await by2("budget");
+    refuse = true; await full(five.slice(0, 3));
+    await h.until(async () => !(await names()).includes("Budget"), 4000, "no budget").catch(() => {});
+    check("costs refused: no Budget, the others stay", (await names()) === "Percent complete,Age,Project manager" && (await order()) === "abc", await names());
+    refuse = false;
 
     await p.goto(url("sysparm_entity=program"));
     await p.evaluate(() => window.show(["green"]));

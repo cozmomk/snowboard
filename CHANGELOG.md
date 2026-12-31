@@ -6,6 +6,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.124.1 | Project cards: **each count shows its own list when you point at it**: risks, issues, actions and stories showed the project's tasks. The tasks are now behind late tasks and percent complete |
 | 3.124.0 | The project page: **sort by age, budget or project manager** too, beside percent complete. Age counts from the start date; budget is the planned cost where no budget is entered |
 | 3.123.0 | The project page: **sort the projects by percent complete**, with **Sort by** above the cards. Click for the most complete first, again for the least, and a third time for the page's own order |
 | 3.122.0 | Story view: **start a checklist right in its box**: type the first item and press Enter. The checklist icons at the top and on cards put the cursor there too. The board's own panel, when you open it, takes the whole column instead of a sliver at the bottom, and Labels no longer stay on "Loading…" after it. Works on the Sprint Planning page as well |
